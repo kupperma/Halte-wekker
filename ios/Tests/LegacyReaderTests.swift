@@ -214,6 +214,13 @@ final class LegacyReaderTests: XCTestCase {
         XCTAssertEqual(bad, [], "legacy reads left in s6b (SPEC A.2):\n" + bad.joined(separator: "\n"))
     }
 
+    /// S8a (plan-4, plan-17, INV-33): Plan's results read the plan frame. Whether a row can be caught is the core's
+    /// (`frame.plan` rows by Reach, the door start and the deadline), never the chart's own `catchable`; the chart window
+    /// opens at `TC.Plan.window` and follows `frame.plan.window`, never `ResultsChart.initialStart`.
+    func test_s8a() throws {
+        try checkStep("s8a")
+    }
+
     /// The trip's own fields read through the trip (`trip.next`, `t.arrival`, `self.changeGuide`): "line N: <line>".
     static func tripReads(_ text: String, _ names: [String]) throws -> [String] {
         let alt: String = names.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")

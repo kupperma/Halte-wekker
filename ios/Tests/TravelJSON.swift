@@ -96,36 +96,62 @@ enum TravelJSON {
 
     // MARK: S8a
 
-    /// (S8a) `frame.plan`: {mode, deadline?, rows: [{id, state, takeable, start, dep, end}], noTrips, failed, window}.
+    /// (S8a) `frame.plan` (tc-plan-vectors.json about): {mode, at?, rows [{id, state, takeable}], keep, window, words?,
+    /// failed? (true only), askDue, lastAsk?}.
     static func plan(_ p: TC.PlanFrame) -> [String: Any] {
-        var out: [String: Any] = ["mode": p.mode, "noTrips": p.noTrips, "failed": p.failed, "window": p.window]
-        if let d = p.deadline { out["deadline"] = d }
-        out["rows"] = p.rows.map { r -> [String: Any] in
-            ["id": r.id, "state": r.state, "takeable": r.takeable, "start": r.start, "dep": r.dep, "end": r.end]
-        }
+        var out: [String: Any] = ["mode": p.mode, "keep": p.keep, "window": p.window, "askDue": p.askDue]
+        if let a = p.at { out["at"] = a }
+        out["rows"] = p.rows.map { r -> [String: Any] in ["id": r.id, "state": r.state, "takeable": r.takeable] }
+        if let w = p.words { out["words"] = w }
+        if p.failed { out["failed"] = true }
+        if let l = p.lastAsk { out["lastAsk"] = l }
         return out
     }
 
-    /// (S8a) A plan row: {id, start, dep, at?, live?, end, cancelled?, metres?}.
+    /// (S8a) A plan row: {id, start, dep?, live?, cancelled?, arrive, metres?}.
     static func planRowIn(_ o: [String: Any], _ name: String) throws -> TC.PlanIn.Row {
         TC.PlanIn.Row(id: try XCTUnwrap(o["id"] as? String, name + ": row id"),
                       start: try XCTUnwrap(num(o["start"]), name + ": row start"),
-                      dep: try XCTUnwrap(num(o["dep"]), name + ": row dep"), at: num(o["at"]),
-                      live: o["live"] as? Bool ?? false, end: try XCTUnwrap(num(o["end"]), name + ": row end"),
-                      cancelled: o["cancelled"] as? Bool ?? false, metres: num(o["metres"]))
+                      arrive: try XCTUnwrap(num(o["arrive"]), name + ": row arrive"), dep: num(o["dep"]),
+                      live: o["live"] as? Bool ?? false, cancelled: o["cancelled"] as? Bool ?? false,
+                      metres: num(o["metres"]))
     }
 
-    /// (S8a) A `plan` event: {tz?, mode, at?, rows, failed?, walk?}.
-    static func planIn(_ o: [String: Any], _ name: String, t: Double, tz: Int? = nil) throws -> TC.PlanIn {
+    /// (S8a) The rows of a plan event or memory; nil when the key is absent.
+    static func planRows(_ o: [String: Any], _ name: String) throws -> [TC.PlanIn.Row]? {
+        guard o["rows"] != nil else { return nil }
         var rows: [TC.PlanIn.Row] = []
         for r in o["rows"] as? [[String: Any]] ?? [] { rows.append(try planRowIn(r, name)) }
-        var walk: TC.WalkIn?
-        if let w = o["walk"] as? [String: Any] {
-            walk = TC.WalkIn(speedMps: num(w["speedMps"]), walks: int(w["walks"]) ?? 0,
-                             plannerSpeedMps: num(w["plannerSpeedMps"]) ?? 0)
-        }
-        return TC.PlanIn(t: num(o["t"]) ?? t, tz: int(o["tz"]) ?? tz, mode: o["mode"] as? String ?? "now",
-                         at: num(o["at"]), rows: rows, failed: o["failed"] as? Bool ?? false, walk: walk)
+        return rows
+    }
+
+    static func planWalk(_ o: Any?) -> TC.WalkIn? {
+        guard let w = o as? [String: Any] else { return nil }
+        return TC.WalkIn(speedMps: num(w["speedMps"]), walks: int(w["walks"]) ?? 0,
+                         plannerSpeedMps: num(w["plannerSpeedMps"]) ?? 0)
+    }
+
+    /// (S8a) A `plan` event: {tz?, mode, at?, ok?, rows?, moved?, walk?, closed?}.
+    static func planIn(_ o: [String: Any], _ name: String, t: Double) throws -> TC.PlanIn {
+        TC.PlanIn(t: num(o["t"]) ?? t, mode: o["mode"] as? String ?? "now", at: num(o["at"]), ok: o["ok"] as? Bool ?? true,
+                  rows: try planRows(o, name), moved: num(o["moved"]), walk: planWalk(o["walk"]), tz: int(o["tz"]),
+                  closed: o["closed"] as? Bool ?? false)
+    }
+
+    /// (S8a) The plan memory of an INV-33 case: {mode, at?, tz, rows? (absent: no answer yet), failed?, lastAsk?,
+    /// moved?, walk?}.
+    static func planMemory(_ o: [String: Any], _ name: String) throws -> TC.PlanMemory {
+        var m = TC.PlanMemory()
+        m.held = true
+        m.mode = o["mode"] as? String ?? "now"
+        m.at = num(o["at"])
+        m.tz = int(o["tz"]) ?? 3600
+        m.rows = try planRows(o, name)
+        m.failed = o["failed"] as? Bool ?? false
+        m.walk = planWalk(o["walk"])
+        m.moved = num(o["moved"]) ?? 0
+        m.lastAsk = num(o["lastAsk"])
+        return m
     }
 
     // MARK: S5
@@ -817,12 +843,12 @@ enum TravelJSON {
         for r in o["rows"] as? [[String: Any]] ?? [] {
             rows.append(TC.PlanFrame.Row(id: try XCTUnwrap(r["id"] as? String, name + ": plan row id"),
                                          state: try XCTUnwrap(r["state"] as? String, name + ": plan row state"),
-                                         takeable: r["takeable"] as? Bool ?? false, start: int(r["start"]) ?? 0,
-                                         dep: int(r["dep"]) ?? 0, end: int(r["end"]) ?? 0))
+                                         takeable: r["takeable"] as? Bool ?? false))
         }
-        return TC.PlanFrame(mode: o["mode"] as? String ?? "now", deadline: int(o["deadline"]), rows: rows,
-                            noTrips: o["noTrips"] as? Bool ?? false, failed: o["failed"] as? Bool ?? false,
-                            window: int(o["window"]) ?? 0)
+        return TC.PlanFrame(mode: o["mode"] as? String ?? "now", at: int(o["at"]), rows: rows,
+                            keep: o["keep"] as? [String] ?? [], window: int(o["window"]) ?? 0, words: o["words"] as? String,
+                            failed: o["failed"] as? Bool ?? false, askDue: o["askDue"] as? Bool ?? false,
+                            lastAsk: int(o["lastAsk"]))
     }
 
     /// (S2a) The start gate's part of a frame from its canonical JSON (tc-inv-vectors.json), as `start` writes it.

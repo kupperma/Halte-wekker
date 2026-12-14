@@ -71,7 +71,8 @@ final class PlanTripModel: ObservableObject {
     @Published private(set) var suggested: String?
     private var round = 0
     private var laterRound = 0
-    /// (travel S8a, plan-5) When the planner was last asked for this question, and where you were (`PlanRefresh`).
+    /// (travel S8a, plan-5) When the planner was last asked for this question, and where you were (`PlanRefresh`): the
+    /// metres moved since are the plan event's `moved`; the time is the host's floor between two asks.
     private var lastAsk: Date?
     private var lastAskPlace: CLLocation?
 
@@ -98,6 +99,7 @@ final class PlanTripModel: ObservableObject {
         picked = nil; pickNote = nil; later = []; laterRound += 1; laterLoading = false
         more = []; moreAsked = nil; moreLoading = false; alt = []; vias = []
         pageCursor = nil; moreEnd = false; moreFailed = false
+        closePlan()
     }
 
     // MARK: the pick (0.43.5)
@@ -168,14 +170,13 @@ final class PlanTripModel: ObservableObject {
         guard mine == round else { return }
         let now = Date()
         let have = Set((options + more + alt).map(\.id))
-        // (travel S8a, plan-6) kept by door start and Reach (`TC.Plan.keep`), as the answer
-        let walk: TC.WalkIn = TripManager.walkIn()
-        let kept: [DoorTrip] = found.filter { t in
-            !have.contains(t.id) && TC.Plan.keep(t: now.timeIntervalSince1970, row: planRow(t, here: lastAskPlace), walk: walk)
-        }
+        // (travel S8a, plan-6) each kept by its state (`TC.Plan.keep`: open, may be late or after the deadline), never
+        // by its first departure; another way is never dropped for another
+        let kept: [DoorTrip] = found.filter { t in !have.contains(t.id) && !keptIds([t], here: lastAskPlace, now: now).isEmpty }
         var seen = Set<String>()
         alt += kept.filter { seen.insert($0.id).inserted }
-        sendPlan(here: lastAskPlace)
+        // (travel S8a) the rows with them to the core (an answer of the planner)
+        sendPlan(here: lastAskPlace, answer: true)
     }
 
     /// (0.53.0) The next trips after `after` (`pageFrom`), once per page; a newer question drops them.
@@ -198,20 +199,22 @@ final class PlanTripModel: ObservableObject {
         let now = Date()
         let off: Int = ResultsChart.offset(now.timeIntervalSince1970)
         let page = ResultsPaging.outcome(after: after, departs: got.trips.map { $0.first.departure.timeIntervalSince1970 }, failed: got.failed, off: off)
-        // (travel S8a, plan-6) kept by door start and Reach, and none another beats outright by door start (`TC.Plan`)
-        let walk: TC.WalkIn = TripManager.walkIn()
-        let kept: [DoorTrip] = got.trips.filter { t in
-            t.first.departure.timeIntervalSince1970 < page.keepBefore
-                && TC.Plan.keep(t: now.timeIntervalSince1970, row: planRow(t, here: here), walk: walk)
-        }
-        let useful: [String] = TC.Plan.useful(kept.map { planRow($0, here: here) })
+        // (travel S8a, plan-6) kept by door start and Reach (`TC.Plan.keep`: none an open one beats by door start)
+        let inPage: [DoorTrip] = got.trips.filter { $0.first.departure.timeIntervalSince1970 < page.keepBefore }
+        let ids: Set<String> = keptIds(inPage, here: here, now: now)
         let have = Set((options + more).map(\.id))
-        more += kept.filter { useful.contains($0.id) && !have.contains($0.id) }
+        more += inPage.filter { ids.contains($0.id) && !have.contains($0.id) }
         pageCursor = max(pageCursor ?? page.cursor, page.cursor)
         moreEnd = page.end
         moreFailed = page.failed
         moreLoading = false
-        sendPlan(here: here)
+        // (travel S8a) the rows with the page to the core (an answer of the planner; a page that didn't come changes
+        // nothing)
+        if !got.failed {
+            lastAsk = now
+            lastAskPlace = here
+            sendPlan(here: here, answer: true)
+        }
         FieldLog.shared.add(.net, "plan later page · from \(Fmt.hhmm(Date(timeIntervalSince1970: after))) · \(got.trips.count) trips, \(more.count) later in all" + (page.failed ? " · failed" : "") + (page.end ? " · no more today" : ""))
         // (0.53.2) the other ways at the same time (the extra lane, silent when it fails)
         if !page.failed && !page.end { await askVias(a: a, b: b, at: at, m: m, arriveBy: false) }
@@ -292,6 +295,8 @@ final class PlanTripModel: ObservableObject {
             options = []; labels = [:]; focused = nil; suggested = nil; picked = nil; later = []; laterRound += 1; laterLoading = false
             more = []; moreAsked = nil; moreLoading = false; alt = []; vias = []; show = .fresh; staleAt = nil
             pageCursor = nil; moreEnd = false; moreFailed = false
+            // (travel S8a) a new question: the old one's plan goes from the core
+            closePlan()
         }
         guard let a = place(from, here: here), let b = place(t, here: here) else {
             if quiet { return }
@@ -334,10 +339,11 @@ final class PlanTripModel: ObservableObject {
             answer = await ask()
             guard mine == round else { return }
         }
-        // (travel S8a) a refresh that got no answer keeps the answer on screen (its rows age by Reach)
+        // (travel S8a) a refresh that got no answer keeps the answer on screen (its rows age by Reach; the frame says
+        // failed)
         if quiet && answer.failed {
             FieldLog.shared.add(.net, "plan refresh · no answer · the answer kept")
-            sendPlan(here: here)
+            sendPlan(here: here, answer: true, ok: false)
             return
         }
         let staleKey: String = Self.staleKey(from: from, a: a, b: b, modes: m, when: when)
@@ -349,18 +355,16 @@ final class PlanTripModel: ObservableObject {
         let shown: TripLoad.Show = TripLoad.decide(freshCount: all.count, failed: answer.failed, staleOK: staleOK)
         if shown == .stale, let saved { all = saved.trips; staleAt = Date(timeIntervalSince1970: saved.at) }
         if answer.failed { FieldLog.shared.add(.net, "plan · no answer twice · " + (shown == .stale ? "the last good answer shown" : "the empty card")) }
-        // (travel S8a, plan-6) leaving now: kept by door start and Reach (`TC.Plan.keep`: a no-live late bus you can
-        // still reach stays, plan-4), never by the first departure; then none another beats outright by door start
-        let walk: TC.WalkIn = TripManager.walkIn()
-        let kept = all.filter { t in
-            switch when {
-            case .now: return TC.Plan.keep(t: now.timeIntervalSince1970, row: planRow(t, here: here), walk: walk)
-            case .leave(let d): return t.first.departure >= d.addingTimeInterval(-60)
-            case .arrive: return t.first.departure >= now.addingTimeInterval(-60)
-            }
+        // (travel S8a, plan-6) kept by door start and Reach (`TC.Plan.keep`: a no-live late bus you can still reach
+        // stays, plan-4; one after an Arrive-by deadline stays marked, plan-3), never by the first departure, less
+        // those an open one beats by door start; leaving at a time, none before it
+        let asked: [DoorTrip] = all.filter { t in
+            if case .leave(let d) = when { return t.first.departure >= d.addingTimeInterval(-60) }
+            return true
         }
-        let usefulIds: Set<String> = Set(TC.Plan.useful(kept.map { planRow($0, here: here) }))
-        let useful = kept.filter { usefulIds.contains($0.id) }.sorted { $0.first.departure < $1.first.departure }.prefix(6).map(\.id)
+        let keptSet: Set<String> = keptIds(asked, here: here, now: now)
+        let kept: [DoorTrip] = asked.filter { keptSet.contains($0.id) }
+        let useful = kept.sorted { $0.first.departure < $1.first.departure }.prefix(6).map(\.id)
         let byId = Dictionary(kept.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         // (0.40) one whose first ride may not run (no live data close to leaving, on a line that has it) after the others
         let found: [DoorTrip] = useful.compactMap { byId[$0] }
@@ -387,13 +391,20 @@ final class PlanTripModel: ObservableObject {
         if show != .stale { staleAt = nil }
         error = TripLoad.note(show) ?? (show == .none ? "No trips found. Try another time, or check the places." : nil)
         if show == .fresh { PlanStale.put(staleKey, trips: options, from: fromSpot) }
+        if quiet && options.isEmpty {
+            // (travel S8a, plan-13) the same question answered with no trips: the later pages and other ways of the old
+            // answer go too, and Plan says No trips
+            more = []; moreAsked = nil; moreLoading = false; alt = []; vias = []
+            pageCursor = nil; moreEnd = false; moreFailed = false
+        }
         if quiet { FieldLog.shared.add(.net, "plan refresh · \(options.count) trips") }
         // (travel S5, plan-18) the answer and its suggestion, to the core (one `ride plan · answer` line when it changed)
         let now2 = Date()
         TravelHost.shared.send(.dock(TC.DockIn(t: now2.timeIntervalSince1970, tz: TravelHost.tz(now2), trips: options.map(\.tripIn),
                                                best: options.firstIndex { $0.id == suggested }, source: "plan")))
-        // (travel S8a) the rows to the core: their states by Reach and the deadline, "No trips", the chart window
-        sendPlan(here: here)
+        // (travel S8a) the rows to the core: their states by Reach and the deadline, "No trips", the chart window (an
+        // ask that got nothing at all: failed, no rows; the last good answer shown: its rows, judged as any)
+        sendPlan(here: here, answer: true, ok: show != .failed)
         // (0.53.2) then the other ways, by way of the other lines' corridors (the chart shows one per first line first);
         // (0.54.2) on the extra lane, only after a fresh answer is on screen, and silent when they fail
         guard show == .fresh, !quiet else { return }
@@ -402,42 +413,61 @@ final class PlanTripModel: ObservableObject {
 
     // MARK: (travel S8a) the rows by Reach, the door start and the deadline
 
-    /// (travel S8a, SPEC 4.14) A trip as a Plan row for the core: its door start, its first ride's timetable and
-    /// current departure (live or not), its door end, cancelled, and, planning from where you are, the metres from you
-    /// to its first stop (Reach's walk; nil otherwise).
+    /// (travel S8a) The question's mode and time, as the core takes them.
+    private var planAsk: (mode: String, at: Double?) {
+        switch when {
+        case .now: return ("now", nil)
+        case .leave(let d): return ("leave", d.timeIntervalSince1970)
+        case .arrive(let d): return ("arrive", d.timeIntervalSince1970)
+        }
+    }
+
+    /// (travel S8a, SPEC 4.14) A trip as a Plan row for the core: its door start, its first ride's departure now (live
+    /// or timetable) and whether that is live, cancelled, its door end, and, planning from where you are, the metres from
+    /// you to its first stop (Reach's walk; nil otherwise).
     func planRow(_ t: DoorTrip, here: CLLocation?) -> TC.PlanIn.Row {
         var metres: Double?
         if from == .here, let h = here, let la = t.first.fromLat, let lo = t.first.fromLon {
             metres = h.distance(from: CLLocation(latitude: la, longitude: lo))
         }
-        return TC.PlanIn.Row(id: t.id, start: t.start.timeIntervalSince1970, dep: t.first.scheduledDeparture.timeIntervalSince1970,
-                             at: t.first.departure.timeIntervalSince1970, live: t.first.live, end: t.end.timeIntervalSince1970,
-                             cancelled: t.first.cancelled, metres: metres)
+        return TC.PlanIn.Row(id: t.id, start: t.start.timeIntervalSince1970, arrive: t.end.timeIntervalSince1970,
+                             dep: t.first.departure.timeIntervalSince1970, live: t.first.live, cancelled: t.first.cancelled,
+                             metres: metres)
     }
 
-    /// (travel S8a) The rows on screen to the core (SPEC 3.4: on each answer, and on each 15 s re-read of the stores
-    /// with where you are now): every trip of the chart, the question's mode and time, whether it got no answer.
-    func sendPlan(here: CLLocation?, now: Date = Date()) {
-        let mode: String
-        var at: Double?
-        switch when {
-        case .now: mode = "now"
-        case .leave(let d): mode = "leave"; at = d.timeIntervalSince1970
-        case .arrive(let d): mode = "arrive"; at = d.timeIntervalSince1970
-        }
-        TravelHost.shared.send(.plan(TC.PlanIn(t: now.timeIntervalSince1970, tz: TravelHost.tz(now), mode: mode, at: at,
-                                               rows: chartTrips.map { planRow($0, here: here) },
-                                               failed: show == .failed || show == .stale, walk: TripManager.walkIn())))
+    /// (travel S8a, plan-6) The ids of `trips` worth a row (`TC.Plan.keep`): open, may be late or after the deadline,
+    /// less those an open one beats by door start.
+    func keptIds(_ trips: [DoorTrip], here: CLLocation?, now: Date) -> Set<String> {
+        let q = planAsk
+        return Set(TC.Plan.keep(t: now.timeIntervalSince1970, rows: trips.map { planRow($0, here: here) }, mode: q.mode,
+                                at: q.at, walk: TripManager.walkIn()))
     }
 
-    /// (travel S8a, plan-5) The screen's 15 s clock: the stores re-read (the rows to the core again, from where you are
-    /// now), then the same question asked again when `PlanRefresh.due` says so.
+    /// (travel S8a, SPEC 3.4) Plan to the core: with `answer` the planner's answer (every trip of the chart, or `ok`
+    /// false: it failed and the last good rows stay), else a re-read of the stores on the screen's 15 s clock; each
+    /// with the question's mode and time and the metres you moved since the place of the last ask.
+    func sendPlan(here: CLLocation?, answer: Bool, ok: Bool = true, now: Date = Date()) {
+        let q = planAsk
+        let moved: Double? = from == .here ? lastAskPlace.flatMap { p in here.map { $0.distance(from: p) } } : nil
+        let rows: [TC.PlanIn.Row]? = answer && ok ? chartTrips.map { planRow($0, here: here) } : nil
+        TravelHost.shared.send(.plan(TC.PlanIn(t: now.timeIntervalSince1970, mode: q.mode, at: q.at, ok: !answer || ok,
+                                               rows: rows, moved: moved, walk: TripManager.walkIn(), tz: TravelHost.tz(now))))
+    }
+
+    /// (travel S8a) Plan closed, or a new question: the core drops the plan (`closed`).
+    func closePlan(now: Date = Date()) {
+        TravelHost.shared.send(.plan(TC.PlanIn(t: now.timeIntervalSince1970, closed: true)))
+    }
+
+    /// (travel S8a, plan-5) The screen's 15 s clock: the stores re-read (the rows judged again at this time, the metres
+    /// moved), then the same question asked again when the frame says a re-ask is due (`PlanRefresh.due`: 2 min since
+    /// the last answer, or a 150 m move), never sooner than a minute after the last ask (`PlanRefresh.ask`).
     func refresh(here: CLLocation?) async {
         guard to != nil, trainDay == nil, !loading else { return }
-        sendPlan(here: here)
-        let moved: Double? = from == .here ? lastAskPlace.flatMap { p in here.map { $0.distance(from: p) } } : nil
-        guard PlanRefresh.due(lastAsk: lastAsk?.timeIntervalSince1970, lastPlace: lastAskPlace != nil,
-                              now: Date().timeIntervalSince1970, metresMoved: moved) else { return }
+        let now = Date()
+        sendPlan(here: here, answer: false, now: now)
+        let due: Bool = TravelHost.shared.frame.plan?.askDue ?? false
+        guard PlanRefresh.ask(due: due, lastAsk: lastAsk?.timeIntervalSince1970, now: now.timeIntervalSince1970) else { return }
         await run(here: here, quiet: true)
     }
 
@@ -566,6 +596,8 @@ struct PlanTripOverlay: View {
         }) { s in sheetView(s) }
         .task(id: runKey) { await model.run(here: near.position) }
         .onAppear { if pickOnOpen && model.to == nil { sheet = .pickTo } }
+        // (travel S8a) Plan closed: the core drops its rows (they come again with the next question)
+        .onDisappear { model.closePlan() }
         // (0.47.0) By train is for home and school: somewhere else, the ways again
         .onChange(of: trainOut) { _, o in if o == nil { model.trainDay = nil } }
     }

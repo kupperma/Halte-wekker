@@ -1,262 +1,279 @@
 import Foundation
 
 extension TC {
-    /// (S8a, SPEC 4.14) One plan answer as the Plan screen holds it, and the mode it was asked in. Sent by
-    /// `PlanTripModel` on each answer and on each 15 s re-read of the live stores (SPEC 3.4): the rows are the answer's
-    /// trips with their times as the stores have them now. Android's twin is travelcore/Plan.kt.
+    /// (S8a, SPEC 4.14) The `plan` event: Plan's question (`mode` now|leave|arrive, `at`) and its answer. With `rows` or
+    /// `ok == false` it is an ask (false: it failed; the last good rows stay); with neither a re-read (the host's own
+    /// look at its stores: a new `moved`, the rows judged again at its t). `moved`: metres you moved since the place of
+    /// the last ask (the host's). `closed`: Plan closed (the plan memory goes). Sent by `PlanTripModel` on each answer,
+    /// on each 15 s re-read while Plan is open and when it closes. Android's twin is travelcore/Plan.kt `PlanIn`.
     struct PlanIn: Equatable, Sendable {
+        /// One row of the answer: `start` the door start (when you set off), `dep` the first ride's departure now (live
+        /// or timetable; nil for a walk only), `live` whether `dep` is a fresh live time, `arrive` at the door, `metres`
+        /// the straight line from your best fix to the first ride's stop (nil without a fix).
         struct Row: Equatable, Sendable {
             var id: String
-            /// The door start: when you leave your door (or where you are).
             var start: Double
-            /// The first ride's timetable departure.
-            var dep: Double
-            /// The first ride's departure now (live, or a lateness lent to it); nil: `dep`.
-            var at: Double?
-            /// `at` is a live time.
+            var arrive: Double
+            var dep: Double?
             var live: Bool
-            /// The door end: there, door to door.
-            var end: Double
             var cancelled: Bool
-            /// m: you to the first ride's stop, from the best fix; nil: not planned from where you are, or no fix.
             var metres: Double?
 
-            init(id: String, start: Double, dep: Double, at: Double? = nil, live: Bool = false, end: Double,
-                 cancelled: Bool = false, metres: Double? = nil) {
+            init(id: String, start: Double, arrive: Double, dep: Double? = nil, live: Bool = false, cancelled: Bool = false,
+                 metres: Double? = nil) {
                 self.id = id
                 self.start = start
+                self.arrive = arrive
                 self.dep = dep
-                self.at = at
                 self.live = live
-                self.end = end
                 self.cancelled = cancelled
                 self.metres = metres
             }
-
-            var current: Double { at ?? dep }
         }
 
         var t: Double
-        var tz: Int?
-        /// "now", "leave" (at `at`) or "arrive" (by `at`, the deadline).
         var mode: String
         var at: Double?
-        var rows: [Row]
-        /// The question got no answer (the rows are the last good answer's, or none).
-        var failed: Bool
-        /// Your walk (`WalkIn`), for Reach's pace.
+        var ok: Bool
+        var rows: [Row]?
+        var moved: Double?
         var walk: WalkIn?
+        var tz: Int?
+        var closed: Bool
 
-        init(t: Double, tz: Int? = nil, mode: String = "now", at: Double? = nil, rows: [Row] = [], failed: Bool = false,
-             walk: WalkIn? = nil) {
+        init(t: Double, mode: String = "now", at: Double? = nil, ok: Bool = true, rows: [Row]? = nil, moved: Double? = nil,
+             walk: WalkIn? = nil, tz: Int? = nil, closed: Bool = false) {
             self.t = t
-            self.tz = tz
             self.mode = mode
             self.at = at
+            self.ok = ok
             self.rows = rows
-            self.failed = failed
+            self.moved = moved
             self.walk = walk
+            self.tz = tz
+            self.closed = closed
         }
-
-        /// The deadline: the asked time of an Arrive-by question.
-        var deadline: Double? { mode == "arrive" ? at : nil }
     }
 
-    /// (S8a) The last plan answer; the rows' states are made again at every step's time (a row ages into "may be late"
-    /// or "departed" without a new answer). Not in the Memo: Plan asks again when it opens.
+    /// (S8a) The plan memory: Plan's last question, the last answer's rows (nil before the first answer, empty after an
+    /// empty one), whether the last ask failed, the walk, the metres moved and the last ask's time. Never kept in the
+    /// Memo (a relaunch drops it; Plan asks again).
     struct PlanMemory: Equatable, Sendable {
-        var last: PlanIn?
+        var held = false
+        var mode = "now"
+        var at: Double?
+        var tz = 3600
+        var rows: [PlanIn.Row]?
+        var failed = false
+        var walk: WalkIn?
+        var moved: Double = 0
+        var lastAsk: Double?
     }
 
-    /// (S8a, SPEC 3.3, 4.14) The Plan screen's rows: each row's state and whether it can be taken, the deadline, "No
-    /// trips" and where the chart window opens. The chart, the bottom card, the best and Take read it.
+    /// (S8a, SPEC 3.3, 4.14) `frame.plan`: every row of the answer judged at t (state and whether it can be taken), the
+    /// kept ids, the chart window, "No trips", whether the last ask failed, whether a re-ask is due and when the last
+    /// was. The chart, the bottom card, the best, Take and the refresh read it. Android's twin is `PlanFrame`.
     struct PlanFrame: Equatable, Sendable {
         struct Row: Equatable, Sendable {
             var id: String
             /// `open|mayBeLate|tooLate|departed|cancelled|afterDeadline` (INV-33).
             var state: String
             var takeable: Bool
-            var start: Int
-            var dep: Int
-            var end: Int
         }
 
         var mode: String
-        var deadline: Int?
+        var at: Int?
         var rows: [Row]
-        /// A successful answer with no trips: the screen says "No trips" (plan-13).
-        var noTrips: Bool
-        var failed: Bool
-        /// The chart window's start: `floorTick(min(window by the mode, earliest takeable door start))` (plan-17).
+        var keep: [String]
+        /// The chart window's start (plan-17).
         var window: Int
+        /// "No trips": the last answer was empty and the last ask did not fail (plan-13).
+        var words: String?
+        var failed: Bool
+        /// A re-ask is due (plan-5, `PlanRefresh.due`).
+        var askDue: Bool
+        var lastAsk: Int?
     }
 
-    /// (S8a, SPEC 4.14, INV-33) Plan rows by Reach and the deadline. Pure: no clock, no store.
+    /// (S8a, SPEC 4.14, INV-33) TCPlan: Plan rows by Reach, the door start and the deadline. Vectors:
+    /// docs/travel/tc-plan-vectors.json (its `about` holds the rules) and tc-inv-vectors.json INV-33. Pure: Reach's and
+    /// ResultsChart's rules, no clock, no store.
     enum Plan {
-        enum RowState: String, Equatable, Sendable, CaseIterable {
-            case open, mayBeLate, tooLate, departed, cancelled, afterDeadline
+        static let open = "open"
+        static let mayBeLate = "mayBeLate"
+        static let tooLate = "tooLate"
+        static let departed = "departed"
+        static let cancelled = "cancelled"
+        static let afterDeadline = "afterDeadline"
+        static let takeable: Set<String> = [open, mayBeLate]
+        static let kept: Set<String> = [open, mayBeLate, afterDeadline]
+
+        /// s: LiveKeep's door start rule (set off more than 90 s ago), used only without a fix.
+        static let startLate: Double = 90
+        /// s and m: re-ask at most every 2 min, or at once on a 150 m move (plan-5).
+        static let askEvery: Double = 120
+        static let askMoved: Double = 150
+        static let noTrips = "No trips"
+
+        /// The first ride's departure as Reach reads it: live when the row says so, else the timetable's.
+        static func departure(_ r: PlanIn.Row) -> TimeView? {
+            guard let d = r.dep, d.isFinite else { return nil }
+            return TimeView(at: Num.whole(d), scheduled: nil, source: r.live ? .live : .timetable, feed: nil, asOf: nil,
+                            ageS: nil, live: r.live, stale: false, delayMin: nil, label: "")
         }
 
-        /// s: with no metres to the first stop, a row is too late this long after its door start (`LiveKeep.keep`).
-        static let doorGrace: Double = 90
-        /// s: the chart's ticks are half hours (`ResultsChart.tick`).
-        static let tick: Double = 1800
-        /// s: the chart window is two hours (`ResultsChart.window`).
-        static let window: Double = 7200
-        /// s: the earliest window starts at the half hour at or before half an hour ago (`ResultsChart.back`).
-        static let back: Double = 1800
-
-        /// The first ride's departure as Reach reads it: live when the row says so, else the timetable's (a lateness
-        /// lent to it counts in `at`, SPEC 4.7).
-        static func departure(_ r: PlanIn.Row) -> TimeView {
-            let at: Int = Num.whole(r.current)
-            let dep: Int = Num.whole(r.dep)
-            let delay: Int = Num.whole(Double(at - dep) / 60)
-            return TimeView(at: at, scheduled: dep, source: r.live ? .live : .timetable, feed: r.live ? .transitous : nil,
-                            asOf: nil, ageS: nil, live: r.live, stale: false, delayMin: delay,
-                            label: r.live ? (delay > 0 ? "+" + String(delay) : (delay < 0 ? String(delay) : "on time")) : "")
-        }
-
-        /// A row's state at t, the first that applies: cancelled; Reach's verdict on the first ride `left`: departed;
-        /// an Arrive-by row there after the deadline: afterDeadline (plan-3); Reach `mayBeLate` (a no-live late bus you
-        /// can still reach, plan-4) or `tooLate`; else, without metres to the stop, the door start more than 90 s ago:
-        /// tooLate (keep by door start, plan-6); else open.
-        static func state(t: Double, row r: PlanIn.Row, deadline: Double?, walk: WalkIn?) -> RowState {
-            if r.cancelled { return .cancelled }
+        /// A row's state at t: cancelled; Reach's left as departed and tooLate as too late; to come or at a run with no
+        /// fix and the door start more than 90 s ago too late; an Arrive-by row there after the deadline afterDeadline
+        /// (plan-3); Reach's mayBeLate (plan-4); else open.
+        static func rowState(t: Double, row r: PlanIn.Row, mode: String, at: Double?, walk: WalkIn?) -> String {
+            if r.cancelled { return cancelled }
             let m: Double? = r.metres.flatMap { $0.isFinite ? $0 : nil }
             let v: Reach.Verdict = Reach.verdict(t: t, dep: departure(r), cancelled: false, metres: m, movingToward: false,
                                                  walk: walk, seen: nil)
-            switch v {
-            case .cancelled: return .cancelled
-            case .left: return .departed
-            default: break
+            if v == .left { return departed }
+            if v == .tooLate { return tooLate }
+            if v == .toCome || v == .canRun, m == nil, t > r.start + startLate { return tooLate }
+            if mode == "arrive", let a = at, r.arrive > a { return afterDeadline }
+            if v == .mayBeLate { return mayBeLate }
+            return open
+        }
+
+        /// B (open) is better than A: sets off no sooner and is there no later, and one of them strictly (plan-6, by door
+        /// start).
+        static func dominates(_ b: PlanIn.Row, _ a: PlanIn.Row) -> Bool {
+            b.start >= a.start && b.arrive <= a.arrive && (b.start > a.start || b.arrive < a.arrive)
+        }
+
+        /// The kept ids, in answer order: open, mayBeLate or afterDeadline, less every row an open row is better than.
+        static func keep(t: Double, rows: [PlanIn.Row], mode: String, at: Double?, walk: WalkIn?) -> [String] {
+            var st: [String: String] = [:]
+            for r in rows { st[r.id] = rowState(t: t, row: r, mode: mode, at: at, walk: walk) }
+            let k: [PlanIn.Row] = rows.filter { kept.contains(st[$0.id] ?? "") }
+            let opens: [PlanIn.Row] = k.filter { st[$0.id] == open }
+            return k.filter { a in !opens.contains { b in b.id != a.id && dominates(b, a) } }.map(\.id)
+        }
+
+        /// The chart window (plan-17): the question's own start (now's tick, a leave-at tick, two hours to the half hour
+        /// after an arrive-by time), earlier when a kept takeable row sets off before it (its tick), never before half an
+        /// hour ago (`ResultsChart.minStart`). `tz`: the local offset (the ticks are local half hours).
+        static func window(t: Double, tz: Int, mode: String, at: Double?, rows: [PlanIn.Row], walk: WalkIn?) -> Int {
+            var base: Double
+            if mode == "arrive", let a = at {
+                base = ResultsChart.ceilTick(a, off: tz) - ResultsChart.window
+            } else if mode == "leave", let a = at {
+                base = ResultsChart.floorTick(a, off: tz)
+            } else {
+                base = ResultsChart.floorTick(t, off: tz)
             }
-            if let d = deadline, r.end > d { return .afterDeadline }
-            switch v {
-            case .mayBeLate: return .mayBeLate
-            case .tooLate: return .tooLate
-            default: break
+            let ids: Set<String> = Set(keep(t: t, rows: rows, mode: mode, at: at, walk: walk))
+            let e: Double? = rows.filter {
+                ids.contains($0.id) && takeable.contains(rowState(t: t, row: $0, mode: mode, at: at, walk: walk))
+            }.map(\.start).min()
+            if let e = e { base = min(base, ResultsChart.floorTick(e, off: tz)) }
+            return Num.whole(max(ResultsChart.minStart(now: t, off: tz), base))
+        }
+
+        /// (plan-5, `PlanRefresh.due`) A re-ask is due: no ask yet, 2 min since the last, or a 150 m move since its place.
+        static func refreshDue(lastAsk: Double?, now: Double, moved: Double?) -> Bool {
+            guard let l = lastAsk else { return true }
+            return now - l >= askEvery || (moved ?? 0) >= askMoved
+        }
+
+        /// One plan event into the memory: closed clears it; an ask sets lastAsk; a failed one keeps the last rows. `tz`:
+        /// the event's, else the memory's, else the dock memory's.
+        static func take(_ m: inout PlanMemory, _ e: PlanIn, dockTz: Int) {
+            if e.closed {
+                m = PlanMemory()
+                return
             }
-            if m == nil, r.start < t - doorGrace { return .tooLate }
-            return .open
-        }
-
-        /// Only an open or may-be-late row can be taken (INV-33).
-        static func takeable(_ s: RowState) -> Bool { s == .open || s == .mayBeLate }
-
-        /// (plan-6) The rows still worth a place in the answer, by door start and Reach (it replaces `LiveKeep.keep` by
-        /// first departure): those you can still take, the deadline aside.
-        static func keep(t: Double, row: PlanIn.Row, walk: WalkIn?) -> Bool {
-            takeable(state(t: t, row: row, deadline: nil, walk: walk))
-        }
-
-        /// (plan-6) The ids of the rows no other row beats outright by door start: another leaves your door no earlier
-        /// and is there sooner. In the given order.
-        static func useful(_ rows: [PlanIn.Row]) -> [String] {
-            rows.filter { r in !rows.contains { $0.id != r.id && $0.start >= r.start && $0.end < r.end } }.map(\.id)
-        }
-
-        // MARK: the window (plan-17)
-
-        static func floorTick(_ t: Double, tz: Int) -> Double {
-            floor((t + Double(tz)) / tick) * tick - Double(tz)
-        }
-
-        static func ceilTick(_ t: Double, tz: Int) -> Double {
-            ceil((t + Double(tz)) / tick) * tick - Double(tz)
-        }
-
-        /// Where the window opens by the mode (`ResultsChart.initialStart`): now, the half hour at or before t; leave at
-        /// a time, the half hour at or before it; arrive by a time, the two hours up to the half hour after it; never
-        /// before the earliest window.
-        static func modeStart(t: Double, mode: String, at: Double?, tz: Int) -> Double {
-            let s: Double
-            switch (mode, at) {
-            case ("leave", let a?): s = floorTick(a, tz: tz)
-            case ("arrive", let a?): s = ceilTick(a, tz: tz) - window
-            default: s = floorTick(t, tz: tz)
+            m.tz = e.tz ?? (m.held ? m.tz : dockTz)
+            m.held = true
+            m.mode = e.mode
+            m.at = e.at
+            m.walk = e.walk
+            m.moved = e.moved ?? 0
+            if !e.ok {
+                m.failed = true
+                m.lastAsk = e.t
+            } else if let rows = e.rows {
+                m.rows = rows
+                m.failed = false
+                m.lastAsk = e.t
             }
-            return max(s, floorTick(t - back, tz: tz))
         }
 
-        /// The window: `floorTick(min(mode start, earliest takeable door start))`, never before the earliest window, so
-        /// a row you can still take whose door start is just before the half hour has its row (plan-17).
-        static func windowStart(t: Double, mode: String, at: Double?, tz: Int, takeableStarts: [Double]) -> Int {
-            let base: Double = modeStart(t: t, mode: mode, at: at, tz: tz)
-            guard let e = takeableStarts.filter({ $0.isFinite }).min(), e < base else { return Num.whole(base) }
-            return Num.whole(max(floorTick(e, tz: tz), floorTick(t - back, tz: tz)))
-        }
-
-        // MARK: the frame
-
-        /// The frame at t from the last answer; nil before any.
+        /// `frame.plan` at t; nil while no plan is held.
         static func frame(_ m: PlanMemory, t: Double) -> PlanFrame? {
-            guard let p = m.last else { return nil }
-            let tz: Int = p.tz ?? 3600
-            let deadline: Double? = p.deadline
-            let rows: [PlanFrame.Row] = p.rows.map { r in
-                let s: RowState = state(t: t, row: r, deadline: deadline, walk: p.walk)
-                return PlanFrame.Row(id: r.id, state: s.rawValue, takeable: takeable(s), start: Num.whole(r.start),
-                                     dep: Num.whole(r.dep), end: Num.whole(r.end))
+            guard m.held else { return nil }
+            let rows: [PlanIn.Row] = m.rows ?? []
+            let fr: [PlanFrame.Row] = rows.map { r in
+                let s: String = rowState(t: t, row: r, mode: m.mode, at: m.at, walk: m.walk)
+                return PlanFrame.Row(id: r.id, state: s, takeable: takeable.contains(s))
             }
-            let starts: [Double] = zip(p.rows, rows).filter { $0.1.takeable }.map { $0.0.start }
-            return PlanFrame(mode: p.mode, deadline: deadline.map(Num.whole), rows: rows,
-                             noTrips: p.rows.isEmpty && !p.failed, failed: p.failed,
-                             window: windowStart(t: t, mode: p.mode, at: p.at, tz: tz, takeableStarts: starts))
-        }
-
-        /// The step's part (SPEC 3.3): a `plan` event keeps its answer; every step makes the frame at its time.
-        static func step(_ m: inout PlanMemory, _ e: Event) {
-            if case .plan(let p) = e { m.last = p }
+            let empty: Bool = m.rows?.isEmpty ?? false
+            return PlanFrame(mode: m.mode, at: m.at.map(Num.whole), rows: fr,
+                             keep: keep(t: t, rows: rows, mode: m.mode, at: m.at, walk: m.walk),
+                             window: window(t: t, tz: m.tz, mode: m.mode, at: m.at, rows: rows, walk: m.walk),
+                             words: empty && !m.failed ? noTrips : nil, failed: m.failed,
+                             askDue: refreshDue(lastAsk: m.lastAsk, now: t, moved: m.moved), lastAsk: m.lastAsk.map(Num.whole))
         }
 
         // MARK: INV-33
 
-        /// INV-33: every row's state is Reach's and the deadline's (recomputed from the answer); a takeable row is open
-        /// or may be late; an Arrive-by row there after the deadline is not takeable; an empty successful answer leaves
-        /// no row. Key: the row id ("" for the answer).
-        static func check(_ f: PlanFrame?, _ m: PlanMemory, t: Double) -> [Violation] {
+        /// INV-33 on a plan frame against the memory (tc-inv-vectors.json aboutS8a): a row not in the answer, a state
+        /// that is not `rowState`'s, takeable not as the wanted state, a kept row whose wanted state is not kept (each
+        /// keyed by the row id); an empty successful answer with rows, kept rows or words other than "No trips" (key
+        /// `plan`).
+        static func check33(t: Double, _ m: PlanMemory, _ f: PlanFrame?) -> [Violation] {
             guard let f = f else { return [] }
+            var rows: [String: PlanIn.Row] = [:]
+            for r in m.rows ?? [] where rows[r.id] == nil { rows[r.id] = r }
             var out: [Violation] = []
-            let p: PlanIn? = m.last
-            for (i, r) in f.rows.enumerated() {
-                var want: RowState?
-                if let p = p, i < p.rows.count, p.rows[i].id == r.id {
-                    want = state(t: t, row: p.rows[i], deadline: p.deadline, walk: p.walk)
-                }
-                if let w = want, w.rawValue != r.state {
-                    out.append(Violation(inv: "INV-33", key: r.id, detail: "state " + r.state + ", Reach " + w.rawValue))
+            for fr in f.rows {
+                guard let r = rows[fr.id] else {
+                    out.append(Violation(inv: "INV-33", key: fr.id, detail: "not in the answer"))
                     continue
                 }
-                let s: RowState? = RowState(rawValue: r.state)
-                if r.takeable && !(s.map(takeable) ?? false) {
-                    out.append(Violation(inv: "INV-33", key: r.id, detail: r.state + " takeable"))
-                } else if r.takeable, let d = f.deadline, r.end > d {
-                    out.append(Violation(inv: "INV-33", key: r.id, detail: "takeable after the deadline"))
+                let want: String = rowState(t: t, row: r, mode: m.mode, at: m.at, walk: m.walk)
+                if fr.state != want {
+                    out.append(Violation(inv: "INV-33", key: fr.id, detail: "state " + fr.state + ", want " + want))
+                }
+                let tw: Bool = takeable.contains(want)
+                if fr.takeable != tw {
+                    out.append(Violation(inv: "INV-33", key: fr.id,
+                                         detail: "takeable " + String(fr.takeable) + ", want " + String(tw)))
                 }
             }
-            if f.noTrips, !f.rows.isEmpty {
-                out.append(Violation(inv: "INV-33", key: "", detail: "no trips with " + String(f.rows.count) + " rows"))
+            for i in f.keep {
+                guard let r = rows[i] else { continue }
+                let want: String = rowState(t: t, row: r, mode: m.mode, at: m.at, walk: m.walk)
+                if !kept.contains(want) { out.append(Violation(inv: "INV-33", key: i, detail: "kept when " + want)) }
+            }
+            if m.rows?.isEmpty ?? false, !m.failed, !f.rows.isEmpty || !f.keep.isEmpty || f.words != noTrips {
+                out.append(Violation(inv: "INV-33", key: "plan", detail: "empty answer not No trips"))
             }
             return out
         }
 
-        /// The repair (SPEC 2.5, only degrades): each broken row takes the recomputed state, and is takeable only when
-        /// that state is and it is there by the deadline; "No trips" with rows drops the rows.
-        static func repair(_ f: PlanFrame, _ m: PlanMemory, t: Double, found: [Violation]) -> PlanFrame {
-            var out: PlanFrame = f
-            let keys: Set<String> = Set(found.map(\.key))
-            if keys.contains("") && out.noTrips { out.rows = [] }
-            for i in out.rows.indices where keys.contains(out.rows[i].id) {
-                var s: RowState = RowState(rawValue: out.rows[i].state) ?? .tooLate
-                if let p = m.last, i < p.rows.count, p.rows[i].id == out.rows[i].id {
-                    s = state(t: t, row: p.rows[i], deadline: p.deadline, walk: p.walk)
-                }
-                if let d = out.deadline, out.rows[i].end > d, takeable(s) { s = .afterDeadline }
-                out.rows[i].state = s.rawValue
-                out.rows[i].takeable = out.rows[i].takeable && takeable(s)
+        /// The tail of every step (SPEC 3.3; a `plan` event was taken into the memory before the step's rules): a
+        /// restore drops it; `frame.plan` from the memory at the step's t, INV-33 on it (the frame recomputed; a guard
+        /// line once per key).
+        static func tail(_ s: inout State, _ e: Event, into out: inout Frame, effects: inout [Effect],
+                         violations: inout [Violation]) {
+            if case .restore = e { s.plan = PlanMemory() }
+            let t = Double(out.t)
+            guard let f = Plan.frame(s.plan, t: t) else {
+                out.plan = nil
+                return
             }
-            return out
+            let found: [Violation] = check33(t: t, s.plan, f)
+            out.plan = found.isEmpty ? f : Plan.frame(s.plan, t: t)
+            for v in found {
+                violations.append(v)
+                if s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
+                    effects.append(.log(kind: .ride, line: Log.guardLine(v, label: v.key)))
+                }
+            }
         }
     }
 }

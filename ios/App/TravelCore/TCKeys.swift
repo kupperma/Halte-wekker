@@ -317,6 +317,10 @@ extension TC {
         /// The last emitted (or restored) Memo.
         var memo: Memo?
         var tz: Int = 3600
+        /// (S8a, LOW 7 of the S6b review) The docked key a tap just set and the tap's time, until its first look (never
+        /// in the Memo).
+        var seenKey: String?
+        var seenAt: Double?
         /// (S6a) The last look and its time (never in the Memo), the at-stop bit, the (state, verdict, ask) last logged.
         var look: DockLookIn?
         var lookT: Double?
@@ -361,6 +365,13 @@ extension TC {
                 }
             }
         }
+
+        /// (S8a, LOW finding 7 of the S6b review) The taps whose screen showed the leave time and the delay (not the
+        /// dock's own switch), how long after the tap its first look still counts as that screen, and the notices it
+        /// then holds back (they join `told` unposted, with a `ride dock · seen` line each).
+        static let tapTakes: Set<Take> = [.take, .byTrain, .choose, .takeNext, .watchAgain]
+        static let seenWindow: Double = 60
+        static let seenKinds: Set<String> = ["timeToGo", "late", "early", "onTimeAgain"]
 
         static func take(_ u: UserIn) -> (Take, DoorTripIn)? {
             if let t = u.take { return (.take, t) }

@@ -20,7 +20,7 @@
   "s8a",
   "s8b"
  ],
- "current": "s7",
+ "current": "s8a",
  "steps": {
   "s1a": [
    "dock-6",
@@ -136,7 +136,6 @@
    "change-21"
   ],
   "s8a": [
-   "dock-5",
    "plan-3",
    "plan-4",
    "plan-5",
@@ -145,6 +144,7 @@
    "plan-17"
   ],
   "s8b": [
+   "dock-5",
    "live-4",
    "live-2",
    "live-13",
@@ -442,10 +442,12 @@
    "android": "HostGrepTest/betterStopLiveEnd"
   },
   "change-11": {
-   "android": "HostGrepTest/stayOnThroughGate"
+   "android": "HostGrepTest/stayOnThroughGate",
+   "ios": "HostGrepTests/test_stayOnThroughGate"
   },
   "change-13": {
-   "android": "HostGrepTest/changeCarriesVersion"
+   "android": "HostGrepTest/changeCarriesVersion",
+   "ios": "HostGrepTests/test_changeCarriesVersion"
   }
  }
 }

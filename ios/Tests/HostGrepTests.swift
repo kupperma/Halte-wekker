@@ -78,6 +78,37 @@ final class HostGrepTests: XCTestCase {
     /// (`TC.Itinerary.meant` on the frame), not a stored copy that follows the engine's switches.
     func test_noStoredMeant() throws { try check("noStoredMeant") }
 
+    /// S7 (change-1, INV-29): a trip starts the itinerary from how it started (a guessed auto start, a pick, your plan),
+    /// never through a `take` edit.
+    func test_seedFromHowItStarted() throws { try check("seedFromHowItStarted") }
+
+    /// S7 (INV-29): the itinerary's start goes through `ItinStart.edits` (the same edits as Android), not a seed.
+    func test_itinStartThroughEdits() throws { try check("itinStartThroughEdits") }
+
+    /// S7 (change-1): boarding a planned way hands the core your own legs (`yours`).
+    func test_boardPassesYours() throws { try check("boardPassesYours") }
+
+    /// S7 (change-1): a ride picked by hand starts as picked (`ItinStart.pickedHow`), never as a guess.
+    func test_runPickedHow() throws { try check("runPickedHow") }
+
+    /// S7 (match-5): the wrong-bus check compares with the ride of your latest version (`meantRide`, `meantTo`).
+    func test_wrongBusAgainstMeant() throws { try check("wrongBusAgainstMeant") }
+
+    /// S7 (change-9): usual-line learning compares with the ride of your latest version (`meantRide`).
+    func test_learnsAgainstMeant() throws { try check("learnsAgainstMeant") }
+
+    /// S7 (change-7, INV-31): staying on goes through the itinerary's `stayOn` edit and the RebuildGate.
+    func test_stayOnThroughGate() throws { try check("stayOnThroughGate") }
+
+    /// S7 (change-7): a stay route drops the old version's legs (`dropOldVersion`).
+    func test_stayRouteDropsOldVersion() throws { try check("stayRouteDropsOldVersion") }
+
+    /// S7 (INV-32): the change snapshot carries the itinerary's version from the frame, to both of its parts.
+    func test_changeCarriesVersion() throws { try check("changeCarriesVersion") }
+
+    /// S8a (plan-17): the chart's window comes from `frame.plan` (`TC.Plan.window`), never `ResultsChart.initialStart`.
+    func test_chartWindowFromFrame() throws { try check("chartWindowFromFrame") }
+
     /// Every ios entry has its method here and every method here its entry; methods are unique per platform.
     func test_entries() throws {
         let all = try greps()

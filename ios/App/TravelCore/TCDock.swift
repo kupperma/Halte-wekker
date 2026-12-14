@@ -529,9 +529,18 @@ extension TC.DockRules {
 
     /// The log line after a notice: "ride dock · notice <kind> · <ride> <HH:MM>" (the departure on the frame).
     static func noticeLine(_ m: TC.DockMemory, _ d: TC.DockFrame, kind: String) -> String {
+        sayLine("notice", m, d, kind: kind)
+    }
+
+    /// (S8a, LOW 7) A notice seen on the screen of the tap: told, not posted.
+    static func seenLine(_ m: TC.DockMemory, _ d: TC.DockFrame, kind: String) -> String {
+        sayLine("seen", m, d, kind: kind)
+    }
+
+    private static func sayLine(_ what: String, _ m: TC.DockMemory, _ d: TC.DockFrame, kind: String) -> String {
         let r0: TC.TripSnap.Ride? = m.snap?.rides.first
         let at: Int = d.departure?.at ?? r0?.at ?? 0
-        return "ride dock · notice " + kind + " · " + TC.Log.label(line: r0?.line ?? "", key: r0?.trip ?? "") + " "
+        return "ride dock · " + what + " " + kind + " · " + TC.Log.label(line: r0?.line ?? "", key: r0?.trip ?? "") + " "
             + TC.Num.hhmm(Double(at), m.tz)
     }
 

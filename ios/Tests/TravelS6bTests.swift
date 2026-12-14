@@ -30,8 +30,9 @@ final class TravelS6bTests: XCTestCase {
 
     func test_sections() throws {
         let dock = try Self.file("tc-dock-vectors.json")
+        // (S8a) + `seen` (LOW 7 of the S6b review)
         XCTAssertEqual(Set(dock.filter { $0.value is [Any] }.keys),
-                       ["state", "ask", "logs", "timeToGo", "notices", "planWait", "resume", "widget"])
+                       ["state", "ask", "logs", "timeToGo", "notices", "planWait", "resume", "widget", "seen"])
         let reach = try Self.file("tc-reach-vectors.json")
         XCTAssertEqual(Set(reach.filter { $0.value is [Any] }.keys), ["verdict", "best", "atStop", "leaveAt"])
         XCTAssertNotNil(try Self.file("tc-inv-vectors.json")["INV-27"] as? [Any], "tc-inv-vectors.json section INV-27")
@@ -180,6 +181,9 @@ final class TravelS6bTests: XCTestCase {
 
     func test_timeToGo() throws { try events("timeToGo", min: 10) }
     func test_notices() throws { try events("notices", min: 6) }
+    /// (S8a, LOW 7 of the S6b review) The first look within 60 s of a tap: what the tapped screen showed is seen, not
+    /// posted (tc-dock-vectors.json aboutS8a).
+    func test_seen() throws { try events("seen", min: 5) }
 
     // MARK: the whole-frame projections
 

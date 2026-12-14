@@ -152,6 +152,8 @@ struct PlanResultsView: View {
         case .arrive(let d): return (d.timeIntervalSince1970, true)
         }
     }
+    /// (travel S8a) The question's mode as the Plan frame says it.
+    private var planMode: String { anchor.0 == nil ? "now" : (anchor.1 ? "arrive" : "leave") }
 
     /// The pick: the one you tapped while it can be caught, else the best.
     private var pickId: String? {
@@ -278,19 +280,25 @@ struct PlanResultsView: View {
         let o: Int = ResultsChart.offset(n)
         let a = anchor
         origin = ResultsChart.minStart(now: n, off: o)
-        startT = ResultsChart.initialStart(now: n, anchor: a.0, arriveBy: a.1, off: o)
+        // (travel S8a, plan-17) the core's window for the question before its answer is in (no rows yet: the question's
+        // own start); the answer's window (`frame.plan`) moves it below
+        startT = Double(TC.Plan.window(t: n, tz: o, mode: planMode, at: a.0, rows: [], walk: nil))
         start0 = startT
         tickId = Int(((startT - origin) / ResultsChart.tick).rounded())
     }
 
     /// (travel S8a) The frame's window and the answer it belongs to.
-    private var windowKey: String { "\(travel.frame.plan?.window ?? 0)|\(model.options.first?.id ?? "")|\(model.loading)" }
+    private var windowKey: String {
+        "\(travel.frame.plan?.window ?? 0)|\(travel.frame.plan?.mode ?? "")|\(model.options.first?.id ?? "")|\(model.loading)"
+    }
 
     /// (travel S8a, plan-17) While the window is where it opened (you haven't moved it), it moves back to the frame's
-    /// window (`frame.plan.window`) when that is earlier and within the chart.
+    /// window (`frame.plan.window`: the half hour at or before the earliest row you can still take) when that is earlier
+    /// and within the chart; only the frame of this question counts.
     private func openAtFrameWindow() {
-        guard let w0 = travel.frame.plan?.window, !model.loading, startT == start0 else { return }
-        let w: Double = Double(w0)
+        guard let p = travel.frame.plan, p.mode == planMode, p.at == anchor.0.map(TC.Num.whole), !model.loading,
+              startT == start0 else { return }
+        let w: Double = Double(p.window)
         guard w < startT, w >= lo else { return }
         startT = w
         start0 = w
@@ -377,6 +385,8 @@ struct PlanResultsView: View {
     /// (0.54.2, `TripLoad`) The card with nothing to draw: what happened, Try again, and the stop's departures board.
     private var emptyState: TripLoad.Empty? {
         guard model.options.isEmpty, !model.loading else { return nil }
+        // (travel S8a, plan-13) a successful answer with no trips: the frame says No trips (the old rows are gone)
+        if travel.frame.plan?.words == TC.Plan.noTrips { return TripLoad.empty(.none, board: onBoard != nil) }
         return TripLoad.empty(model.show, board: onBoard != nil)
     }
 

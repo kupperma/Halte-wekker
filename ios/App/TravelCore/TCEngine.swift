@@ -133,7 +133,7 @@ extension TC {
         var dock: DockFrame?
         /// (S5) The itinerary's version and who planned each leg; with the dock frame. (S7) Its edits' legs, `meant`.
         var itinerary: ItinFrame?
-        /// (S8a) The Plan screen's rows by Reach and the deadline; nil before the first plan answer.
+        /// (S8a) The Plan screen's rows by Reach and the deadline; nil while no plan is held.
         var plan: PlanFrame?
     }
 
@@ -153,6 +153,9 @@ extension TC {
         let t: Double = e.t
         // (S6b review) told forgets the notice ids of rides that left more than a day ago (never on a restore)
         if case .restore = e {} else { Keys.pruneTold(&s.dock, t: t) }
+        // (S8a) Plan's question and answer into the plan memory; the step is then an empty one of the dock (the ride and
+        // the rest of the frame as they were), `frame.plan` made at its end
+        if case .plan(let p) = e { Plan.take(&s.plan, p, dockTz: s.dock.tz) }
         // (S7) an edit: the edit and its own checks (INV-31, 32) first; a change snapshot of an older version: dropped
         // (INV-29); either is then an empty step of the dock
         var effects7: [Effect] = []
@@ -193,7 +196,7 @@ extension TC {
                 if Dock.take(u) != nil, s.dock.key != k0 { Itinerary.clear(&s.dock) }
             case .dock(let d): effects = Dock.dock(&s.dock, d)
             case .plan:
-                // (S8a) the answer is kept below (`Plan.step`); the dock and the ride are left as they were
+                // (S8a) taken into the plan memory above; the dock and the ride are left as they were
                 effects = []
             case .restore(let r):
                 effects = Dock.restore(&s.dock, once: &s.once, r)
@@ -248,6 +251,17 @@ extension TC {
                 }
             }
         }
+        // (S8a, LOW 7 of the S6b review) a tap that changed the docked key marks it; any other change of it (or a
+        // restore) drops the mark
+        if case .restore = e {
+            s.dock.seenKey = nil
+            s.dock.seenAt = nil
+        } else if s.dock.key != before.key {
+            var tap = false
+            if case .user(let u) = e, case let (k, _)? = Dock.take(u), Dock.tapTakes.contains(k) { tap = true }
+            s.dock.seenKey = tap ? s.dock.key : nil
+            s.dock.seenAt = tap && s.dock.key != nil ? Double(s.t) : nil
+        }
         // (S6a) the dock machine: INV-25, 26, 28 on its part (repaired by downgrading), then the at-stop bit kept and one
         // `ride dock ·` line when its (state, verdict, ask) changed (dock-19)
         let canWalk: Bool = s.dock.look?.canWalk ?? false
@@ -284,11 +298,30 @@ extension TC {
                 }
             }
         }
-        if !ns.isEmpty, var d = frame.dock {
+        // (S8a, LOW 7) the first look after the tap (within 60 s) is what the tapped screen showed: its Time to go and
+        // live-delay notices join told unposted, with a seen line each; cancelled, left and too late still post
+        var quiet: [Effect] = []
+        if let sk = s.dock.seenKey, let sa = s.dock.seenAt {
+            if sk != s.dock.key || Double(frame.t) - sa > Dock.seenWindow {
+                s.dock.seenKey = nil
+                s.dock.seenAt = nil
+            } else if frame.dock?.leaveAt != nil, s.dock.look != nil {
+                quiet = ns.filter { if case .notice(_, let k, _, _) = $0 { return Dock.seenKinds.contains(k) }; return false }
+                ns = ns.filter { if case .notice(_, let k, _, _) = $0 { return !Dock.seenKinds.contains(k) }; return true }
+                s.dock.seenKey = nil
+                s.dock.seenAt = nil
+            }
+        }
+        if !ns.isEmpty || !quiet.isEmpty, var d = frame.dock {
             for n in ns {
                 guard case .notice(let id, let kind, _, _) = n else { continue }
                 effects.append(n)
                 effects.append(.log(kind: .ride, line: DockRules.noticeLine(s.dock, d, kind: kind)))
+                s.dock.told.insert(id)
+            }
+            for n in quiet {
+                guard case .notice(let id, let kind, _, _) = n else { continue }
+                effects.append(.log(kind: .ride, line: DockRules.seenLine(s.dock, d, kind: kind)))
                 s.dock.told.insert(id)
             }
             d.told = s.dock.told.sorted(by: Num.bytesLess)
@@ -310,19 +343,9 @@ extension TC {
         var restoring = false
         if case .restore = e { restoring = true }
         Itinerary.tail(&s, &frame, &effects, &violations, restore: restoring)
-        // (S8a) the Plan rows at this step's time from the last answer, then INV-33 (repaired by recomputing, only
-        // ever less takeable)
-        Plan.step(&s.plan, e)
-        if let pf = Plan.frame(s.plan, t: t) {
-            let found33: [Violation] = Plan.check(pf, s.plan, t: t)
-            frame.plan = found33.isEmpty ? pf : Plan.repair(pf, s.plan, t: t, found: found33)
-            for v in found33 {
-                violations.append(v)
-                if s.once.insert("guard|" + v.inv + "|" + v.key).inserted {
-                    effects.append(.log(kind: .ride, line: Log.guardLine(v, label: v.key.isEmpty ? "plan" : v.key)))
-                }
-            }
-        }
+        // (S8a) the Plan rows at this step's time from the plan memory (a restore drops it), then INV-33 (repaired by
+        // recomputing)
+        Plan.tail(&s, e, into: &frame, effects: &effects, violations: &violations)
         return Step(frame: frame, effects: effects, violations: violations)
     }
 

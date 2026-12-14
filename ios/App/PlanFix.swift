@@ -178,29 +178,32 @@ enum NSLiveMerge {
 }
 
 /// (travel S8a, plan-5, SPEC 4.14) Plan stays fresh while it is open: the screen's existing 15 s clock re-reads the
-/// stores (where you are now, the rows' Reach) and asks the planner again only when this says so: never asked yet, at
-/// least 2 min since the last ask, or a move of 150 m or more from where it last asked (and then at least a minute
-/// after it, so a ride in a bus never asks on every tick). The ask goes through the Transitous limiter and `PlanMemo`
-/// like the first one. `lastPlace`: the last ask had a position of yours; `metresMoved`: from there to where you are
-/// now (nil: no position, or not planning from where you are). Plain values, tested (`PlanRefreshTests`).
+/// stores (a plan event with the metres moved: the rows judged again at that time) and asks the planner again when
+/// the frame says a re-ask is due (never asked yet, 2 min since the last answer, or a move of 150 m or more from where
+/// it last asked), and never sooner than a minute after the host's last ask, so a ride in a bus never asks on every
+/// tick. The ask goes through the Transitous limiter and `PlanMemo` like the first one. Plain values, tested
+/// (`PlanRefreshTests`).
 enum PlanRefresh {
     /// s: the stores are re-read this often (the screen's existing clock).
     static let reread: Double = 15
-    /// s: the planner is asked again at most this often by time.
-    static let every: Double = 120
-    /// m: or after a move this far.
-    static let moved: Double = 150
-    /// s: but never sooner than this after the last ask.
+    /// s: the planner is asked again at most this often by time (`TC.Plan.askEvery`).
+    static let every: Double = TC.Plan.askEvery
+    /// m: or after a move this far from where it was last asked (`TC.Plan.askMoved`).
+    static let moved: Double = TC.Plan.askMoved
+    /// s: the host never asks again sooner than this after its last ask, whatever the move (SPEC 9 risk 12: Plan's
+    /// re-ask at most once a minute).
     static let floor: Double = 60
 
-    static func due(lastAsk: Double?, lastPlace: Bool, now: Double, metresMoved: Double?) -> Bool {
-        guard let last = lastAsk, last.isFinite, now.isFinite else { return true }
-        let since: Double = now - last
-        if since >= every { return true }
-        guard since >= floor else { return false }
-        // a first position after an ask without one counts as a move
-        if !lastPlace { return metresMoved != nil }
-        guard let m = metresMoved, m.isFinite else { return false }
-        return m >= moved
+    /// A re-ask is due (the frame's `askDue`, tc-plan-vectors.json refreshDue): no ask yet, 2 min since the last, or a
+    /// 150 m move since its place (`moved`: nil, no move known).
+    static func due(lastAsk: Double?, now: Double, moved: Double?) -> Bool {
+        TC.Plan.refreshDue(lastAsk: lastAsk, now: now, moved: moved)
+    }
+
+    /// The host asks when it is due and a minute has passed since its own last ask (or there was none).
+    static func ask(due: Bool, lastAsk: Double?, now: Double) -> Bool {
+        guard due else { return false }
+        guard let l = lastAsk, l.isFinite, now.isFinite else { return true }
+        return now - l >= floor
     }
 }
