@@ -44,6 +44,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -116,6 +117,10 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
     val reduce = reduceMotion()
     val large = LocalConfiguration.current.fontScale >= 1.3f
     val detent = LocalDockDetent.current
+    // (travel S8b, INV-34) a trip's door end as the core says it: the docked one's moved by its first ride's fed lateness
+    // (`frame.fed`, `DockLooks.end`), any other as planned
+    val frame by nl.haltewekker.ride.TravelHost.frame.collectAsState()
+    val endOf: (DoorTrip) -> Double = { nl.haltewekker.travel.DockLooks.end(it, frame.dock, frame.fed) }
     val density = LocalDensity.current
     val window = androidx.compose.ui.platform.LocalView.current
     // (0.21.19, field: half up, the page was laid out for all the way up and its button sat below the edge) the part of
@@ -173,7 +178,7 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
             val hero: @Composable () -> Unit = {
                 // (0.21.19) half up: the same hero made small, the ring (170 / 1.618) beside the times and the lines
                 if (fit.row) {
-                    HeroRow(shown, dockedShown, step, now, fit, here, if (kind == ChosenTrip.Button.WAIT) label else null, reduce)
+                    HeroRow(shown, endOf(shown), dockedShown, step, now, fit, here, if (kind == ChosenTrip.Button.WAIT) label else null, reduce)
                 } else {
                 // 2. the hero: the golden ratio's smaller part of the page (at large text: as tall as it needs)
                 // a swap fades and slides in (250 ms); a new answer for the same ride (its live time) doesn't
@@ -199,7 +204,7 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                         nl.haltewekker.ui.HereCard(shown, trips, now, if (home) "home" else destName, onPick)
                     } else {
                     HeroRing(mins, atStop, ChosenTrip.ringSize(large).dp, reduce, Fmt.time(target))
-                    Text("${Fmt.time(shown.first.departure)} → ${Fmt.time(shown.end)}", color = c.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold,
+                    Text("${Fmt.time(shown.first.departure)} → ${Fmt.time(endOf(shown))}", color = c.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold,
                         style = TextStyle(fontFeatureSettings = "tnum"), textAlign = TextAlign.Center)
                     Legs(shown, center = true)
                     }
@@ -225,7 +230,7 @@ fun ChosenTripPage(title: String, menu: List<Pair<String, () -> Unit>>, trips: L
                             Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(bg)
                                 .border(BorderStroke(1.dp, if (on) c.legQuiet else c.divider), RoundedCornerShape(22.dp))
                                 .selectable(selected = on, role = Role.RadioButton) { onPick(t) }
-                                .semantics { contentDescription = "Leave ${Fmt.time(t.first.departure)}, there ${Fmt.time(t.end)}" }
+                                .semantics { contentDescription = "Leave ${Fmt.time(t.first.departure)}, there ${Fmt.time(endOf(t))}" }
                                 .padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                                 Text(Fmt.time(t.first.departure), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                                     style = TextStyle(fontFeatureSettings = "tnum"))
@@ -306,7 +311,7 @@ private fun Legs(t: DoorTrip, center: Boolean) {
  * stop "You're here · Stop C"; with no room for the grey wait slab, "Waiting for the 305" here instead.
  */
 @Composable
-private fun HeroRow(t: DoorTrip, dockedShown: Boolean, step: DockStep?, now: Double, fit: DockDetent.Fit, here: Boolean, wait: String?,
+private fun HeroRow(t: DoorTrip, end: Double, dockedShown: Boolean, step: DockStep?, now: Double, fit: DockDetent.Fit, here: Boolean, wait: String?,
                     reduce: Boolean) {
     val c = DS.t
     val target = if (dockedShown && step != null) step.ringTarget else t.start     // (travel S6a, dock-14) the core's ring
@@ -327,7 +332,7 @@ private fun HeroRow(t: DoorTrip, dockedShown: Boolean, step: DockStep?, now: Dou
                 DS.Symbol("clock", size = 16.dp, tint = c.text)
                 Text(wait, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
-            Text("${Fmt.time(t.first.departure)} → ${Fmt.time(t.end)}", color = c.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
+            Text("${Fmt.time(t.first.departure)} → ${Fmt.time(end)}", color = c.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold,
                 style = TextStyle(fontFeatureSettings = "tnum"), maxLines = 1)
             Legs(t, center = false)
         }

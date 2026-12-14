@@ -5,6 +5,9 @@ import nl.haltewekker.data.Ride
 import nl.haltewekker.travel.DockBoard
 import nl.haltewekker.travel.DockFresh
 import nl.haltewekker.travel.DockLooks
+import nl.haltewekker.travel.TripKeys
+import nl.haltewekker.travelcore.DockFrame
+import nl.haltewekker.travelcore.FedFrame
 import nl.haltewekker.travelcore.Feed
 import nl.haltewekker.travelcore.NsBoard
 import org.junit.Assert.assertEquals
@@ -71,5 +74,18 @@ class DockBoardTest {
         assertEquals("4", DockLooks.platform(t, null))
         assertFalse(DockLooks.cancelled(t, l))
         assertTrue(DockLooks.cancelled(t, l.copy(ns = l.ns!!.copy(cancelled = true))))
+    }
+
+    /** (travel S8b, INV-34) The dock's door end is the core's `frame.fed.destAt` for the docked trip only, else the plan's. */
+    @Test fun fedEndOnTheDock() {
+        val t = trip()
+        val fed = FedFrame(destAt = (t.end + 240).toLong(), source = "live", lateS = 240)
+        val mine = DockFrame("watching", tripKey = TripKeys.of(t))
+        assertEquals(t.end + 240, DockLooks.end(t, mine, fed), 0.0)
+        assertEquals("the core's dock is another trip", t.end, DockLooks.end(t, mine.copy(tripKey = "other"), fed), 0.0)
+        assertEquals("no fed frame", t.end, DockLooks.end(t, mine, null), 0.0)
+        val ui = SourceRules.source("android/app/src/main/java/nl/haltewekker/ui/TripDockUi.kt")
+        assertEquals("the dock bar shows it, a start gets the trip as taken", emptyList<String>(), SourceRules.problems(ui, "fun TripDockBar\\(",
+            listOf("val t = taken\\.copy\\(end = rememberDockEnd\\(d\\)\\)"), listOf("onStart\\(t\\)", "DockPickList\\(t,")))
     }
 }
