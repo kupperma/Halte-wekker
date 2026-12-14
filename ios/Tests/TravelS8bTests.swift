@@ -262,9 +262,21 @@ final class TravelS8bTests: XCTestCase {
 
     // MARK: the host
 
+    /// (live-4, INV-34) The door end the dock surfaces show: the core's `frame.fed.destAt` for the docked trip only, else
+    /// the trip's own end (Android's `DockLooks.end`, DockBoardTest.fedEndOnTheDock).
+    func test_dockEnd() {
+        let fed = TC.Feed.FedFrame(destAt: 1_797_005_100, source: "live", lateS: 300)
+        let key: String = "T5a|1797003600|S1"
+        XCTAssertEqual(DockLook.end(trip: key, end: 1_797_004_800, dockKey: key, fed: fed), 1_797_005_100)
+        XCTAssertEqual(DockLook.end(trip: key, end: 1_797_004_800, dockKey: "other", fed: fed), 1_797_004_800, "another trip docked")
+        XCTAssertEqual(DockLook.end(trip: key, end: 1_797_004_800, dockKey: nil, fed: fed), 1_797_004_800, "nothing docked")
+        XCTAssertEqual(DockLook.end(trip: key, end: 1_797_004_800, dockKey: key, fed: nil), 1_797_004_800, "no fed frame")
+    }
+
     /// The host's S8b paths, pinned: the dock's OVapi departure through `TripUpdates.predicted` (an earlier stop's delay
     /// said in the log) while the ride's arrival (an alarm input) reads only its own stop; the frame's OVapi copy with
-    /// the feed's own time; NS's board laid only with its own age; each answer's flags; the Plan page.
+    /// the feed's own time; NS's board laid only with its own age; each answer's flags; the docked trip's door end from
+    /// `frame.fed`; the Plan page.
     func test_hostPaths() throws {
         let store: String = try TravelFiles.source("ios/App/TripUpdatesStore.swift")
         let deps: String = try Self.hostBody(store, #"func departures\("#)
@@ -286,6 +298,8 @@ final class TravelS8bTests: XCTestCase {
         let ns: String = try TravelFiles.source("ios/App/NS.swift")
         XCTAssertTrue(ns.contains("TC.Feed.flags([heard])"))
         XCTAssertFalse(ns.contains("if m.cancelled { i.cancelled = true }"))
+        let door: String = try Self.hostBody(tm, #"func doorEnd\(of t: DoorTrip\)"#)
+        XCTAssertTrue(door.contains("DockLook.end(trip: t.key, end: t.end.timeIntervalSince1970, dockKey: f.dock?.tripKey, fed: f.fed)"))
         let plan: String = SourceScan.code(try TravelFiles.source("ios/App/PlanTrip.swift"))
         XCTAssertEqual(plan.components(separatedBy: "answer: true, page: true)").count - 1, 2)
     }

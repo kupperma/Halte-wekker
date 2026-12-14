@@ -7522,9 +7522,15 @@ extension TripManager {
     }
 
     /// (travel S3a, INV-36) A planned door-to-door trip's end at the door as the screens show it: while it is the trip
-    /// running (the same rides), the frame's door end; else its own.
+    /// running (the same rides), the frame's door end; else its own. (travel S8b, live-4, INV-34) Before you are on a
+    /// trip: the docked one's end as the core says it (`frame.fed`, `DockLook.end`), any other its own.
     func doorEnd(of t: DoorTrip) -> Date {
-        guard phase != .idle, let d = frameDoorEnd, let p = route?.planned, p.count == t.rides.count,
+        if phase == .idle {
+            let f: TC.Frame = TravelHost.shared.frame
+            let e: Double = DockLook.end(trip: t.key, end: t.end.timeIntervalSince1970, dockKey: f.dock?.tripKey, fed: f.fed)
+            return Date(timeIntervalSince1970: e)
+        }
+        guard let d = frameDoorEnd, let p = route?.planned, p.count == t.rides.count,
               zip(p, t.rides).allSatisfy({ $0.tripId == $1.tripId }) else { return t.end }
         return d
     }

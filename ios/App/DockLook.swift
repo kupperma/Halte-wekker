@@ -8,7 +8,8 @@ import Foundation
 ///   (standing at the stop gives no new fix, and the machine's best fix must not age out under you);
 /// - `shown`, `beforeLook`: the machine's state as the dock and the chosen page draw it (may be late is at the stop only
 ///   with the at-stop bit, INV-26), and nothing gone before the machine has looked (INV-25);
-/// - `lateSub`, `lateNote`: the may-be-late words, "At <stop>" only at the stop.
+/// - `lateSub`, `lateNote`: the may-be-late words, "At <stop>" only at the stop;
+/// - (S8b) `end`: the docked trip's door end as the core says it (`frame.fed`).
 enum DockLook {
     // MARK: K10: the trip stays while the machine says it may still come
 
@@ -89,5 +90,15 @@ enum DockLook {
     static func hurryNote(metres: Int, leavesIn seconds: Double) -> String {
         let m: Int = seconds.isFinite ? max(0, Int(seconds / 60)) : 0
         return "Hurry: \(metres) m to the stop and it leaves in \(m) min. A brisk walk makes it."
+    }
+
+    // MARK: (travel S8b, live-4, INV-34) the docked trip's door end
+
+    /// The door end the screens show for the trip with key `trip` and its own end `end` (s since 1970): the core's
+    /// `frame.fed.destAt` (moved by its first ride's fed lateness) while the core's dock is this trip, else its own end
+    /// (Android's `DockLooks.end`).
+    static func end(trip: String, end: Double, dockKey: String?, fed: TC.Feed.FedFrame?) -> Double {
+        guard let f = fed, let k = dockKey, k == trip else { return end }
+        return Double(f.destAt)
     }
 }
