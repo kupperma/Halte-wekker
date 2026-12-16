@@ -237,6 +237,7 @@ final class NowPlaying: ObservableObject {
         r.httpBody = form.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")" }
             .joined(separator: "&").data(using: .utf8)
         let (d, resp) = try await URLSession.shared.data(for: r)
+        BatteryLog.shared.request(.spotify, body: d.count)                // (0.56.0, power P1: every request counted)
         let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] ?? [:]
         guard let at = j["access_token"] as? String else {
             let why = (j["error_description"] as? String) ?? (j["error"] as? String) ?? "error \((resp as? HTTPURLResponse)?.statusCode ?? 0)"

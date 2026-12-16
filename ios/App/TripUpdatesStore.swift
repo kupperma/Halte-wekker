@@ -134,7 +134,7 @@ final class TripUpdatesStore {
             req.setValue(Transit.userAgent, forHTTPHeaderField: "User-Agent")
             guard let res = try? await s.data(for: req) else { return nil }
             let (d, r) = res
-            BatteryLog.shared.request(.ovapi, body: d.count)
+            BatteryLog.shared.request(.tripUpdates, body: d.count)     // (0.56.0, power P1: the 2 MB file on its own row)
             guard (r as? HTTPURLResponse)?.statusCode == 200, !d.isEmpty, d.count < 32 << 20 else { return nil }
             return d
         }

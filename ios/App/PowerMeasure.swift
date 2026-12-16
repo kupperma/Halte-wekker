@@ -300,15 +300,20 @@ enum PowerReport {
 
     /// "phone: GPS 40 min, CPU 2 min, audio 42 min, behind the screen 50 min, mobile data 30 MB"; "" with none.
     static func osLine(_ os: [String: Double]) -> String {
-        let parts: [String] = osKeys.compactMap { k in
+        let parts = osRows(os).map { "\($0.label) \($0.value)" }
+        return parts.isEmpty ? "" : "phone: " + parts.joined(separator: ", ")
+    }
+
+    /// The same, a row each (the Battery & data screen): in `osKeys` order, only the ones the phone gave.
+    static func osRows(_ os: [String: Double]) -> [(label: String, value: String)] {
+        osKeys.compactMap { k in
             guard let v = os[k.key], v.isFinite, v >= 0 else { return nil }
             switch k.unit {
-            case .seconds: return "\(k.label) \(BatteryReport.duration(v))"
-            case .count: return "\(k.label) \(Int(v.rounded()))"
-            case .bytes: return "\(k.label) \(BatteryReport.mb(Int(v)))"
+            case .seconds: return (k.label, BatteryReport.duration(v))
+            case .count: return (k.label, "\(Int(v.rounded()))")
+            case .bytes: return (k.label, BatteryReport.mb(Int(v)))
             }
         }
-        return parts.isEmpty ? "" : "phone: " + parts.joined(separator: ", ")
     }
 
     // MARK: the ride's cost line (M6, M7, M8)

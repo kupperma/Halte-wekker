@@ -68,8 +68,9 @@ enum Net {
     }
 
     /// 0.20.7: each request that went out (not one that shared another's answer, not one turned away while cooling
-    /// down), by its label, with the bytes of the body that came back: the battery log counts it.
-    static var onRequest: (@Sendable (String, Int) -> Void)?
+    /// down), by its label, with the bytes of the body that came back: the battery log counts it. (0.56.0, power P1)
+    /// With its address too, and also one without a label (it was left out before; no field log line for it still).
+    static var onRequest: (@Sendable (String?, URL?, Int) -> Void)?
     /// 0.20.7: each request's real bytes, both ways (headers and the body as sent), and whether it went over a mobile
     /// network, from its metrics (`meter`): the battery log counts them.
     static var onMetrics: (@Sendable (URL?, Int, Bool) -> Void)?
@@ -138,8 +139,8 @@ enum Net {
         let polite = polite ?? Polite.of(request.url)
         var began = Date()
         func note(status: Int?, error: URLError.Code?, bytes: Int, attempts: Int, extra: String? = nil) {
+            if attempts > 0, extra != "shared", extra != Polite.coolingNote { onRequest?(label, request.url, bytes) }
             guard let label else { return }
-            if attempts > 0, extra != "shared", extra != Polite.coolingNote { onRequest?(label, bytes) }
             (log ?? FieldLog.shared).add(.net, FieldFormat.net(label, lane: lane, status: status, error: error, bytes: bytes,
                                                                seconds: Date().timeIntervalSince(began), attempts: attempts,
                                                                note: extra))
@@ -689,6 +690,13 @@ private actor Latest<T: Sendable> {
 final class MetricsReader: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
         guard let report = Net.onMetrics else { return }
+        let b = Self.bytes(metrics)
+        report(task.originalRequest?.url ?? task.currentRequest?.url, b.bytes, b.mobile)
+    }
+
+    /// The bytes both ways (headers and bodies), and whether any went over a mobile network. (0.56.0: a session with
+    /// a delegate of its own reads them here too, `CalLinkStore`.)
+    static func bytes(_ metrics: URLSessionTaskMetrics) -> (bytes: Int, mobile: Bool) {
         var bytes: Int64 = 0
         var mobile = false
         for t in metrics.transactionMetrics {
@@ -696,7 +704,7 @@ final class MetricsReader: NSObject, URLSessionTaskDelegate, @unchecked Sendable
                 + t.countOfResponseHeaderBytesReceived + t.countOfResponseBodyBytesReceived
             if t.isCellular { mobile = true }
         }
-        report(task.originalRequest?.url ?? task.currentRequest?.url, Int(clamping: bytes), mobile)
+        return (Int(clamping: bytes), mobile)
     }
 }
 #endif

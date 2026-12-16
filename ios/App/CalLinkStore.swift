@@ -59,6 +59,12 @@ final class CalLinkStore: ObservableObject {
                         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
             completionHandler(request.url?.scheme?.lowercased() == "https" ? request : nil)
         }
+
+        /// (0.56.0, power P1) Its real bytes, for the battery and data log ("calendar links"; the link itself never).
+        func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+            let b = MetricsReader.bytes(metrics)
+            BatteryLog.shared.wire(.calendar, bytes: b.bytes, mobile: b.mobile)
+        }
     }
 
     nonisolated private static let session: URLSession = {
@@ -78,6 +84,7 @@ final class CalLinkStore: ObservableObject {
         guard let url = URL(string: link), url.scheme == "https" else { return Got(text: nil, error: "notCalendar") }
         do {
             let (data, resp) = try await session.data(from: url)
+            BatteryLog.shared.request(.calendar, body: data.count)        // (0.56.0, power P1: its own row)
             let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if let e = CalLinkRules.error(status: status, isCalendar: true, tooBig: data.count > Ics.maxBytes) { return Got(text: nil, error: e) }
             let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""

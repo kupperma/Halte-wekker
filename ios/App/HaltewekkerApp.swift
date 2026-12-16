@@ -99,7 +99,11 @@ struct HaltewekkerApp: App {
                 }
         }
         .backgroundTask(.appRefresh(SchoolAlarm.backgroundId)) {
+            // (0.56.0, power P1) counted only: a wake, and the app running behind the screen while it works
+            BatteryLog.shared.wake(.refresh, front: false)
+            BatteryLog.shared.keep("task", true)
             await SchoolAlarm.backgroundRefresh()
+            BatteryLog.shared.keep("task", false)
         }
     }
 }

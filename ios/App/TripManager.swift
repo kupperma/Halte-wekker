@@ -1606,6 +1606,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let id = region.identifier
         NoticeSweep.soon()
         Task { @MainActor in
+            BatteryMeter.wake(.regionExit)                             // (0.56.0, power P1: counted only, behind the screen)
             self.onRegion?(id, false)
             // (School's exit watched only for "at school" (0.29) starts nothing: the trip sees only the exits it asked for)
             if id == RoleRegions.schoolId, !RoleRegions.exitStartsTrip(id, base: self.wantedRegions()) { return }
@@ -1624,6 +1625,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
 
     nonisolated func locationManager(_ manager: CLLocationManager, didEnterRegion region: CLRegion) {
         NoticeSweep.soon()
+        let wake: WakeReason = region.identifier == Self.backstopId ? .backstop : .regionEnter
+        Task { @MainActor in BatteryMeter.wake(wake) }                 // (0.56.0, power P1: counted only, behind the screen)
         if region.identifier == Self.backstopId { Task { @MainActor in self.backstopEntered() }; return }
         guard region.identifier == RoleRegions.schoolId else { return }
         let id = region.identifier
@@ -7030,7 +7033,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         activityLater?.cancel(); activityLater = nil
         lastActivity = Date(); lastActivityKey = key; lastActivitySay = say; lastActivityLook = look
-        BatteryLog.shared.activityUpdate()
+        // (0.56.0, power P1) why it went: the same decision, named (`ActivityCause.of`)
+        BatteryLog.shared.activityUpdate(cause: ActivityCause.of(change, near: near, sinceLast: since, refreshDue: refresh))
         let stale: Date = Date().addingTimeInterval(LiveStale.after(secondsToStop: toStop))
         Task { await activity.update(ActivityContent(state: s, staleDate: stale)) }
     }

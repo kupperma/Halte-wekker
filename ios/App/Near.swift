@@ -103,6 +103,7 @@ final class NearMe: NSObject, ObservableObject, CLLocationManagerDelegate {
         Task { @MainActor in if self.on { self.locate(force: true) } }
         // (0.42.19) the Next departures widget's Near me uses the location allowed here: show it at once
         WidgetCenter.shared.reloadTimelines(ofKind: "StopDepartures")
+        Task { @MainActor in BatteryMeter.wake(.widget) }             // (0.56.0, power P1: counted only, behind the screen)
     }
 
     static func atSchool(_ l: CLLocation) -> Bool {
