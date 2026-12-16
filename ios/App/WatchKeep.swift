@@ -15,6 +15,7 @@ enum WatchKeep {
         case look = "looking"               // a sheet opened on ways: watched, nothing docked yet
         case dock = "docked"                // a trip docked: watched
         case close = "closed"               // the sheet or the stops around you closed
+        case leftApp = "left the app"       // (power P2, 1.1) only looked at, and the app went behind the screen (`LookEnd`)
         case cross = "dock cleared"         // × in the dock
         case clear = "trip cleared"         // the docked trip let go otherwise
         case start = "the trip started"
@@ -29,7 +30,7 @@ enum WatchKeep {
         switch e {
         case .look: return (State(watching: true, docked: s.docked), nil)
         case .dock: return (State(watching: true, docked: true), nil)
-        case .close: return s.docked ? (s, nil) : (State(), s.watching ? e.why : nil)
+        case .close, .leftApp: return s.docked ? (s, nil) : (State(), s.watching ? e.why : nil)
         case .cross, .clear, .start, .end, .timeOut: return (State(), s.watching ? e.why : nil)
         }
     }

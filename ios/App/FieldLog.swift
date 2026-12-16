@@ -388,3 +388,27 @@ enum MatchSettings {
     static let key = "classicMatching"
     static func classic(_ d: UserDefaults = .standard) -> Bool { d.bool(forKey: key) }
 }
+
+/// (power P2, measure-L11 / ios-net-L16; Android `LogWrite`, docs/power-save-vectors.json `logWrite`) When the battery and
+/// data log and the field log are written to the phone: only when something changed. A change by an event (a request, a
+/// wake, a ride, a watch, a GPS switch, a line in the field log) is written `front` s after it with the app on screen,
+/// `behind` s with the app away; when only running time went on (GPS on, on screen or behind, CPU), at most every
+/// `running` s. Urgent writes (a ride's end, going behind the screen, the Battery & data screen) at once when anything
+/// changed. A crash loses at most those seconds of counts and lines; no trip, alarm or wake state is in these logs.
+enum LogWrite {
+    static let front: TimeInterval = 30
+    static let behind: TimeInterval = 120
+    static let running: TimeInterval = 300
+
+    /// How long after a change its write is planned.
+    static func wait(front: Bool) -> TimeInterval { front ? Self.front : behind }
+
+    /// `event`: an event changed counts since the last write; `running`: running time or CPU went on since; `sinceWrite`:
+    /// seconds since the last write in this run (nil: none yet).
+    static func due(event: Bool, running: Bool, sinceWrite: TimeInterval?, front: Bool, urgent: Bool) -> Bool {
+        if !event && !running { return false }
+        if urgent { return true }
+        guard let s = sinceWrite else { return true }
+        return event ? s >= wait(front: front) : s >= Self.running
+    }
+}

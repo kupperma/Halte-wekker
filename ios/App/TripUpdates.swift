@@ -195,3 +195,29 @@ enum TripUpdatesKeep {
         now.timeIntervalSince(asOf) <= RideEta.ovFresh
     }
 }
+
+/// (power P2, ios-net-L1 / miss-L4; Android `TripUpdatesPace`, docs/power-save-vectors.json `tripUpdatesPace`) How often
+/// the dock and the watch ask OVapi's bus times for the whole country (`TripUpdates`, about 2 MB each) for a first bus
+/// with no live time of its own (`DueLeft.asks`): every minute with the app in front and the bus at most 5 minutes off,
+/// else every 3 minutes (about 15 MB less per wait behind the screen). The dock's "may be late" time can then be up to 3
+/// minutes old. The ride's own arrival ask (`TripUpdatesStore.arrivals`, an alarm input) is not paced by this: it keeps
+/// `TripUpdates.every`, exactly as before.
+enum TripUpdatesPace {
+    static let near: TimeInterval = 60
+    static let far: TimeInterval = 180
+    static let nearIn: TimeInterval = 5 * 60
+
+    /// `onScreen`: the app is in front (active); `departIn`: the bus's best known time (OVapi's own when it gave one,
+    /// else the timetable's) less now, in seconds (past its time: near; nil: not known).
+    static func every(onScreen: Bool, departIn: Double?) -> TimeInterval {
+        guard onScreen else { return far }
+        guard let d = departIn else { return near }
+        return d <= nearIn ? near : far
+    }
+
+    /// An ask now: none yet, or `every` since the last one.
+    static func due(lastAsk: Double?, now: Double, onScreen: Bool, departIn: Double?) -> Bool {
+        guard let l = lastAsk else { return true }
+        return now - l >= every(onScreen: onScreen, departIn: departIn)
+    }
+}

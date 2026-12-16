@@ -96,6 +96,10 @@ enum GoGPS {
     static let farLead: TimeInterval = 12 * 60
     static let movingSpeed = 2.0                  // m/s
     static let spread = 100.0                     // m beyond the fixes' accuracy
+    /// (power P2, docs/power-save-vectors.json `goGPS`, Android's `GoGPS` the same numbers) The fixes of this many
+    /// seconds back are the recent ones; a fix this rough or worse (or of no known accuracy) says nothing.
+    static let window: TimeInterval = 180
+    static let maxAccuracy = 200.0
 
     /// Rough GPS now: you leave more than 12 minutes from now and you're standing.
     static func coarse(leaveIn: TimeInterval?, standing: Bool) -> Bool {
@@ -103,13 +107,20 @@ enum GoGPS {
         return l > farLead
     }
 
+    /// (power P2) Rough GPS for the watch: `coarse`, and no bus or train's speed suspected (`VehicleSpeed.suspect`: the
+    /// best at once then, so the next half minute decides). What `TripManager.goCoarseNow` has done since 0.42.21; Android
+    /// copies it from 0.23.1.
+    static func rough(leaveIn: TimeInterval?, standing: Bool, suspect: Bool) -> Bool {
+        !suspect && coarse(leaveIn: leaveIn, standing: standing)
+    }
+
     /// Standing, by your fixes (newest last): none of the last 3 minutes with a speed of 2 m/s or more, and none further
     /// from the newest than 100 m beyond their accuracy. No fix in those 3 minutes after earlier ones: nothing moved
     /// you far enough for a new one (it comes every 50 m), so still standing. No fixes at all: not known (not standing).
     static func standing(_ fixes: [Fix], now: Date) -> Bool {
-        let usable = fixes.filter { $0.accuracy.isFinite && $0.accuracy >= 0 && $0.accuracy < 200 }
+        let usable = fixes.filter { $0.accuracy.isFinite && $0.accuracy >= 0 && $0.accuracy < maxAccuracy }
         guard !usable.isEmpty else { return false }
-        let recent = usable.filter { now.timeIntervalSince($0.t) <= 180 }
+        let recent = usable.filter { now.timeIntervalSince($0.t) <= window }
         guard let last = recent.last else { return true }
         if recent.contains(where: { $0.speed.isFinite && $0.speed >= movingSpeed }) { return false }
         return !recent.contains { Geo.metres($0.p, last.p) > spread + max($0.accuracy, last.accuracy) }

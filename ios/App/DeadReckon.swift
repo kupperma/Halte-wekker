@@ -29,6 +29,28 @@ enum DeadReckon {
         return quiet > quietAfter && quiet <= maxFor
     }
 
+    /// (power P2, 1.5) The reckon timer wakes only when a step can do something. It used to wake every `every` s for the
+    /// whole ride and return at once while the GPS was good. Now it is armed for the first moment reckoning is
+    /// `needed` (a hair after `quietAfter` past the newest good fix), then on the very same 5 s steps the old timer took
+    /// (`origin`: when that timer would have started) for as long as reckoning is needed, and not at all after `maxFor`
+    /// (nothing to do then, as before) or before the leg's first good fix. Every step the old timer took while needed is
+    /// still taken, plus one at the start, so reckoning never starts later and no reckoned ring comes later
+    /// (DeadReckonTests: `test_nextStep_neverLater`).
+    static let armAfter: TimeInterval = 0.001
+
+    /// When the next step is due (nil: none until a good fix comes). `origin`: when the 5 s steps began (the timer's
+    /// start on this leg).
+    static func nextStep(lastGoodAt: Date?, origin: Date, now: Date) -> Date? {
+        guard let l = lastGoodAt else { return nil }
+        let start: Date = l.addingTimeInterval(quietAfter + armAfter)
+        let end: Date = l.addingTimeInterval(maxFor)
+        if now < start { return start }
+        // on the old timer's 5 s steps: the first one after now
+        let k: Double = (now.timeIntervalSince(origin) / every).rounded(.down) + 1
+        let next: Date = origin.addingTimeInterval(max(1, k) * every)
+        return next <= end ? next : nil
+    }
+
     /// m/s the vehicle goes: the distance left over the time to its arrival (live or timetable) when that's 30 s or more
     /// away, else your last speed; never faster than a train or bus goes (`WakeRule.top`). Nil: nothing to go by.
     static func pace(remaining: Double, arrival: Date?, now: Date, lastSpeed: Double?, isTrain: Bool) -> Double? {

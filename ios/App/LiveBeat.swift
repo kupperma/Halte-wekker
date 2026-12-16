@@ -18,6 +18,14 @@ enum LiveBeat {
 
     enum Send: String { case none, put, beat }
 
+    /// (power P2, 1.5) The trip's timer for the tick runs only while it can tick: the trip's GPS on, no demo, a trip
+    /// running (not idle, not finished) and something shared (`tick` never ticks without it). It used to wake every
+    /// `look` s for every ride and return at once when nothing was shared; a share that starts or stops arms it again
+    /// (`TripManager.sharingChanged`).
+    static func timer(gpsOn: Bool, demo: Bool, active: Bool, sharing: Bool) -> Bool {
+        gpsOn && !demo && active && sharing
+    }
+
     /// The ride's network tick without a fix: a trip runs, something is shared, and the last tick is `tickEvery` old.
     static func tick(running: Bool, sharing: Bool, lastTick: Date?, now: Date) -> Bool {
         guard running, sharing else { return false }
