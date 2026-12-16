@@ -386,6 +386,9 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
         lines
     }
 
+    /** (0.23.0) Whether the day of `t` has counts kept. */
+    fun hasDay(t: Double): Boolean = synchronized(lock) { val k = dayKey(t); saved.days.any { it.day == k } }
+
     /** The start of the day of `t` (seconds). */
     fun dayStart(t: Double): Double = Instant.ofEpochMilli((t * 1000).toLong()).atZone(zone).toLocalDate().atStartOfDay(zone).toEpochSecond().toDouble()
 

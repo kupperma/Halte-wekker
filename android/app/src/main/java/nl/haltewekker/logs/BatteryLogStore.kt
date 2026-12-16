@@ -86,15 +86,18 @@ object BatteryLogStore {
     fun flushNow() { if (ctx != null) try { log.flush(now()) } catch (_: Throwable) {} }
 
     /**
-     * (0.23.0, power P1 M5 M7) Once a day: the phone's meters read (what's new since the day before counted to the day
-     * that ended, about), and then the day lines of the finished days into the field log (once it's read from the phone).
+     * (0.23.0, power P1 M5 M7) Once a day: the phone's meters read (what's new since the reading before counted to the
+     * day that ended, about), and then the day lines of the finished days into the field log (once it's read from the
+     * phone).
      */
     private fun daily() {
         val c = ctx ?: return
         val t = now()
         val today = log.dayKey(t)
         if (osDay != today) {
-            meters(c, if (osDay == null) t else log.dayStart(t) - 1)
+            // (to the day that ended only when the app ran then: else what's new spans more days, and counts today)
+            val y = log.dayStart(t) - 1
+            meters(c, if (osDay != null && log.hasDay(y)) y else t)
             osDay = today
         }
         if (!FieldLog.ready) return
