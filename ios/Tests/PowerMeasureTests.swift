@@ -310,7 +310,7 @@ final class PowerMeasureTests: XCTestCase {
         for l in lines { XCTAssertEqual(LogScrub.line(l, known: LogScrubKnown()), l) }
         // and the log's own lines are scrubbed as any: a place the phone knows goes
         let line = PowerReport.dayLine(day(obj(list("day").first?["day"])), ago: 1, longRides: true)
-        XCTAssertEqual(LogScrub.line(line, known: LogScrubKnown(homes: ["Elmstraat"])), line)
+        XCTAssertEqual(LogScrub.line(line, known: LogScrubKnown(homes: ["Kerkstraat 12"])), line)
         for w in ["lat ", "lon ", "lat:", "lon:", "[coord]", "[id]", "[link]"] { XCTAssertFalse(line.contains(w), w) }
         // the iPhone's own: a ride's cost line with its tail, a watch from the log
         var r = RideCost(start: base)
