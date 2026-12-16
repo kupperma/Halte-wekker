@@ -9,7 +9,10 @@ import XCTest
 /// a dead line watch ends (`LineWatchEnd`), lighter GPS while walking to the stop (`GoGPS.walking`); and the review's
 /// guards: the 2 MB file asked again before a kept OVapi time can call a bus "left" (`FedRecheck`), a look kept going
 /// with the screen off ends with it (`LookEnd.wait`), calendar validators only with their text saved
-/// (`CalLinkRules.keep`). Made-up numbers only.
+/// (`CalLinkRules.keep`); and the second review's: the shared `fedRecheck` cases, a look that sees you getting on never
+/// ends (`LookEnd` `boarding`), a due reckon step never moved later (`DeadReckon.rearm`), a line gone from the board ends
+/// its watch (`LineWatchEnd.lineDepartures`), a failed 2 MB fetch tried again while the kept feed is live (`TripRetry`).
+/// Made-up numbers only.
 final class PowerSaveTests: XCTestCase {
     private var v: [String: Any] = [:]
     private var budgets: [String: Any] = [:]
@@ -161,6 +164,84 @@ final class PowerSaveTests: XCTestCase {
         XCTAssertEqual(FedRecheck.inputs([(planned: 50, fed: nil)], now: 0).departIn, 50)
     }
 
+    /// (second review) The shared cases (docs/power-save-vectors.json `tripUpdatesPace.fedRecheck`, Android
+    /// `TripUpdatesPace.recheck` / `inputs` / `dueFor`): the two apps can't drift apart on the guard.
+    func test_fedRecheck_vectors() {
+        let f = obj(obj(v["tripUpdatesPace"])["fedRecheck"])
+        let c = obj(f["constants"])
+        XCTAssertEqual(num(c["soonIn"]), FedRecheck.soonIn)
+        XCTAssertEqual(num(c["passGrace"]), DueLeft.passGrace)
+        XCTAssertGreaterThanOrEqual(items(f["pace"]).count, 8)
+        for e in items(f["pace"]) {
+            XCTAssertEqual(FedRecheck.pace(num(e["shared"]) ?? -1, fedIn: num(e["fedIn"])), num(e["want"]), name(e))
+        }
+        XCTAssertGreaterThanOrEqual(items(f["inputs"]).count, 5)
+        for e in items(f["inputs"]) {
+            let asked: [(planned: Double, fed: Double?)] = items(e["asked"]).map { a in (planned: num(a["planned"]) ?? 0, fed: num(a["fed"])) }
+            let got = FedRecheck.inputs(asked, now: num(e["now"]) ?? 0)
+            XCTAssertEqual(got.departIn, num(e["departIn"]), name(e))
+            XCTAssertEqual(got.fedIn, num(e["fedIn"]), name(e))
+        }
+        XCTAssertGreaterThanOrEqual(items(f["dueFor"]).count, 6)
+        for e in items(f["dueFor"]) {
+            XCTAssertEqual(FedRecheck.due(lastAsk: num(e["lastAsk"]), now: num(e["now"]) ?? 0, onScreen: flag(e["onScreen"]),
+                                          departIn: num(e["departIn"]), fedIn: num(e["fedIn"])), flag(e["want"]), name(e))
+        }
+    }
+
+    /// (second review) After a failed fetch on the 3-minute pace, the next try comes while the kept good feed is still
+    /// live (`RideEta.ovFresh`), so the dock keeps its OVapi times; never sooner than the back-off (as before P2), and
+    /// with no failure, or for the ride's own ask (pace 0), exactly as before.
+    func test_tripRetry_oneFailedFetch() {
+        let b1: TimeInterval = TripUpdates.every                     // the back-off after one failure: a minute
+        // a good feed, then the next ask 3 minutes on fails: tried again before the kept feed's 5 minutes are up
+        let w = TripRetry.wait(backoff: b1, pace: TripUpdatesPace.far, failed: true, keptAge: 180)
+        XCTAssertLessThanOrEqual(180 + w, RideEta.ovFresh - TripRetry.margin)
+        XCTAssertGreaterThanOrEqual(w, b1)
+        // the ask came late (the kept feed 4 minutes old): the back-off, never sooner (the feed may go stale meanwhile, as
+        // before P2)
+        XCTAssertEqual(TripRetry.wait(backoff: b1, pace: TripUpdatesPace.far, failed: true, keptAge: 240), b1)
+        // the kept feed is stale already, or none kept: the back-off with the pace, as with a good one
+        XCTAssertEqual(TripRetry.wait(backoff: b1, pace: TripUpdatesPace.far, failed: true, keptAge: 600), b1)
+        XCTAssertEqual(TripRetry.wait(backoff: b1, pace: TripUpdatesPace.far, failed: true, keptAge: nil), TripUpdatesPace.far)
+        // no failure: the pace, as P2 has it
+        XCTAssertEqual(TripRetry.wait(backoff: b1, pace: TripUpdatesPace.far, failed: false, keptAge: 0), TripUpdatesPace.far)
+        // the ride's own arrival ask (pace 0): the back-off alone, failed or not, exactly as before
+        for failed in [true, false] {
+            for age in [nil, 0, 120, 600] as [TimeInterval?] {
+                XCTAssertEqual(TripRetry.wait(backoff: b1, pace: 0, failed: failed, keptAge: age), b1)
+            }
+        }
+        // never sooner than the back-off, never later than the pace with the back-off
+        for backoff in [60.0, 120, 240, 600] {
+            for pace in [0.0, 60, 180] {
+                for age in [nil, 0, 60, 180, 270, 299, 300, 900] as [TimeInterval?] {
+                    for failed in [true, false] {
+                        let w = TripRetry.wait(backoff: backoff, pace: pace, failed: failed, keptAge: age)
+                        XCTAssertGreaterThanOrEqual(w, backoff)
+                        XCTAssertLessThanOrEqual(w, max(backoff, pace))
+                    }
+                }
+            }
+        }
+        // the scene: asks every 30 s, a good feed at 0, the ask at 180 fails, the next one is good: the dock's OVapi time is
+        // live all along (before this, the retry came at 360 and it went for a minute)
+        var fetchedAt = 0.0, asOf = 0.0, failures = 0
+        var stale = false
+        var t = 30.0
+        while t <= 600 {
+            let backoff: TimeInterval = failures == 0 ? TripUpdates.every : min(600, TripUpdates.every * pow(2, Double(failures - 1)))
+            let wait = TripRetry.wait(backoff: backoff, pace: TripUpdatesPace.far, failed: failures > 0, keptAge: fetchedAt - asOf)
+            if t - fetchedAt >= wait {
+                fetchedAt = t
+                if t == 180 { failures += 1 } else { failures = 0; asOf = t }
+            }
+            if t - asOf > RideEta.ovFresh { stale = true }
+            t += 30
+        }
+        XCTAssertFalse(stale)
+    }
+
     /// The hazard the guard is for: a bus whose OVapi time keeps slipping as it comes (always about 90 s off, until it
     /// comes), with the screen off. A kept OVapi time is the truth (`DueLeft`: "left" a minute after it, however late),
     /// so between two asks 3 minutes apart the dock said "left" while the bus was still to come. With the guard it never
@@ -246,6 +327,14 @@ final class PowerSaveTests: XCTestCase {
         l.rideEnd(at: at(200))
         l.flush(at: at(201), urgent: false)                  // a ride's end: written at the next flush
         XCTAssertEqual(box.writes, 5)
+        // (review) a watch's end too: the field log's flush right after its `watch cost ·` line (`BatteryMeter.tripGPS`)
+        // writes the battery log with it (`alsoFlush`, not urgent), before iOS can suspend the app with its GPS off
+        l.watchStart(.beforeTrip, at: at(210))
+        l.flush(at: at(211), urgent: false)                  // a watch's start: an event like any other, not yet
+        XCTAssertEqual(box.writes, 5)
+        XCTAssertNotNil(l.watchEnd(at: at(240)))
+        l.flush(at: at(241), urgent: false)
+        XCTAssertEqual(box.writes, 6)
     }
 
     func test_fieldLogAlsoFlushOnlyWhenItWrote() {
@@ -268,8 +357,10 @@ final class PowerSaveTests: XCTestCase {
     // MARK: 1.1 a look only looked at ends once you leave the app (`LookEnd`)
 
     private func look(browsing: Bool = true, docked: Bool = false, hasDockedTrip: Bool = false, lookingOff: Bool = false,
-                      idle: Bool = true, behindFor: TimeInterval? = 90) -> LookEnd.Input {
-        LookEnd.Input(browsing: browsing, docked: docked, hasDockedTrip: hasDockedTrip, lookingOff: lookingOff, idle: idle, behindFor: behindFor)
+                      idle: Bool = true, behindFor: TimeInterval? = 90, boarding: Bool = false,
+                      sinceBoarding: TimeInterval? = nil) -> LookEnd.Input {
+        LookEnd.Input(browsing: browsing, docked: docked, hasDockedTrip: hasDockedTrip, lookingOff: lookingOff, idle: idle, behindFor: behindFor,
+                      boarding: boarding, sinceBoarding: sinceBoarding)
     }
 
     func test_lookEnd_onlyLookedAtEndsAfterTheGrace() {
@@ -347,6 +438,51 @@ final class PowerSaveTests: XCTestCase {
         }
     }
 
+    /// (second review) The guard: a look that sees you getting on or riding (at bus speed, a bus it thinks you're on, the
+    /// one it found you on, "Which one?", a start on its way…) never ends because you left the app, however long behind
+    /// the screen: it may be about to start your trip and its wake alarm. The minute counts only from the last sign.
+    func test_lookEnd_neverWhileBoarding() {
+        for bf in [0, 30, LookEnd.grace, 600, 3 * 3600] as [TimeInterval] {
+            XCTAssertFalse(LookEnd.ends(look(behindFor: bf, boarding: true)), "behind \(bf)")
+            XCTAssertFalse(LookEnd.ends(look(behindFor: bf, boarding: true, sinceBoarding: 0)), "behind \(bf)")
+            XCTAssertEqual(LookEnd.wait(look(behindFor: bf, boarding: true)), LookEnd.grace, "behind \(bf)")
+        }
+        // behind for 10 minutes, the last sign of getting on 20 s ago: the rest of the minute from then
+        XCTAssertFalse(LookEnd.ends(look(behindFor: 600, sinceBoarding: 20)))
+        XCTAssertEqual(LookEnd.wait(look(behindFor: 600, sinceBoarding: 20)) ?? -1, LookEnd.grace - 20, accuracy: 1e-9)
+        XCTAssertTrue(LookEnd.ends(look(behindFor: 600, sinceBoarding: LookEnd.grace)))
+        // a sign from before the app went behind: the minute from leaving the app, as before
+        XCTAssertFalse(LookEnd.ends(look(behindFor: 30, sinceBoarding: 3600)))
+        XCTAssertTrue(LookEnd.ends(look(behindFor: LookEnd.grace, sinceBoarding: 3600)))
+        // in front: nothing to check, boarding or not
+        XCTAssertNil(LookEnd.wait(look(behindFor: nil, boarding: true)))
+        // the whole table: never ends while boarding; `wait` and `ends` agree; a boarding look is asked again after the
+        // grace; it ends only once both the app and the last sign are the grace behind
+        let behinds: [TimeInterval?] = [nil, 0, 10, LookEnd.grace, 600, .infinity]
+        let signs: [TimeInterval?] = [nil, 0, 10, LookEnd.grace - 0.1, LookEnd.grace, 600, .infinity, .nan]
+        for idle in [true, false] {
+            for o in [true, false] {
+                for h in [true, false] {
+                    for boarding in [true, false] {
+                        for bf in behinds {
+                            for sb in signs {
+                                let i = look(hasDockedTrip: h, lookingOff: o, idle: idle, behindFor: bf, boarding: boarding, sinceBoarding: sb)
+                                let ends = LookEnd.ends(i)
+                                if boarding { XCTAssertFalse(ends, "\(i)") }
+                                XCTAssertEqual(LookEnd.wait(i) == 0, ends, "\(i)")
+                                if boarding, let w = LookEnd.wait(i) { XCTAssertEqual(w, LookEnd.grace, "\(i)") }
+                                if ends {
+                                    XCTAssertGreaterThanOrEqual(bf ?? -1, LookEnd.grace, "\(i)")
+                                    if let s = sb, s.isFinite { XCTAssertGreaterThanOrEqual(s, LookEnd.grace, "\(i)") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: 1.5 no wake-ups that do nothing
 
     /// The old reckon timer: steps at origin + 5 s, + 10 s, …; a step reckons when `DeadReckon.needed`. The new timer's
@@ -412,6 +548,54 @@ final class PowerSaveTests: XCTestCase {
         XCTAssertTrue(DeadReckon.needed(lastGoodAt: at(100), now: start!))
         XCTAssertEqual(DeadReckon.nextStep(lastGoodAt: at(100), origin: o, now: at(116))?.timeIntervalSince(t0) ?? 0, 120, accuracy: 1e-4)
         XCTAssertNil(DeadReckon.nextStep(lastGoodAt: at(100), origin: o, now: at(100 + DeadReckon.maxFor)))
+    }
+
+    /// (second review) A fix handled just as a reckon step comes (the main thread busy at its time) arms the timer again:
+    /// a step already due is never moved later (`DeadReckon.rearm`), so it fires at once; one not due yet follows
+    /// `nextStep`, which with the same good fix is the same step. Before, the due step went 5 s on (`nextStep` from a
+    /// moment past it is the next one).
+    func test_rearm_neverMovesADueStepLater() {
+        let p = at(100)
+        for now in [at(100), at(100.01), at(104.9), at(130)] {
+            for w in [nil, at(105), at(200), at(50)] as [Date?] {
+                XCTAssertEqual(DeadReckon.rearm(pending: p, wanted: w, now: now), .keep)
+            }
+        }
+        XCTAssertEqual(DeadReckon.rearm(pending: p, wanted: nil, now: at(99)), .cancel)
+        XCTAssertEqual(DeadReckon.rearm(pending: p, wanted: p, now: at(99)), .keep)
+        XCTAssertEqual(DeadReckon.rearm(pending: p, wanted: at(130), now: at(99)), .move(at(130)))
+        XCTAssertEqual(DeadReckon.rearm(pending: p, wanted: at(95), now: at(90)), .move(at(95)))
+        // the race, seeded: the step pending from a fix's arrival, then a poor fix (the good one unchanged) handled from
+        // 4.9 s before that step to 4.9 s after it: the step fires no later than it would have (at once when due)
+        var rng = SplitMix64(seed: 0xBADF00D)
+        let z = Date(timeIntervalSinceReferenceDate: 0)
+        var wasLater = 0
+        for _ in 0..<2000 {
+            let good = Double.random(in: 0...60, using: &rng)
+            let arrive = good + Double.random(in: 0...3, using: &rng)
+            let lastGood = z.addingTimeInterval(good)
+            var pending: Date = DeadReckon.nextStep(lastGoodAt: lastGood, origin: z, now: z.addingTimeInterval(arrive))!
+            // a few steps in: each fires, then arms the next
+            for _ in 0..<Int.random(in: 0...6, using: &rng) {
+                guard let n = DeadReckon.nextStep(lastGoodAt: lastGood, origin: z, now: pending) else { break }
+                pending = n
+            }
+            let now = pending.addingTimeInterval(Double.random(in: -4.9...4.9, using: &rng))
+            let wanted = DeadReckon.nextStep(lastGoodAt: lastGood, origin: z, now: now)
+            let fires: Date?
+            switch DeadReckon.rearm(pending: pending, wanted: wanted, now: now) {
+            case .keep: fires = max(pending, now)
+            case .move(let d): fires = d
+            case .cancel: fires = nil
+            }
+            XCTAssertNotNil(fires, "pending \(pending), now \(now)")
+            if let f = fires {
+                XCTAssertLessThanOrEqual(f.timeIntervalSince(z), max(pending, now).timeIntervalSince(z) + 1e-6,
+                                         "pending \(pending), now \(now)")
+            }
+            if now >= pending, let w = wanted, w > pending.addingTimeInterval(1) { wasLater += 1 }
+        }
+        XCTAssertGreaterThan(wasLater, 0)       // the hazard is real: moving to `wanted` would have put the step later
     }
 
     func test_beatTimerOnlyWhileShared() {
@@ -485,6 +669,30 @@ final class PowerSaveTests: XCTestCase {
         XCTAssertTrue(LineWatchEnd.ends(noneSince: since, now: at(100 + LineWatchEnd.after)))
         XCTAssertNil(LineWatchEnd.noneSince(since, following: true, now: at(600)))  // a bus again: starts over
         XCTAssertFalse(LineWatchEnd.ends(noneSince: nil, now: at(99999)))
+        // (second review) a board that answered without the watched line counts: none of it now; no answer at all
+        // doesn't (the network: tried again next time)
+        XCTAssertNil(LineWatchEnd.lineDepartures([String](), isLine: { $0 == "305" }))
+        XCTAssertEqual(LineWatchEnd.lineDepartures(["12", "400"], isLine: { $0 == "305" }), [])
+        XCTAssertEqual(LineWatchEnd.lineDepartures(["12", "305", "305"], isLine: { $0 == "305" }), ["305", "305"])
+        XCTAssertFalse(LineWatchEnd.gone(expected: at(0), now: at(120)))
+        XCTAssertTrue(LineWatchEnd.gone(expected: at(0), now: at(121)))
+        XCTAssertFalse(LineWatchEnd.gone(expected: nil, now: at(9999)))
+        // the scene: it follows the bus at 0; from 300 on the board answers without the line (it has gone, none comes for
+        // a while): its bus goes, it has none to follow, and it ends half an hour on, not at its three hours
+        var tripId: String? = "made-up-trip"
+        var none: Date? = nil
+        var endedAt: Double?
+        var t = 60.0
+        while t <= 3 * 3600, endedAt == nil {
+            let board: [String] = t < 300 ? ["305", "12"] : ["12", "400"]
+            if let ofLine = LineWatchEnd.lineDepartures(board, isLine: { $0 == "305" }) {
+                if ofLine.isEmpty, tripId != nil, LineWatchEnd.gone(expected: at(0), now: at(t)) { tripId = nil }
+                none = LineWatchEnd.noneSince(none, following: tripId != nil, now: at(t))
+            }
+            if LineWatchEnd.ends(noneSince: none, now: at(t)) { endedAt = t }
+            t += 60
+        }
+        XCTAssertEqual(endedAt, 300 + LineWatchEnd.after)
         XCTAssertEqual(LineWatchEnd.title(line: "305"), "Stopped watching the 305")
         XCTAssertTrue(LineWatchEnd.body(stop: "Made-up Stop").hasPrefix("None to follow at Made-up Stop"))
     }

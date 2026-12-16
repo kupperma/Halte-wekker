@@ -58,6 +58,19 @@ enum DeadReckon {
         return next <= end ? next : nil
     }
 
+    /// (power P2 review) What arming the timer again does to a step still pending at `pending`, now that `wanted`
+    /// (`nextStep`) is the step wanted. A step already due (at or before `now`: the main thread was busy as it came) is
+    /// never moved: it fires as it is and arms the next one itself, so a fix handled just as a step comes can't push that
+    /// step 5 s later. One not due yet goes to `wanted` (later only when a good fix came: nothing to reckon before then),
+    /// or goes (nil: none wanted).
+    enum Rearm: Equatable, Sendable { case keep, move(Date), cancel }
+
+    static func rearm(pending: Date, wanted: Date?, now: Date) -> Rearm {
+        if pending <= now { return .keep }
+        guard let w = wanted else { return .cancel }
+        return abs(pending.timeIntervalSince(w)) > 0.0001 ? .move(w) : .keep
+    }
+
     /// m/s the vehicle goes: the distance left over the time to its arrival (live or timetable) when that's 30 s or more
     /// away, else your last speed; never faster than a train or bus goes (`WakeRule.top`). Nil: nothing to go by.
     static func pace(remaining: Double, arrival: Date?, now: Date, lastSpeed: Double?, isTrain: Bool) -> Double? {

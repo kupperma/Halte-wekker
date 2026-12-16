@@ -128,10 +128,12 @@ final class TripUpdatesStore {
     /// The feed, fetched again once it's `TripUpdates.every` old (after failures: 1, 2, 4… minutes, at most 10). (travel
     /// S5, live-3) A failed fetch keeps the last good feed with its own `asOf` (`TripUpdatesKeep.keep`); it used to drop it.
     /// (power P2, 1.3) `pace`: the dock's and the watch's own wait (`TripUpdatesPace`), never shorter than the above. The
-    /// ride's arrival ask (`arrivals`, an alarm input) passes none: exactly as before.
+    /// ride's arrival ask (`arrivals`, an alarm input) passes none: exactly as before. (review) After a failed fetch the
+    /// pace waits no longer than the kept good feed stays live (`TripRetry`).
     private func fetchIfDue(pace: TimeInterval = 0) async {
         let backoff: TimeInterval = failures == 0 ? TripUpdates.every : min(600, TripUpdates.every * pow(2, Double(failures - 1)))
-        let wait: TimeInterval = max(backoff, pace)
+        let keptAge: TimeInterval? = kept.asOf.map { fetchedAt.timeIntervalSince($0) }
+        let wait: TimeInterval = TripRetry.wait(backoff: backoff, pace: pace, failed: failures > 0, keptAge: keptAge)
         if Date().timeIntervalSince(fetchedAt) < wait { return }
         if let f = fetching {
             let got: Data? = await f.value

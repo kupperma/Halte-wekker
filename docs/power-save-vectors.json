@@ -63,7 +63,36 @@
       { "name": "two minutes on, screen off", "lastAsk": 1000, "now": 1120, "onScreen": false, "departIn": 200, "want": false },
       { "name": "three minutes on, screen off", "lastAsk": 1000, "now": 1180, "onScreen": false, "departIn": 200, "want": true },
       { "name": "two minutes on, far", "lastAsk": 1000, "now": 1120, "onScreen": true, "departIn": 420, "want": false }
-    ]
+    ],
+    "fedRecheck": {
+      "_about": "(P2 review, DECISIONS D9; iOS FedRecheck, Android TripUpdatesPace.recheck) The guard on top of the shared pace, both apps: an OVapi time is taken as the truth (DueLeft: left passGrace = 60 s after it, however late, no hold at the stop), so the feed is asked again before a kept OVapi time can turn a bus left. pace(shared, fedIn): shared (every), but never more than near while fedIn (the soonest kept OVapi time less now; null: none kept) is soonIn = far - passGrace or less (or past); further off, or no OVapi time (a timetable time has the dock's own may-be-late hold): shared. inputs(asked, now): departIn is the soonest of each asked bus's best known time (its kept OVapi time when it has one, else its planned time) less now, fedIn the soonest kept OVapi time alone less now (null: none). dueFor(lastAsk, now, onScreen, departIn, fedIn): no ask yet, or now - lastAsk >= pace(every(onScreen, departIn), fedIn). Buses with no OVapi time keep the shared pace, so budgets.busWaitFeeds is unchanged.",
+      "constants": { "soonIn": 120, "passGrace": 60 },
+      "pace": [
+        { "name": "screen off, a kept OVapi time 90 s off", "shared": 180, "fedIn": 90, "want": 60 },
+        { "name": "screen off, a kept OVapi time a minute past", "shared": 180, "fedIn": -60, "want": 60 },
+        { "name": "exactly 2 minutes off", "shared": 180, "fedIn": 120, "want": 60 },
+        { "name": "just over 2 minutes off", "shared": 180, "fedIn": 121, "want": 180 },
+        { "name": "15 minutes off by OVapi", "shared": 180, "fedIn": 900, "want": 180 },
+        { "name": "no OVapi time kept", "shared": 180, "fedIn": null, "want": 180 },
+        { "name": "screen on and near already", "shared": 60, "fedIn": 30, "want": 60 },
+        { "name": "screen on and near, no OVapi time", "shared": 60, "fedIn": null, "want": 60 }
+      ],
+      "inputs": [
+        { "name": "two buses, one with a kept OVapi time", "now": 1000, "asked": [{ "planned": 1420, "fed": 1240 }, { "planned": 1300, "fed": null }], "departIn": 240, "fedIn": 240 },
+        { "name": "late by OVapi: its later time", "now": 1000, "asked": [{ "planned": 1240, "fed": 1420 }], "departIn": 420, "fedIn": 420 },
+        { "name": "no OVapi time: the planned time, no fedIn", "now": 1000, "asked": [{ "planned": 1050, "fed": null }], "departIn": 50, "fedIn": null },
+        { "name": "past its OVapi time", "now": 1000, "asked": [{ "planned": 900, "fed": 970 }], "departIn": -30, "fedIn": -30 },
+        { "name": "none asking", "now": 1000, "asked": [], "departIn": null, "fedIn": null }
+      ],
+      "dueFor": [
+        { "name": "screen off, a kept OVapi time 90 s off, a minute on", "lastAsk": 1000, "now": 1060, "onScreen": false, "departIn": 90, "fedIn": 90, "want": true },
+        { "name": "screen off, a kept OVapi time 4 minutes off, a minute on", "lastAsk": 1000, "now": 1060, "onScreen": false, "departIn": 240, "fedIn": 240, "want": false },
+        { "name": "screen off, a kept OVapi time 4 minutes off, three minutes on", "lastAsk": 1000, "now": 1180, "onScreen": false, "departIn": 240, "fedIn": 240, "want": true },
+        { "name": "screen off, no OVapi time, the bus 90 s off, a minute on", "lastAsk": 1000, "now": 1060, "onScreen": false, "departIn": 90, "fedIn": null, "want": false },
+        { "name": "screen off, a kept OVapi time just past, 59 s on", "lastAsk": 1000, "now": 1059, "onScreen": false, "departIn": -10, "fedIn": -10, "want": false },
+        { "name": "the first ask at once", "lastAsk": null, "now": 1000, "onScreen": false, "departIn": 600, "fedIn": 600, "want": true }
+      ]
+    }
   },
 
   "logWrite": {

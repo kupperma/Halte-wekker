@@ -98,13 +98,16 @@ final class LineWatchStore: ObservableObject {
         }
         for id in watches.map(\.id) {
             guard var w = watches.first(where: { $0.id == id }) else { continue }
-            let line = await Transit.board(stopIds: [w.stopId], from: now.addingTimeInterval(-30 * 60), n: 40)
-                .filter { $0.line == w.line }.sorted { $0.scheduled < $1.scheduled }
+            let board = await Transit.board(stopIds: [w.stopId], from: now.addingTimeInterval(-30 * 60), n: 40)
+            // no answer just now: try again next time; (power P2 review) a board without this line is an answer too: none
+            // of it now, so its bus goes once its time is past and the watch has none to follow (`LineWatchEnd`)
+            let watched: String = w.line
+            guard let ofLine = LineWatchEnd.lineDepartures(board, isLine: { $0.line == watched }) else { continue }
+            let line = ofLine.sorted { $0.scheduled < $1.scheduled }
             // The same direction as the one you tapped (the planner and the board can name it differently).
             var deps = line.filter { w.headsign.isEmpty || $0.headsign == w.headsign }
             if deps.isEmpty, let t = w.tripId, let hit = line.first(where: { $0.tripId == t }) { deps = line.filter { $0.headsign == hit.headsign } }
             if deps.isEmpty { deps = line }
-            guard !deps.isEmpty else { continue }       // no answer just now: try again next time
             // each thing to tell: a short headline, and one line with the details
             var notes: [(head: String, detail: String)] = []
             let first = w.quiet
@@ -131,7 +134,7 @@ final class LineWatchStore: ObservableObject {
                         w.expected = d.time
                     }
                     w.status = Self.status(d)
-                } else if (w.expected ?? now) < now.addingTimeInterval(-120) {
+                } else if LineWatchEnd.gone(expected: w.expected, now: now) {
                     moveOn = true                          // it dropped off the board: it has gone
                 }
             }

@@ -247,4 +247,30 @@ enum FedRecheck {
         let fed: [Double] = asked.compactMap { $0.fed.map { $0 - now } }.filter(\.isFinite)
         return (best.min(), fed.min())
     }
+
+    /// (P2 review, docs/power-save-vectors.json `tripUpdatesPace.fedRecheck.dueFor`; Android `TripUpdatesPace.dueFor`) An
+    /// ask now: none yet, or `pace(TripUpdatesPace.every(onScreen, departIn), fedIn)` since the last one.
+    static func due(lastAsk: Double?, now: Double, onScreen: Bool, departIn: Double?, fedIn: Double?) -> Bool {
+        guard let l = lastAsk else { return true }
+        return now - l >= pace(TripUpdatesPace.every(onScreen: onScreen, departIn: departIn), fedIn: fedIn)
+    }
+}
+
+/// (P2 review, iPhone) The wait before the next fetch of the 2 MB file after the last one came back (`fetchedAt`): the
+/// asker's pace (`TripUpdatesPace`, `FedRecheck`) and the failure back-off (`backoff`: 1, 2, 4… minutes, at most 10), as
+/// `max(backoff, pace)`. After a failed fetch, though, the pace never waits past the moment the kept good feed stops being
+/// live (`RideEta.ovFresh` after it came in, less `margin`), so one dropped fetch on the 3-minute pace doesn't leave the
+/// dock without its OVapi times for a minute or more (before P2 the next try came a minute later). The back-off still
+/// holds: never sooner than before P2. The ride's arrival ask (pace 0) gets the back-off alone, exactly as before.
+enum TripRetry {
+    /// s before the kept feed stops being live: the dock asks about every half minute while it waits.
+    static let margin: TimeInterval = 30
+
+    /// `failed`: the last fetch failed; `keptAge`: how old the kept good feed was when that fetch came back (nil: none
+    /// kept).
+    static func wait(backoff: TimeInterval, pace: TimeInterval, failed: Bool, keptAge: TimeInterval?) -> TimeInterval {
+        guard failed, let age = keptAge, age.isFinite else { return max(backoff, pace) }
+        let liveLeft: TimeInterval = RideEta.ovFresh - age - margin
+        return max(backoff, min(pace, liveLeft))
+    }
 }

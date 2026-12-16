@@ -4038,7 +4038,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// something: the timer is armed for the first moment reckoning is needed after the newest good fix, then on the very
     /// same 5 s steps the old repeating timer took from here (`reckonOrigin`) while it is needed, and not at all while the
     /// GPS is good or after `DeadReckon.maxFor` (`DeadReckon.nextStep`). Each fix arms it again. So reckoning never starts
-    /// later than before, and a reckoned ring never comes later (DeadReckonTests `test_nextStep_neverLater`). No tolerance.
+    /// later than before, and a reckoned ring never comes later (PowerSaveTests `test_nextStep_neverLater`). No tolerance.
     private func startReckon() {
         if reckonOrigin == nil { reckonOrigin = Date() }
         armReckon()
@@ -4046,14 +4046,18 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
 
     private func armReckon() {
         guard let origin = reckonOrigin else { return }
-        guard let at = DeadReckon.nextStep(lastGoodAt: lastGood?.at, origin: origin, now: Date()) else {
-            reckonTimer?.invalidate(); reckonTimer = nil
-            return
-        }
+        let now = Date()
+        let wanted: Date? = DeadReckon.nextStep(lastGoodAt: lastGood?.at, origin: origin, now: now)
+        // (review) a step already due is never moved later (`DeadReckon.rearm`): it fires as it is, then arms the next
         if let t = reckonTimer, t.isValid {
-            if abs(t.fireDate.timeIntervalSince(at)) > 0.0001 { t.fireDate = at }
+            switch DeadReckon.rearm(pending: t.fireDate, wanted: wanted, now: now) {
+            case .keep: break
+            case .move(let d): t.fireDate = d
+            case .cancel: t.invalidate(); reckonTimer = nil
+            }
             return
         }
+        guard let at = wanted else { reckonTimer = nil; return }
         let t = Timer(fire: at, interval: 0, repeats: false) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.reckonOrigin != nil else { return }

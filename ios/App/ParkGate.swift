@@ -3,7 +3,7 @@ import Foundation
 /// (power P2, 1.5) A thread's gate: while it's parked, `wait` blocks the thread without waking it at all, until it is
 /// let go (`set(false)`). The freeze watchdog (`Watchdog`) parks its check thread while the app is behind the screen:
 /// there it woke every second and poked the main thread, all ride long and for every look with the screen off, and
-/// threw the result away (a stall behind the screen isn't a freeze). Foundation only (tested: ParkGateTests).
+/// threw the result away (a stall behind the screen isn't a freeze). Foundation only (tested: PowerSaveTests `test_parkGate`).
 final class ParkGate: @unchecked Sendable {
     private let cond = NSCondition()
     private var parked: Bool

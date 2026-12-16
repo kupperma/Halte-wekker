@@ -88,7 +88,12 @@ enum BatteryMeter {
             if let kind { ended = BatteryLog.shared.watchStart(kind, battery: b.level, unplugged: b.unplugged) }
             else { ended = BatteryLog.shared.watchEnd(battery: b.level, unplugged: b.unplugged) }
             watching = kind
-            if let ended { FieldLog.shared.add(.ride, PowerReport.watchLine(ended)) }
+            if let ended {
+                FieldLog.shared.add(.ride, PowerReport.watchLine(ended))
+                // (power P2 review, `LogWrite`: a watch's end is urgent) written now, the battery log with it (its
+                // `alsoFlush`): GPS off, iOS may suspend the app in seconds, before a later flush could run
+                FieldLog.shared.flush()
+            }
         }
         BatteryLog.shared.gps("trip", mode: plan.on ? mode(plan.accuracy) : nil, reason: plan.on ? reason : nil)
     }

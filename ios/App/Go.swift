@@ -59,10 +59,18 @@ final class GoStore: ObservableObject {
     @Published private(set) var updated: Date?
     @Published private(set) var notes: [Note] = []           // what it told you, newest first
     @Published private(set) var arrived = false
-    @Published private(set) var seen: Vehicle?               // looks like you're on this one (checking)
-    @Published private(set) var onBoard: Vehicle?            // you're on this one already: the plan starts from it
-    @Published private(set) var lookingOnBoard = false       // just opened: checking whether you're on a bus or train
-    @Published private(set) var movingUnknown = false        // going at train or bus speed, but which one isn't clear yet
+    @Published private(set) var seen: Vehicle? {             // looks like you're on this one (checking)
+        didSet { if oldValue != nil || seen != nil { boardingSign() } }
+    }
+    @Published private(set) var onBoard: Vehicle? {          // you're on this one already: the plan starts from it
+        didSet { if oldValue != nil || onBoard != nil { boardingSign() } }
+    }
+    @Published private(set) var lookingOnBoard = false {     // just opened: checking whether you're on a bus or train
+        didSet { if oldValue || lookingOnBoard { boardingSign() } }
+    }
+    @Published private(set) var movingUnknown = false {      // going at train or bus speed, but which one isn't clear yet
+        didSet { if oldValue || movingUnknown { boardingSign() } }
+    }
     @Published private(set) var slow = false                 // the answer is taking long (a slow connection)
     /// What's on screen is its last answer, saved as of then, while it asks again (nil: a live answer, or nothing).
     /// Shown as "as of 08:12 · checking again…"; it never tells you anything about it, nor starts your trip from it.
@@ -315,14 +323,19 @@ final class GoStore: ObservableObject {
     private var routeStops: [String: (stops: [TripStop], at: Date)] = [:]     // (0.43.2) the planned bus's stops, for its route
     private var lastWatched: DoorTrip?                 // the last live trip it watched (kept while the screen says "moving")
     private var heldPlan: DoorTrip?                    // (0.54.29) the trip it watched before the first look put its guess on screen
-    private var fastSince: Date?                   // at bus speed since (for the pace of the looks)
+    private var fastSince: Date? {                 // at bus speed since (for the pace of the looks)
+        didSet { if oldValue != nil || fastSince != nil { boardingSign() } }
+    }
+    /// (power P2 review) Some time at bus or train speed in the last two minutes (`WaitStart.Moving.seconds`), before
+    /// it counts as moving like one (`fastSince`, after half a minute): for `LookEnd`.
+    private var movingSome = false { didSet { if oldValue || movingSome { boardingSign() } } }
     private var trainsWatched: String?             // the way whose trains are watched for a platform change
     private var waitLogged: (key: String, at: Date)?                  // the last look's call in the field log, and when
     /// Moving at bus or train speed for half a minute (`WaitStart.movingRule`): the stops around you make no sense now.
-    @Published private(set) var atVehicleSpeed = false
+    @Published private(set) var atVehicleSpeed = false { didSet { if oldValue || atVehicleSpeed { boardingSign() } } }
     /// (travel S2a) The vehicles of the start gate's open "Which one?" (`TC.AskIn.rows`, in its order); empty: none
     /// open. The dock shows them as its pick list (`BoardAsk`); a pick answers it (`pickGate`).
-    @Published private(set) var gateAsk: [Vehicle] = []
+    @Published private(set) var gateAsk: [Vehicle] = [] { didSet { if !oldValue.isEmpty || !gateAsk.isEmpty { boardingSign() } } }
     private var gateSeen: [String: Vehicle] = [:]      // the vehicles of the gate's last looks, by key (a pick starts on one)
     private var gateToldAt: Date?                      // a loud ask last told you (at most once a minute, SPEC 4.6 rule 5.3)
 
@@ -338,7 +351,7 @@ final class GoStore: ObservableObject {
         since = Date()
         let again: Bool = watching
         watching = true
-        waitState = WaitStart.State(); reachKnown = [:]; routeStops = [:]; lastWatched = nil; heldPlan = nil; waitLogged = nil; atVehicleSpeed = false; fastSince = nil
+        waitState = WaitStart.State(); reachKnown = [:]; routeStops = [:]; lastWatched = nil; heldPlan = nil; waitLogged = nil; atVehicleSpeed = false; fastSince = nil; movingSome = false
         gateAsk = []; gateSeen = [:]; gateToldAt = nil
         syncDock()                              // (travel S5) a trip you took is docked by its key at once
         // (0.42.4) the look at what you got on belongs to this store, not to a screen: it runs while it watches, whatever
@@ -443,7 +456,7 @@ final class GoStore: ObservableObject {
         watchOff(now: Date())                   // (travel S1a) the core's watch ends with it
         Motion.shared.live(false, for: "go")
         if atVehicleSpeed { atVehicleSpeed = false }
-        waitState = WaitStart.State(); reachKnown = [:]; routeStops = [:]; lastWatched = nil; heldPlan = nil; fastSince = nil
+        waitState = WaitStart.State(); reachKnown = [:]; routeStops = [:]; lastWatched = nil; heldPlan = nil; fastSince = nil; movingSome = false
         gateAsk = []; gateSeen = [:]; gateToldAt = nil
         loop?.cancel(); loop = nil
         detect?.cancel(); detect = nil
@@ -479,6 +492,9 @@ final class GoStore: ObservableObject {
                                            riding: self.trip?.phase != .idle, stopTapped: false, watching: self.watching)
             guard o == .timedOut else { return }
             self.stopLookingOff()
+            // (power P2 review) a trip only looked at ends with it now, behind the screen (`LookEnd`): closed before the
+            // notice, so its close doesn't take this notice off the lock screen again (`clearPosted`)
+            self.lookEndCheck(now: Date())
             self.tell(BackgroundLook.timeoutTitle, "Nothing moved with you in \(Int(BackgroundLook.limit / 60)) minutes · open Haltewekker to look again",
                       kind: "info", sound: false)
         }
@@ -506,6 +522,21 @@ final class GoStore: ObservableObject {
     private var behindSince: Date?
     private var lookEndTask: Task<Void, Never>?
     private var sceneWatch: [NSObjectProtocol] = []
+
+    /// (power P2 review) The look sees you getting on or riding now (`LookEnd.Input.boarding`): some time at bus or train
+    /// speed, moving like one, a bus it thinks you're on, the one it found you on, checking whether you're on one, moving
+    /// but not sure which, "Which one?", standing at a stop with a bus, or a start on its way. Such a look never ends
+    /// because you left the app: it may be about to start your trip (and its wake alarm).
+    private var boardingNow: Bool {
+        movingSome || atVehicleSpeed || fastSince != nil || seen != nil || onBoard != nil || lookingOnBoard || movingUnknown
+            || !gateAsk.isEmpty || standing != nil || starting > 0
+    }
+    /// When it last saw you getting on or riding (`LookEnd.Input.sinceBoarding`): each sign notes it as it comes, stays
+    /// and goes (`boardingSign`), so the grace counts only from when the last one went.
+    private var boardingAt: Date?
+    /// Starts on their way (`startOn`, from the gate's `startRide`).
+    private var starting = 0 { didSet { boardingSign() } }
+    private func boardingSign() { boardingAt = Date() }
 
     /// From the trip engine's start (`TripManager.init`): the app going behind the screen and coming back.
     func listenScene() {
@@ -541,7 +572,8 @@ final class GoStore: ObservableObject {
 
     private func lookEndInput(now: Date) -> LookEnd.Input {
         LookEnd.Input(browsing: browsing, docked: docked, hasDockedTrip: dockedTrip != nil, lookingOff: lookingOff != nil,
-                      idle: (trip?.phase ?? .idle) == .idle, behindFor: behindSince.map { now.timeIntervalSince($0) })
+                      idle: (trip?.phase ?? .idle) == .idle, behindFor: behindSince.map { now.timeIntervalSince($0) },
+                      boarding: boardingNow, sinceBoarding: boardingAt.map { now.timeIntervalSince($0) })
     }
 
     private func cameBack() {
@@ -553,6 +585,7 @@ final class GoStore: ObservableObject {
     /// "Keep looking with the screen off") keeps it as before.
     private func lookEndCheck(now: Date) {
         guard isOpen else { return }
+        if boardingNow { boardingSign() }
         let i = lookEndInput(now: now)
         guard LookEnd.ends(i) else {
             if let w = LookEnd.wait(i), w > 0 { armLookEnd() }          // (woke a hair early: the rest of the minute)
@@ -565,7 +598,7 @@ final class GoStore: ObservableObject {
     // MARK: the bus standing at the stop with you (0.43.5, `StandingWith`)
 
     /// Probably the one you're on, standing at its stop with you: asked "Looks like you're on the 305 (leaves 07:34)".
-    @Published private(set) var standing: DoorTrip?
+    @Published private(set) var standing: DoorTrip? { didSet { if oldValue != nil || standing != nil { boardingSign() } } }
     private var standState = StandingWith.State()
     private var standFetched: Date?
 
@@ -1581,6 +1614,7 @@ final class GoStore: ObservableObject {
         let fast: Bool = WaitStart.movingRule(moving, motion: hint) == nil
         if fast != atVehicleSpeed { atVehicleSpeed = fast }
         if fast { if fastSince == nil { fastSince = now } } else if moving.seconds <= 0 { fastSince = nil }
+        movingSome = moving.seconds > 0                 // (power P2 review, `LookEnd`: getting on, before half a minute)
         // (0.43.5) standing at the stop with the bus (`StandingWith`): asked Yes / No; once it leaves with you, started
         // at once (no further looks)
         // (travel S2a) the stand rule's "it left with you" is a look at the start gate with that one alone (`ready`); it
@@ -1964,6 +1998,8 @@ final class GoStore: ObservableObject {
     /// only with its `allowLongWayRefusal` (the watched ride still to come and the start not on E3, SPEC 4.6 rule 6).
     private func startOn(_ v: Vehicle, couldBe: [Vehicle], watched: DoorTrip?, fixes: [Fix], how: String = "Go board",
                          allowLongWayRefusal: Bool, repoint: Bool = true) async -> String? {
+        starting += 1                                   // (power P2 review) a start on its way: the look stays (`LookEnd`)
+        defer { starting -= 1 }
         guard let trip, let loc = trip.lastFix else { return "no fix" }
         // (0.54.29) not again on the one you just ended a ride on (`WaitStart.ended`)
         if WaitStart.ended(trip.endedRides, now: Date()).contains(v.tripId) { return "you just ended a ride on it" }
