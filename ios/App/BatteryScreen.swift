@@ -90,7 +90,7 @@ struct BatteryDataScreen: View {
                     row(w.reason.label.prefix(1).uppercased() + w.reason.label.dropFirst(), "\(w.count)×")
                 }
             } header: { Text("Background wakes today") } footer: {
-                Text("Each time the app woke with its screen away: a background refresh, leaving or reaching a place, the ride’s backstop, a start behind the screen. The widgets refresh on their own, apart from the app, so they aren’t counted here.")
+                Text("Each time iOS woke the app while it slept: a background refresh, leaving or reaching a place, the ride’s backstop, another start behind the screen. Not while a ride or a watch keeps it running, and not the widgets: they refresh on their own, apart from the app.")
             }
             Section {
                 if let r = saved.ride {
@@ -124,7 +124,7 @@ struct BatteryDataScreen: View {
                     Text("Not in yet: iOS sends them about once a day.").font(DS.sub).foregroundStyle(DS.secondary)
                 }
             } header: { Text("The phone’s own count") } footer: {
-                Text(phoneDay.map { "What iOS itself measured for this app, as it came \(PowerReport.agoWords(PowerReport.ago($0.day, today: todayKey))) (about a day’s worth)." }
+                Text(phoneDay.map { "What iOS itself measured for this app: about a day’s worth, counted to \(PowerReport.agoWords(PowerReport.ago($0.day, today: todayKey)))." }
                      ?? "What iOS itself measures for this app: GPS, CPU, time behind the screen, audio and mobile data.")
             }
             Section {

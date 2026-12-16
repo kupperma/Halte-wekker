@@ -376,6 +376,28 @@ final class RideSaverTests: XCTestCase {
         XCTAssertGreaterThan(sent, 0)
     }
 
+    /// (iOS only: Android's ride notification has no stale date) A quiet 100-minute leg where only the stale-date refresh
+    /// (`LiveStale`) keeps the lock screen fresh: a stop passed every 15 minutes, the arrival minute and the distance never
+    /// changing (none shown). Today that's 20 updates, 13 of them kept fresh; a refresh more often (a shorter stale date,
+    /// far or near) sends more and fails.
+    func test_cadenceQuietBudget() {
+        var sent = 0, stale = 0
+        var last = -1000.0
+        var shownStop = 0
+        let legEnd = 100 * 60.0
+        for s in stride(from: 0.0, to: legEnd, by: 5) {
+            let stop = Int(s / 900)
+            let c = ActivityCadence.change(say: false, meaningful: stop != shownStop, look: false)
+            let near = ActivityCadence.near(secondsToStop: legEnd - s, awake: false)
+            let refresh = LiveStale.refreshDue(sinceLast: s - last, secondsToStop: legEnd - s)
+            guard let cause = ActivityCause.of(c, near: near, sinceLast: s - last, refreshDue: refresh) else { continue }
+            if cause == .stale { stale += 1 }
+            sent += 1; last = s; shownStop = stop
+        }
+        XCTAssertLessThanOrEqual(sent, 20, "sent \(sent), \(stale) of them kept fresh")
+        XCTAssertGreaterThan(stale, 0)
+    }
+
     /// The bus leg's own trip-time asks (`RideNet`): every 2 minutes far from the stop, 45 s near it.
     func test_tripAskBudget() throws {
         var d = 19_500.0, t = 0.0, standing = 0.0

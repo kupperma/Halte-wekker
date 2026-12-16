@@ -8,10 +8,15 @@ import Foundation
 // coordinates, no ids, no clock times in the shared lines. Foundation only, so the tests take it whole.
 
 /// Why the app woke with no screen on (docs/power-vectors.json `wakeReasons`, in this order for ties). The iPhone
-/// counts refresh, regionExit, regionEnter, backstop and launch. Not widget: its widgets refresh in their own extension,
-/// which shares nothing with the app (no App Group: that would be a new entitlement), so the app can't see them.
+/// counts refresh, regionExit, regionEnter, backstop and launch (`iPhone`), each only when it woke the app (not while a
+/// ride or a watch keeps it running), and launch only for a start no other reason explains. Not widget: its widgets
+/// refresh in their own extension, which shares nothing with the app (no App Group: that would be a new entitlement), so
+/// the app can't see them.
 enum WakeReason: String, CaseIterable, Sendable {
     case refresh, calendar, friends, widget, alarm, regionExit, regionEnter, backstop, boot, clock, launch
+
+    /// The ones the iPhone counts (`BatteryMeter`, `TripManager`'s region events, the background refresh).
+    static let iPhone: [WakeReason] = [.refresh, .regionExit, .regionEnter, .backstop, .launch]
 
     var label: String {
         switch self {
@@ -330,6 +335,25 @@ enum PowerReport {
             case .bytes: return (k.label, BatteryReport.mb(Int(v)))
             }
         }
+    }
+
+    /// (iOS) MetricKit's location time that is the GPS chip: navigation, best and 10 m accuracy (100 m and coarser is
+    /// Wi-Fi and masts, left out), in seconds.
+    static func phoneGPS(navigation: Double, best: Double, tenMetres: Double, hundredMetres: Double, kilometre: Double,
+                         threeKilometres: Double) -> Double {
+        navigation + best + tenMetres
+    }
+
+    /// (iOS) A MetricKit payload's figures as the log keeps them (`osKeys`): seconds, and mobile data in bytes both ways
+    /// together. Only the ones the phone gave (nil: not in the payload).
+    static func phoneFigures(gps: Double?, cpu: Double?, background: Double?, audio: Double?, cellular: Double?) -> [String: Double] {
+        var out: [String: Double] = [:]
+        if let gps { out["gps"] = gps }
+        if let cpu { out["cpu"] = cpu }
+        if let background { out["background"] = background }
+        if let audio { out["audio"] = audio }
+        if let cellular { out["cellular"] = cellular }
+        return out
     }
 
     // MARK: the ride's cost line (M6, M7, M8)

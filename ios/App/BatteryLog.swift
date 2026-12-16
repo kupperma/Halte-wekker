@@ -244,6 +244,12 @@ final class BatteryLog: @unchecked Sendable {
     /// A request this long after the one before wakes the radio again (it stays up some 10 s after a transfer).
     static let burstGap: TimeInterval = 12
     static let tail: TimeInterval = 10
+    /// (0.56.0) A background task keeps the app running at most this long (iOS gives a background refresh about 30 s): one
+    /// whose end never came (iOS stopped it and put the app to sleep) counts no longer than this.
+    static let keepMost: TimeInterval = 30
+    /// (0.56.0) A wake within this long of the app waking up is what woke it; one later, with the app awake all along (a
+    /// ride, a watch: running behind the screen), woke nothing and isn't counted.
+    static let wakeGrace: TimeInterval = 10
 
     static var appFile: URL {
         let fm = FileManager.default
@@ -308,7 +314,11 @@ final class BatteryLog: @unchecked Sendable {
     private let dayFormat: DateFormatter
     // (0.56.0, power P1)
     private var front: Bool?                         // in front (true), behind (false), not told yet (nil)
-    private var keepers: Set<String> = []            // what keeps the app running behind the screen ("task")
+    private var keepers: [String: Date] = [:]        // what keeps the app running behind the screen ("task"), since when
+    /// Since when the app has been awake without a break (on screen, or running behind it); nil: asleep, or not told yet.
+    private var awakeSince: Date?
+    /// Another wake reason came in this run of the app: a start behind the screen is then that one's, not one of its own.
+    private var wokeOther = false
     /// The best GPS mode on now across the channels, and since when: a watch counts its GPS once per moment.
     private var watchGPS: (mode: String, since: Date)?
     /// The day lines handed out (`dayLinesPending`) and not kept yet: none handed out again meanwhile.
@@ -345,6 +355,7 @@ final class BatteryLog: @unchecked Sendable {
     /// app running behind the screen (it follows you with the phone locked).
     func gps(_ channel: String, mode: GPSMode?, reason: GPSReason?, at: Date = Date()) {
         change {
+            expireKeepers(at)
             watchAccrue(at)
             closeOpen("gps:" + channel, at: at)
             if let mode, let reason { open["gps:" + channel] = (mode.rawValue + "|" + reason.rawValue, at) }
@@ -356,14 +367,16 @@ final class BatteryLog: @unchecked Sendable {
     /// The app is now in front (or behind). (0.56.0) Behind, the time counts as running only while the trip's GPS is
     /// on, a ride is on (its keep-alive sound) or a background task runs (`keep`); else as asleep.
     func scene(foreground: Bool, at: Date = Date()) {
-        change { front = foreground; restage(at) }
+        change { expireKeepers(at); front = foreground; restage(at) }
     }
 
     /// (0.56.0) Something that keeps the app running behind the screen started (`on`) or ended: "task" for iOS's
-    /// background refresh. The trip's GPS and a ride count by themselves.
+    /// background refresh, for at most `keepMost` (an end that comes later, or never, adds nothing). The trip's GPS and a
+    /// ride count by themselves.
     func keep(_ why: String, _ on: Bool, at: Date = Date()) {
         change {
-            if on { keepers.insert(why) } else { keepers.remove(why) }
+            expireKeepers(at)
+            keepers[why] = on ? at : nil
             restage(at)
         }
     }
@@ -430,18 +443,34 @@ final class BatteryLog: @unchecked Sendable {
         }
     }
 
-    /// (0.56.0) A background wake for `reason`; one while the app is on screen isn't counted.
+    /// (0.56.0) A background wake for `reason`; one while the app is on screen isn't counted. (iOS) Nor one while the app
+    /// has been awake for a while already, running behind the screen (a ride, a watch: nothing woke it then); nor a start
+    /// behind the screen (`launch`) once another reason came in this run (it was that one's start).
     func wake(_ reason: WakeReason, front: Bool, at: Date = Date()) {
         guard !front else { return }
-        change { withDay(at) { $0.wakes[reason.rawValue, default: 0] += 1 } }
+        change {
+            expireKeepers(at)
+            if reason == .launch {
+                if wokeOther { return }
+            } else {
+                wokeOther = true
+            }
+            if let s = awakeSince, at.timeIntervalSince(s) > Self.wakeGrace { return }
+            withDay(at) { $0.wakes[reason.rawValue, default: 0] += 1 }
+        }
     }
 
-    /// (0.56.0, iOS) The phone's own meters for a stretch (MetricKit's daily payload: already what's new in it), counted
-    /// to the day of `at` (when it came), as Android counts what's new since its reading before.
-    func os(added: [String: Double], at: Date = Date()) {
+    /// (0.56.0, iOS) The phone's own meters for a stretch (MetricKit's daily payload: already what's new in it, from `from`
+    /// to `to`), counted to the day it covers (the day of its middle) while that day's line hasn't gone yet; else, and
+    /// without a stretch, to the day of `at` (when it came), as Android counts what's new since its reading before.
+    /// `version`: the app version the phone counted it for (nil: the one counting now), kept with that day.
+    func os(added: [String: Double], at: Date = Date(), from: Date? = nil, to: Date? = nil, version: String? = nil) {
         let good = added.filter { $0.value.isFinite && $0.value >= 0 }
         guard !good.isEmpty else { return }
-        change { withDay(at) { d in for (k, v) in good { d.os[k, default: 0] += v } } }
+        change {
+            let day = osDay(at: at, from: from, to: to)
+            withDay(day, version: version) { d in for (k, v) in good { d.os[k, default: 0] += v } }
+        }
     }
 
     func check(at: Date = Date()) {
@@ -564,11 +593,17 @@ final class BatteryLog: @unchecked Sendable {
         return saved
     }
 
-    func clear() {
+    /// Everything goes. (0.56.0) What runs now goes on from `now` (the GPS, the scene), and so does a watch on: the rest
+    /// of it is counted (it'd be lost, the trip's GPS not changing).
+    func clear(at now: Date = Date()) {
         lock.lock()
+        let watching = saved.watch?.kind
         saved = Saved()
+        if let watching { saved.watch = WatchCost(kind: watching, start: now, app: app.isEmpty ? nil : app) }
+        for (k, v) in open { open[k] = (v.bucket, now) }
         lastNet = nil
         watchGPS = nil
+        watchMode(now)
         daysPending = nil
         dirty = true
         lock.unlock()
@@ -604,6 +639,7 @@ final class BatteryLog: @unchecked Sendable {
 
     /// The running intervals are counted up to `at` and go on from there; the CPU time too.
     private func settleLocked(at: Date) {
+        expireKeepers(at)
         watchAccrue(at)
         for (k, v) in open where at > v.since {
             add(k, v.bucket, from: v.since, to: at)
@@ -634,9 +670,33 @@ final class BatteryLog: @unchecked Sendable {
     private func restage(_ at: Date) {
         let running = !keepers.isEmpty || open["gps:trip"] != nil || saved.ride != nil
         let b = BehindRule.bucket(foreground: front, running: running)
+        if b == nil || b == BehindRule.asleep { awakeSince = nil } else if awakeSince == nil { awakeSince = at }
         if open["scene"]?.bucket == b { return }
         closeOpen("scene", at: at)
         if let b { open["scene"] = (b, at) }
+    }
+
+    /// (0.56.0) The keepers whose time is up (`keepMost`) end then, the earliest first: from that moment the scene goes on
+    /// as it is without them (asleep behind the screen, unless something else runs).
+    private func expireKeepers(_ at: Date) {
+        while let first = keepers.min(by: { $0.value < $1.value }), at.timeIntervalSince(first.value) >= Self.keepMost {
+            keepers[first.key] = nil
+            let end = first.value.addingTimeInterval(Self.keepMost)
+            restage(max(end, open["scene"]?.since ?? end))
+        }
+    }
+
+    /// (0.56.0) The day the phone's meters for `from`…`to` count to: the day of its middle while that day's line hasn't
+    /// gone (nor been handed out) and the day is still kept; else the day of `at`.
+    private func osDay(at: Date, from: Date?, to: Date?) -> Date {
+        guard let from, let to, to >= from else { return at }
+        let mid = from.addingTimeInterval(to.timeIntervalSince(from) / 2)
+        let k = dayKey(mid)
+        guard k < dayKey(at) else { return at }
+        if let w = saved.dayLines, w >= k { return at }
+        if let p = daysPending, p >= k { return at }
+        if saved.days.count >= Self.keepDays, let first = saved.days.first?.day, k < first { return at }
+        return mid
     }
 
     /// An interval's seconds, each day's part to that day.
@@ -686,15 +746,17 @@ final class BatteryLog: @unchecked Sendable {
         watchGPS = (mode: g.mode, since: at)
     }
 
-    private func withDay(_ at: Date, _ body: (inout BatteryDay) -> Void) {
+    /// The day of `at`, its counts changed by `body`; `version` (nil: the app counting now) kept with it.
+    private func withDay(_ at: Date, version: String? = nil, _ body: (inout BatteryDay) -> Void) {
         let k = dayKey(at)
+        let v = version ?? app
         if let i = saved.days.lastIndex(where: { $0.day == k }) {
-            if !app.isEmpty, !saved.days[i].apps.contains(app) { saved.days[i].apps.append(app) }
+            if !v.isEmpty, !saved.days[i].apps.contains(v) { saved.days[i].apps.append(v) }
             body(&saved.days[i])
             return
         }
         var d = BatteryDay(day: k)
-        if !app.isEmpty { d.apps = [app] }
+        if !v.isEmpty { d.apps = [v] }
         body(&d)
         saved.days.append(d)
         saved.days.sort { $0.day < $1.day }

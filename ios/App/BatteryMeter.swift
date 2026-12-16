@@ -13,6 +13,8 @@ enum BatteryMeter {
     private static var started = false
     /// The watch on now, as the trip's GPS says (nil: none).
     private static var watching: WatchKind?
+    /// (0.56.0) The app came to the front in this run: it wasn't a start behind the screen.
+    private static var cameToFront = false
 
     static func start() {
         guard !started else { return }
@@ -29,22 +31,25 @@ enum BatteryMeter {
         }
         // (0.56.0) Siri's stop search asks Transitous by itself (`StopBoardFetch`, shared with the widget): counted too
         StopBoardFetch.onAsk = { url, bytes in BatteryLog.shared.request(CostKind.of(path: url.path, host: url.host), body: bytes) }
-        FieldLog.shared.alsoFlush = { BatteryMeter.writeDayLines(); BatteryLog.shared.flush() }
+        FieldLog.shared.alsoFlush = { BatteryMeter.writeDayLinesSoon(); BatteryLog.shared.flush() }
         UIDevice.current.isBatteryMonitoringEnabled = true
         let behind = UIApplication.shared.applicationState == .background
         log.scene(foreground: !behind)
-        if behind { log.wake(.launch, front: false) }                 // (iOS started the app behind the screen)
+        // (0.56.0) iOS started the app behind the screen? Asked again a moment later (`launchLook`): as an app with scenes
+        // starts, iOS says "behind" also when you opened it, until its window is up
+        if behind { Task { @MainActor in try? await Task.sleep(nanoseconds: 3_000_000_000); BatteryMeter.launchLook() } }
         sampleBattery()
         PhoneMeters.shared.start()
-        writeDayLines()
+        writeDayLinesSoon()
         let nc = NotificationCenter.default
         nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-            Task { @MainActor in BatteryLog.shared.scene(foreground: true); BatteryMeter.sampleBattery(); BatteryMeter.writeDayLines() }
+            Task { @MainActor in
+                BatteryMeter.cameToFront = true
+                BatteryLog.shared.scene(foreground: true); BatteryMeter.sampleBattery(); BatteryMeter.writeDayLinesSoon()
+            }
         }
         nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
-            Task { @MainActor in
-                BatteryLog.shared.scene(foreground: false); BatteryMeter.sampleBattery(); BatteryMeter.writeDayLines(); BatteryLog.shared.flush()
-            }
+            Task { @MainActor in BatteryLog.shared.scene(foreground: false); BatteryMeter.sampleBattery(); BatteryLog.shared.flush() }
         }
         nc.addObserver(forName: UIDevice.batteryLevelDidChangeNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in BatteryMeter.sampleBattery() }
@@ -87,6 +92,13 @@ enum BatteryMeter {
         BatteryLog.shared.wake(reason, front: UIApplication.shared.applicationState != .background)
     }
 
+    /// (0.56.0, power P1 M4) A start behind the screen, counted once it's sure: still behind a moment after the start, and
+    /// never in front meanwhile. (`BatteryLog.wake` leaves it out when another reason came in this run: it was its start.)
+    static func launchLook() {
+        guard !cameToFront, UIApplication.shared.applicationState == .background else { return }
+        BatteryLog.shared.wake(.launch, front: false)
+    }
+
     /// (0.56.0, power P1 M5) Each finished day's `day ·` line, once (the first flush of a new day), into the field log
     /// as a ride line, so the opt-in share carries it: counts, sizes and durations only. The field log is written first;
     /// only then do they count as written (a stop in between: they're due again at the next start).
@@ -96,6 +108,12 @@ enum BatteryMeter {
         for line in due.lines { FieldLog.shared.add(.ride, line) }
         FieldLog.shared.flush()                                         // (its flush comes back here: none handed out then)
         BatteryLog.shared.dayLinesKept(through)
+    }
+
+    /// (0.56.0) `writeDayLines` off the main thread (it writes the field log, and the battery log with it): never in the
+    /// way of the trip engine's start, a region event or a ride. Nearly always there's none due, and it's done at once.
+    nonisolated static func writeDayLinesSoon() {
+        DispatchQueue.global(qos: .utility).async { BatteryMeter.writeDayLines() }
     }
 
     static func mode(_ a: GPSPolicy.Accuracy) -> GPSMode {
@@ -135,9 +153,9 @@ enum BatteryMeter {
 }
 
 /// (0.56.0, power P1 M7) The phone's own meters for this app (MetricKit: no entitlement, no permission). iOS hands over
-/// a payload about once a day, each already what's new in its stretch: its figures are added to the day it came
-/// (`BatteryLog.os`), never to a ride (a day's figures can't be split by ride). GPS is the best and 10 m accuracy;
-/// behind the screen and audio are the app's own background time; mobile data both ways.
+/// a payload about once a day, each already what's new in its stretch: its figures are added to the day it covers while
+/// that day's line hasn't gone, else to the day it came, with the app version it was for (`BatteryLog.os`); never to a
+/// ride (a day's figures can't be split by ride). Which figures: `PowerReport.phoneFigures`.
 final class PhoneMeters: NSObject, MXMetricManagerSubscriber, @unchecked Sendable {
     static let shared = PhoneMeters()
     private var started = false
@@ -149,23 +167,32 @@ final class PhoneMeters: NSObject, MXMetricManagerSubscriber, @unchecked Sendabl
     }
 
     func didReceive(_ payloads: [MXMetricPayload]) {
-        for p in payloads { BatteryLog.shared.os(added: Self.figures(p)) }
+        for p in payloads {
+            BatteryLog.shared.os(added: Self.figures(p), from: p.timeStampBegin, to: p.timeStampEnd, version: Self.version(p))
+        }
     }
 
     static func figures(_ p: MXMetricPayload) -> [String: Double] {
-        var out: [String: Double] = [:]
-        if let l = p.locationActivityMetrics {
-            out["gps"] = [l.cumulativeBestAccuracyForNavigationTime, l.cumulativeBestAccuracyTime, l.cumulativeNearestTenMetersAccuracyTime]
-                .map { $0.converted(to: .seconds).value }.reduce(0, +)
+        func s(_ m: Measurement<UnitDuration>) -> Double { m.converted(to: .seconds).value }
+        func b(_ m: Measurement<UnitInformationStorage>) -> Double { m.converted(to: .bytes).value }
+        let l = p.locationActivityMetrics
+        let gps: Double? = l.map {
+            PowerReport.phoneGPS(navigation: s($0.cumulativeBestAccuracyForNavigationTime), best: s($0.cumulativeBestAccuracyTime),
+                                 tenMetres: s($0.cumulativeNearestTenMetersAccuracyTime), hundredMetres: s($0.cumulativeHundredMetersAccuracyTime),
+                                 kilometre: s($0.cumulativeKilometerAccuracyTime), threeKilometres: s($0.cumulativeThreeKilometersAccuracyTime))
         }
-        if let c = p.cpuMetrics { out["cpu"] = c.cumulativeCPUTime.converted(to: .seconds).value }
-        if let t = p.applicationTimeMetrics {
-            out["background"] = t.cumulativeBackgroundTime.converted(to: .seconds).value
-            out["audio"] = t.cumulativeBackgroundAudioTime.converted(to: .seconds).value
-        }
-        if let n = p.networkTransferMetrics {
-            out["cellular"] = n.cumulativeCellularUpload.converted(to: .bytes).value + n.cumulativeCellularDownload.converted(to: .bytes).value
-        }
-        return out
+        let t = p.applicationTimeMetrics
+        let n = p.networkTransferMetrics
+        return PowerReport.phoneFigures(gps: gps, cpu: p.cpuMetrics.map { s($0.cumulativeCPUTime) },
+                                        background: t.map { s($0.cumulativeBackgroundTime) }, audio: t.map { s($0.cumulativeBackgroundAudioTime) },
+                                        cellular: n.map { b($0.cumulativeCellularUpload) + b($0.cumulativeCellularDownload) })
+    }
+
+    /// The app version the payload is for, as the log names versions ("0.56.0 (238)"): the latest it covers (nil: none).
+    static func version(_ p: MXMetricPayload) -> String? {
+        let v: String = p.latestApplicationVersion
+        guard !v.isEmpty else { return nil }
+        guard let b = p.metaData?.applicationBuildVersion, !b.isEmpty else { return v }
+        return "\(v) (\(b))"
     }
 }

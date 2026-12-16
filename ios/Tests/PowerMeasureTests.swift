@@ -2,8 +2,8 @@ import XCTest
 
 /// (0.56.0, power wave P1 "measure first", Android `PowerMeasureTest`) The battery and data log's new rows and shared
 /// lines against docs/power-vectors.json (Android checks the same file), and the iPhone's own rules: the cause of a
-/// Live Activity update, the watch a GPS reason stands for, behind the screen running or asleep, the phone's meters
-/// counted to the day they came. Made-up numbers and days only.
+/// Live Activity update, the watch a GPS reason stands for, behind the screen running or asleep (a background task 30 s at
+/// most), a wake only when it woke the app, the phone's meters counted to the day they cover. Made-up numbers and days only.
 final class PowerMeasureTests: XCTestCase {
     private var v: [String: Any] = [:]
 
@@ -432,14 +432,14 @@ final class PowerMeasureTests: XCTestCase {
         l.scene(foreground: false, at: base + 600)                            // 300 s asleep
         l.gps("trip", mode: .best, reason: .fastest, at: base + 900)          // 300 s running (the trip's GPS)
         l.gps("trip", mode: nil, reason: nil, at: base + 1200)                // 300 s asleep
-        l.keep("task", true, at: base + 1500)                                 // 60 s running (a background refresh)
-        l.keep("task", false, at: base + 1560)                                // 240 s asleep
+        l.keep("task", true, at: base + 1500)                                 // 30 s running (a background refresh)
+        l.keep("task", false, at: base + 1530)                                // 270 s asleep
         l.rideStart(at: base + 1800)                                          // 600 s running (a ride)
         l.rideEnd(at: base + 2400)                                            // 100 s asleep
         let d = l.snapshot(at: base + 2500).days.last!
         XCTAssertEqual(d.foreground, 600, accuracy: 1e-9)
-        XCTAssertEqual(d.background, 960, accuracy: 1e-9)
-        XCTAssertEqual(d.suspended, 940, accuracy: 1e-9)
+        XCTAssertEqual(d.background, 930, accuracy: 1e-9)
+        XCTAssertEqual(d.suspended, 970, accuracy: 1e-9)
         let bg = BatteryReport.bars(d).first { $0.title == "Background" }!
         XCTAssertEqual(bg.value, "16 min")
         XCTAssertEqual(bg.detail, "on screen 10 min · asleep 16 min")
@@ -458,6 +458,127 @@ final class PowerMeasureTests: XCTestCase {
         XCTAssertEqual(PowerReport.osLine(d.os), "phone: GPS 15 min, CPU 40 s, mobile data 1.0 MB")
         l.os(added: [:], at: base + 900)
         XCTAssertEqual(l.snapshot(at: base + 900).days.count, 1)
+    }
+
+    /// A background refresh runs 30 s at most (`BatteryLog.keepMost`): one whose end never came (iOS stopped it and put the
+    /// app to sleep) is asleep from then on, and its late end adds nothing. One that ended in time counts as it ran; the
+    /// trip's GPS keeps the app running past the limit.
+    func test_backgroundTaskRunsThirtySecondsAtMost() {
+        let l = log()
+        l.scene(foreground: false, at: base)                                  // 100 s asleep
+        l.keep("task", true, at: base + 100)                                  // 30 s running, then asleep
+        var d = l.snapshot(at: base + 3700).days.last!
+        XCTAssertEqual(d.background, 30, accuracy: 1e-9)
+        XCTAssertEqual(d.suspended, 3670, accuracy: 1e-9)
+        l.keep("task", false, at: base + 3700)                                // late: nothing more
+        l.scene(foreground: true, at: base + 3800)
+        d = l.snapshot(at: base + 3900).days.last!
+        XCTAssertEqual(d.background, 30, accuracy: 1e-9)
+        XCTAssertEqual(d.suspended, 3770, accuracy: 1e-9)
+        XCTAssertEqual(d.foreground, 100, accuracy: 1e-9)
+        l.scene(foreground: false, at: base + 4000)
+        l.keep("task", true, at: base + 4000)                                 // 10 s running
+        l.keep("task", false, at: base + 4010)                                // 90 s asleep
+        l.keep("task", true, at: base + 4100)                                 // 100 s running: past its 30 s, the GPS on
+        l.gps("trip", mode: .best, reason: .lineWatch, at: base + 4110)
+        l.gps("trip", mode: nil, reason: nil, at: base + 4200)                // 100 s asleep
+        d = l.snapshot(at: base + 4300).days.last!
+        XCTAssertEqual(d.foreground, 200, accuracy: 1e-9)
+        XCTAssertEqual(d.background, 140, accuracy: 1e-9)
+        XCTAssertEqual(d.suspended, 3960, accuracy: 1e-9)
+    }
+
+    /// A wake counts only when it woke the app: not while a ride or a watch has kept it running behind the screen for a
+    /// while (a region crossed on the way, the ride's backstop); a start behind the screen only when no other reason came
+    /// in that run (it was that one's start).
+    func test_wakeOnlyWhenItWoke() {
+        let l = log()
+        l.scene(foreground: false, at: base)                                  // asleep behind the screen
+        l.wake(.regionExit, front: false, at: base + 100)                     // it woke the app: counted
+        l.gps("trip", mode: .best, reason: .regionLook, at: base + 100)       // the look after leaving a place
+        l.wake(.regionEnter, front: false, at: base + 400)                    // running all along: not counted
+        l.rideStart(at: base + 500)
+        l.wake(.backstop, front: false, at: base + 1000)                      // the ride runs: not counted
+        l.rideEnd(at: base + 1500)
+        l.gps("trip", mode: nil, reason: nil, at: base + 1500)                // asleep again
+        l.wake(.refresh, front: false, at: base + 2000)                       // counted
+        l.keep("task", true, at: base + 2000)
+        l.wake(.launch, front: false, at: base + 2003)                        // the refresh's start: not one of its own
+        XCTAssertEqual(l.snapshot(at: base + 2100).days.last?.wakes, ["regionExit": 1, "refresh": 1])
+        // a fresh run with a line watch on from its start: the region event that started it counts, the start not again
+        let fresh = log()
+        fresh.gps("trip", mode: .hundredMetres, reason: .lineWatch, at: base)
+        fresh.scene(foreground: false, at: base)
+        fresh.wake(.regionExit, front: false, at: base + 2)
+        fresh.wake(.launch, front: false, at: base + 3)
+        XCTAssertEqual(fresh.snapshot(at: base + 10).days.last?.wakes, ["regionExit": 1])
+        // a start behind the screen no other reason explains
+        let bare = log()
+        bare.scene(foreground: false, at: base)
+        bare.wake(.launch, front: false, at: base + 3)
+        XCTAssertEqual(bare.snapshot(at: base + 10).days.last?.wakes, ["launch": 1])
+        // the reasons the iPhone counts are its own in the shared list
+        for r in WakeReason.iPhone {
+            let e = list("wakeReasons").first { str($0["key"]) == r.rawValue }
+            XCTAssertTrue(((e?["platforms"] as? [String]) ?? []).contains("ios"), r.rawValue)
+        }
+    }
+
+    /// Battery & data cleared during a watch: the watch goes on from then (its kind kept), and so does the GPS; nothing
+    /// from before the clear is counted again.
+    func test_clearKeepsTheWatchOn() {
+        let l = log(app: "0.56.0 (238)")
+        l.watchStart(.lineWatch, at: base)
+        l.gps("trip", mode: .best, reason: .lineWatch, at: base)
+        l.request(.ovapi, body: 1000, at: base + 10)
+        l.clear(at: base + 600)
+        let s = l.snapshot(at: base + 600)
+        XCTAssertEqual(s.watch?.kind, "lineWatch")
+        XCTAssertEqual(s.watch?.start, base + 600)
+        XCTAssertEqual(s.watch?.app, "0.56.0 (238)")
+        XCTAssertEqual(s.days.map(\.gpsTotal).reduce(0, +), 0, accuracy: 1e-9)
+        l.request(.ovapi, body: 2000, at: base + 700)
+        let w = l.watchEnd(at: base + 900)!
+        XCTAssertEqual(w.seconds, 300, accuracy: 1e-9)
+        XCTAssertEqual(w.fullGPS, 300, accuracy: 1e-9)
+        XCTAssertEqual(w.requests, 1)
+        XCTAssertEqual(l.snapshot(at: base + 900).days.last?.gpsTotal ?? 0, 300, accuracy: 1e-9)
+    }
+
+    /// MetricKit's payloads go to the day they cover while that day's line hasn't gone (nor been handed out), with the
+    /// version they were for; else to the day they came. Several at once stay apart.
+    func test_phoneMetersToTheDayTheyCover() {
+        let l = log(app: "0.56.1 (239)")
+        let day: TimeInterval = 86_400
+        l.request(.plan, body: 10, at: base - 3 * day)
+        XCTAssertEqual(l.dayLinesDue(at: base - 2 * day, longRides: true).count, 1)     // that day's line went
+        l.os(added: ["gps": 60], at: base + 600, from: base - 2 * day, to: base - day, version: "0.56.0 (238)")
+        l.os(added: ["gps": 120], at: base + 600, from: base - day, to: base)
+        l.os(added: ["gps": 30], at: base + 600, from: base - 3 * day, to: base - 2 * day, version: "0.55.9 (237)")
+        l.os(added: ["cpu": 5], at: base + 600, from: base, to: base + 300)              // today's: today
+        let s = l.snapshot(at: base + 700)
+        let keys = s.days.map(\.day)
+        XCTAssertEqual(keys, ["2001-03-01", "2001-03-02", "2001-03-03", "2001-03-04"])
+        XCTAssertEqual(s.days[0].os, [:])
+        XCTAssertEqual(s.days[1].os, ["gps": 60])
+        XCTAssertEqual(s.days[1].apps, ["0.56.0 (238)"])
+        XCTAssertEqual(s.days[2].os, ["gps": 120])
+        XCTAssertEqual(s.days[2].apps, ["0.56.1 (239)"])
+        XCTAssertEqual(s.days[3].os, ["gps": 30, "cpu": 5])
+        XCTAssertEqual(s.days[3].apps, ["0.55.9 (237)", "0.56.1 (239)"])
+        let due = l.dayLinesPending(at: base + 700, longRides: true)
+        XCTAssertEqual(due.through, "2001-03-03")
+        XCTAssertEqual(due.lines.count, 2)
+        XCTAssertTrue(due.lines[0].contains(" · phone: GPS 1 min · "), due.lines[0])
+        XCTAssertTrue(due.lines[0].hasSuffix(" · version 0.56.0 (238)"), due.lines[0])
+        // handed out, not kept yet: a late one for that day goes to today
+        l.os(added: ["gps": 6], at: base + 800, from: base - day, to: base)
+        XCTAssertEqual(l.snapshot(at: base + 800).days.last?.os["gps"], 36)
+        // the field mapping: the GPS chip is navigation, best and 10 m; only what the phone gave
+        XCTAssertEqual(PowerReport.phoneGPS(navigation: 10, best: 20, tenMetres: 30, hundredMetres: 400, kilometre: 500, threeKilometres: 600), 60)
+        XCTAssertEqual(PowerReport.phoneFigures(gps: 60, cpu: nil, background: 5, audio: nil, cellular: 100),
+                       ["gps": 60, "background": 5, "cellular": 100])
+        XCTAssertEqual(PowerReport.phoneFigures(gps: nil, cpu: nil, background: nil, audio: nil, cellular: nil), [:])
     }
 
     /// Every request and its real bytes count to the watch on; its radio wakes only when the radio woke.

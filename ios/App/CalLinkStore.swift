@@ -93,6 +93,8 @@ final class CalLinkStore: ObservableObject {
             }
             return Got(text: text, error: nil)
         } catch {
+            // (0.56.0, power P1) one that failed counts too (its bytes are counted either way, from its metrics)
+            if (error as? URLError)?.code != .cancelled { BatteryLog.shared.request(.calendar, body: 0) }
             return Got(text: nil, error: "offline")
         }
     }
