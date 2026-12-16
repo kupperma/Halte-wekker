@@ -281,6 +281,13 @@ circles were set), "Watching", each ride's updates by cause (and mAh), the batte
 count today". Budgets: `RideSaverTest`/`RideSaverTests` fail when a ride rule spends more than today on the synthetic
 legs (the reduced GPS share, lock-screen updates, the bus leg's asks; `budgets` in the vectors).
 
+Before and after a power change: `node tools/power/compare.mjs logs.txt [--min 20]` on a text export tabulates per
+platform and version the unplugged rides of 20 minutes or more (battery %/h, the best GPS's share, lock-screen updates,
+checks, CPU, MB and mobile MB per minute), the days (outside rides, wakes, full GPS, MB, CPU, behind) and the watches,
+then per install that ran two versions its rides' medians side by side. Compare two weeks before and after per install.
+It prints aggregates only (installs as 1, 2, …), never an install id or a line. Self-test: `node
+tools/power/compare.test.mjs` (synthetic lines; Android's `CheckVectorsTest` runs it).
+
 ### Less battery and data on long rides (0.42.12)
 
 What's new in 0.42.12 (`ios/App/RideSaver.swift`, tests `RideSaverTests` against `docs/battery-vectors.json`; Android

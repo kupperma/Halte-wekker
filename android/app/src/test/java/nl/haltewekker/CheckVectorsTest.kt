@@ -48,6 +48,14 @@ class CheckVectorsTest {
         assertEquals(out, 0, code)
     }
 
+    /** (power P1, measure-L12) tools/power/compare.mjs on a synthetic export: the lines of docs/power-vectors.json read back, aggregates only. */
+    @Test fun powerCompareSelfTest() {
+        val node = node()
+        assumeTrue("no node here", node != null)
+        val (code, out) = run(node!!, "tools/power/compare.test.mjs")!!
+        assertEquals(out, 0, code)
+    }
+
     /** The A0 guard's self-test (SPEC A.1): a deleted, a moved and a moved-to-another-file write are all caught. */
     @Test fun a0SelfTest() {
         assumeTrue("no sh or git here", run("sh", "-c", "command -v git")?.first == 0)
