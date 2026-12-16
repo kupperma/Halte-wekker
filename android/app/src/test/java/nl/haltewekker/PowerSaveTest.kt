@@ -89,6 +89,13 @@ class PowerSaveTest {
         assertTrue(GoGPS.LOOK_EVERY > nl.haltewekker.ride.WaitWatch.EVERY)
     }
 
+    /** The watch's looks: every 15 s while rough, never slower than the watch's own back-off; as before when not rough. */
+    @Test fun goGpsLookWait() {
+        assertEquals(15.0, GoGPS.lookWait(nl.haltewekker.ride.WaitWatch.EVERY, rough = true), 0.0)
+        assertEquals(30.0, GoGPS.lookWait(30.0, rough = true), 0.0)
+        for (w in listOf(6.0, 8.0, 15.0, 30.0)) assertEquals(w, GoGPS.lookWait(w, rough = false), 0.0)
+    }
+
     /**
      * The guard: moving breaks it at once. A walk away from where you stood (a fix 166 m on) or a fix at walking speed
      * ends standing, and so the rough tier, whatever the time to go; and it is never rough within 12 minutes.

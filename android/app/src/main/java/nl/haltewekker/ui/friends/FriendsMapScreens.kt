@@ -124,7 +124,7 @@ private fun nowS() = System.currentTimeMillis() / 1000.0
 @Composable
 private fun ticking(every: Long = 15_000): Double {
     var t by remember { mutableDoubleStateOf(nowS()) }
-    LaunchedEffect(Unit) { while (true) { delay(every); t = nowS() } }
+    nl.haltewekker.ui.WhileShown(Unit) { while (true) { t = nowS(); delay(every) } }   // (0.23.1) only on screen
     return t
 }
 

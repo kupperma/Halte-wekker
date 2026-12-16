@@ -435,7 +435,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
             if (day != null) { trainDay = day } else { whenAt = at; arriveBy = by; trips = emptyList(); selected = null; again++ }
         }
         // a tick each 15 s: trips that have left go grey (travel S8a: the core judges the rows again at the new time)
-        LaunchedEffect(Unit) { while (true) { delay(15_000); now = Iso.now(); if (asked) nl.haltewekker.ui.PlanCore.reread(whenAt, arriveBy, now) } }
+        nl.haltewekker.ui.WhileShown(Unit) { now = Iso.now(); while (true) { delay(15_000); now = Iso.now(); if (asked) nl.haltewekker.ui.PlanCore.reread(whenAt, arriveBy, now) } }   // (0.23.1) only on screen
         return
     }
     // (0.22.0, iOS 0.55.0, concept T2 "Leave-in hero") the dock, open: the chosen trip page (`ChosenTripPage`). The same
@@ -452,7 +452,7 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
             ?: nl.haltewekker.travel.WayWords.suggested(all)?.let { s -> all.firstOrNull { it.id == s } } ?: all.firstOrNull()
         if (anchor != null) {
             val shown = all.firstOrNull { it.id == selected } ?: anchor
-            LaunchedEffect(Unit) { while (true) { delay(15_000); now = Iso.now() } }
+            nl.haltewekker.ui.WhileShown(Unit) { while (true) { now = Iso.now(); delay(15_000) } }   // (0.23.1) only on screen
             val step = dk?.let { nl.haltewekker.ui.rememberDockStep(it, now, riding = false) { t -> onStart(t, dc.name) } }
             val dockedShown = dk != null && shown.id == anchor.id
             val quiet = when {

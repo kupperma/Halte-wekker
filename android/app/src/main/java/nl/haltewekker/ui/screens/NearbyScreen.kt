@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import nl.haltewekker.core.Geo
 import nl.haltewekker.core.GeoPoint
@@ -139,15 +140,17 @@ fun NearbyView(destId: String, destName: String, seed: List<DoorTrip>, isHome: B
 
     // the search: at once, again after 5 minutes on screen or when you moved 250 m (what's shown stays meanwhile); never
     // at bus speed
+    val nearbyLifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(destId) {
         nl.haltewekker.travel.TravelLogStore.load(context)
         var at: GeoPoint? = null
         var askedAt = 0.0
-        while (true) {
+        // (0.23.1, power P2 and-net-L11) only while on screen; back on screen it searches only when due (moved, or 5 min)
+        nearbyLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) {
             val here = Locator.last(context)
             located = here != null
             // (0.10.3, iOS 0.42.4) not on the bus: at bus speed it doesn't search (Fastest trip shows the cards then)
-            if (here != null && nl.haltewekker.ride.WaitWatch.nearbySearches(nl.haltewekker.ride.WaitStore.atVehicleSpeed.value) && (at == null || Geo.metres(at, here) >= 250 || Iso.now() - askedAt >= 300)) {
+            if (here != null && nl.haltewekker.ride.WaitWatch.nearbySearches(nl.haltewekker.ride.WaitStore.atVehicleSpeed.value) && (at.let { it == null || Geo.metres(it, here) >= 250 } || Iso.now() - askedAt >= 300)) {
                 busy = result == null
                 result = try { store.search(here, leave) } catch (_: Exception) { result }
                 busy = false
@@ -157,7 +160,7 @@ fun NearbyView(destId: String, destName: String, seed: List<DoorTrip>, isHome: B
             // (iOS 0.42.8) what a stop's board freshened (live times by trip id)
             store.result?.let { if (it !== result) result = it }
             delay(15_000)
-        }
+        } }
     }
     // a switch of the time to leave filters what's in; a second after the last one, the next page only when needed
     LaunchedEffect(switched) {
@@ -165,7 +168,7 @@ fun NearbyView(destId: String, destName: String, seed: List<DoorTrip>, isHome: B
         delay(1000)
         store.more(leave)?.let { result = it }
     }
-    LaunchedEffect(Unit) { while (true) { delay(20_000); now = Iso.now() } }
+    nl.haltewekker.ui.WhileShown(Unit) { while (true) { now = Iso.now(); delay(20_000) } }   // (0.23.1) only on screen
 
     val r = result
     val w = Nearby.window(leave, now)
@@ -350,7 +353,7 @@ private fun StopSheet(s: Shown, store: NearbyStore, w: Nearby.Window, now: Doubl
     val (normal, late) = Nearby.split(deps, w).let { (a, b) -> idx.filter { it in a } to idx.filter { it in b } }
     // on the line now: the next 3 of those departures with their own GPS, drawn on the map
     val tk = DS.t
-    LaunchedEffect(s.group.id, trips.size, tk) {
+    nl.haltewekker.ui.WhileShown(s.group.id, trips.size, tk) {    // (0.23.1, power P2) only on screen; at once when back
         while (true) {
             val buses = try { LiveFeeds.busFixes() } catch (_: Exception) { emptyMap() }
             val trains = if (trips.any { it.first.isTrain }) try { LiveFeeds.trainFixes() } catch (_: Exception) { emptyMap() } else emptyMap()

@@ -63,7 +63,7 @@ fun LiveViewScreen(onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     BackHandler { onClose() }
-    LaunchedEffect(v?.token) { while (true) { LiveView.poll(); delay(15_000) } }
+    nl.haltewekker.ui.WhileShown(v?.token) { while (true) { LiveView.poll(); delay(15_000) } }   // (0.23.1, power P2) only on screen; at once back
     val view = v ?: return
     val s = view.state
     val hex = s?.legs?.getOrNull(s.leg ?: 0)?.color?.takeIf { Regex("^[0-9A-Fa-f]{6}$").matches(it) } ?: "E0632E"

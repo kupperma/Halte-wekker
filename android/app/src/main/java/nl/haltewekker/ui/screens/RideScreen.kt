@@ -96,7 +96,7 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
     val context = LocalContext.current
     BackHandler(onBack = onBack)
     var now by remember { mutableDoubleStateOf(Iso.now()) }
-    LaunchedEffect(Unit) { while (true) { now = Iso.now(); delay(5_000) } }
+    nl.haltewekker.ui.WhileShown(Unit) { while (true) { now = Iso.now(); delay(5_000) } }   // (0.23.1) only on screen
     val leg = s.leg
     // (travel S1c, SPEC 4.5) the leg's frame: its time, words, kind and how it is known (`TravelScreens`), never the
     // legacy ones (`LegacyReaderTest.s1c`); no frame of this leg (yet): no time

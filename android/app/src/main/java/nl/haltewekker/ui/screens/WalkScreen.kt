@@ -210,7 +210,7 @@ fun WalkScreen(t: WalkTarget, onClose: () -> Unit) {
         WalkRoute.fetch(p, t.to)?.let { nr -> route = nr; step = 0; along = null; warnedStep = -1 }
     }
     LaunchedEffect(arrived) { if (arrived) { delay(2500); close() } }
-    LaunchedEffect(Unit) { while (true) { delay(1000); now = Iso.now() } }
+    nl.haltewekker.ui.WhileShown(Unit) { while (true) { now = Iso.now(); delay(1000) } }   // (0.23.1) only on screen
 
     // each fix: on the route, the step, the buzzes and words, off the route, there
     LaunchedEffect(here) {

@@ -65,6 +65,9 @@ object GoGPS {
     /** When you leave: the soonest start of the watched ways (null: none). The soonest, so any way near brings the best. */
     fun leaveIn(starts: List<Double>, now: Double): Double? = starts.filter { it.isFinite() }.minOrNull()?.let { it - now }
 
+    /** The watch's next look while rough: never sooner than [LOOK_EVERY]; the watch's own pace otherwise. */
+    fun lookWait(base: Double, rough: Boolean): Double = if (rough) maxOf(base, LOOK_EVERY) else base
+
     /** The field log's line when the watch's GPS goes rough or back to the best. */
     fun line(rough: Boolean): String =
         if (rough) "gps · watching, standing with more than 12 min to go: network location, every 20 s"

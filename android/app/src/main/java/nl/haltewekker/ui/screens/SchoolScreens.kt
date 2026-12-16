@@ -361,7 +361,8 @@ fun DayScreen(onBack: () -> Unit, onSettings: () -> Unit, canStart: Boolean, onS
     val planning by SchoolAlarm.planning.collectAsState()
     val scope = rememberCoroutineScope()
     var now by remember { mutableDoubleStateOf(Iso.now()) }
-    LaunchedEffect(Unit) { app.launch { SchoolAlarm.refresh(c) }; while (true) { now = Iso.now(); delay(20_000) } }
+    LaunchedEffect(Unit) { app.launch { SchoolAlarm.refresh(c) } }
+    nl.haltewekker.ui.WhileShown(Unit) { while (true) { now = Iso.now(); delay(20_000) } }   // (0.23.1) only on screen
     val n = week.filter { it.classStart > now }.minByOrNull { it.classStart }
     val schoolName = app.store.profile.value.school?.name ?: "School"
     SubPage("Your day", onBack, backTitle = "You") {
