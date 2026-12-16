@@ -11,7 +11,7 @@ import Foundation
 /// counts refresh, regionExit, regionEnter, backstop and launch. Not widget: its widgets refresh in their own extension,
 /// which shares nothing with the app (no App Group: that would be a new entitlement), so the app can't see them.
 enum WakeReason: String, CaseIterable, Sendable {
-    case refresh, calendar, friends, widget, alarm, regionExit, regionEnter, backstop, boot, launch
+    case refresh, calendar, friends, widget, alarm, regionExit, regionEnter, backstop, boot, clock, launch
 
     var label: String {
         switch self {
@@ -24,6 +24,7 @@ enum WakeReason: String, CaseIterable, Sendable {
         case .regionEnter: return "reached a place"
         case .backstop: return "ride backstop"
         case .boot: return "restart or update"
+        case .clock: return "clock changes"
         case .launch: return "started in the background"
         }
     }
@@ -196,6 +197,20 @@ enum PowerReport {
                             + " · \(d1(perDay)) a day this week (\(size(bytesDay)))")
         }
     }
+
+    /// The day line's part of what it asked for: the kinds with requests, the most bytes first (then by key), at most
+    /// `askedDayMax` of them ("asked: OVapi bus times (whole country) 12× 24 MB, plans 28× 2.3 MB"); "" with none.
+    static func askedDay(_ net: [String: NetCount]) -> String {
+        let l = net.compactMap { k, v -> (CostKind, NetCount)? in
+            guard v.requests > 0, let kind = CostKind(rawValue: k) else { return nil }
+            return (kind, v)
+        }
+        .sorted { $0.1.shown != $1.1.shown ? $0.1.shown > $1.1.shown : $0.0.rawValue < $1.0.rawValue }
+        .prefix(askedDayMax)
+        guard !l.isEmpty else { return "" }
+        return "asked: " + l.map { "\($0.0.label) \($0.1.requests)× \(size($0.1.shown))" }.joined(separator: ", ")
+    }
+    static let askedDayMax = 5
 
     // MARK: background wakes (M4)
 
@@ -372,6 +387,8 @@ enum PowerReport {
         }
         out += " · \(BatteryReport.mb(d.bytes)) in \(d.requests) requests (\(d.bursts) radio wakes) · mobile \(BatteryReport.mb(d.mobile))"
         if let big = d.net[CostKind.tripUpdates.rawValue], big.requests > 0 { out += " · big file \(big.requests)× \(BatteryReport.mb(big.shown))" }
+        let asked = askedDay(d.net)
+        if !asked.isEmpty { out += " · " + asked }
         out += " · CPU \(dur(d.cpu)) · on screen \(dur(d.foreground)) · behind \(dur(d.background))"
         out += " · \(d.checks) checks · \(d.activityUpdates) lock-screen updates"
         out += d.unplugged >= 60 ? " · battery \(dayDrop(d.drop)) over \(dur(d.unplugged)) unplugged" : " · battery not seen"
@@ -379,7 +396,8 @@ enum PowerReport {
         if d.skipped > 0 { out += " · charges skipped \(d.skipped)" }
         out += " · " + wakesDay(d.wakes)
         if d.starts > 0 { out += " · app starts \(d.starts)" }
-        if d.circleSets > 0 { out += " · home circles set \(d.circleSets)×" }
+        if d.circleSets > 0 { out += " · home circles set \(d.circleSets)× (\(d.circles) circles)" }
+        if d.circleFires > 0 { out += " · home circles fired \(d.circleFires)×" }
         let os = osLine(d.os)
         if !os.isEmpty { out += " · " + os }
         out += " · long rides saver " + (longRides ? "on" : "off")

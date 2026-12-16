@@ -139,6 +139,8 @@ struct BatteryDay: Codable, Equatable, Sendable {
     var wakes: [String: Int] = [:]                   // background wakes by reason (`WakeReason`)
     var starts = 0                                   // (Android) the app's process started
     var circleSets = 0                               // (Android) the home circles set again
+    var circles = 0                                  // (Android) …how many circles those were
+    var circleFires = 0                              // (Android) a home circle told of leaving or reaching it
     var os: [String: Double] = [:]                   // the phone's own meters, new that day (`PowerReport.osKeys`)
     var apps: [String] = []                          // the app versions that counted that day
     var suspended: Double = 0                        // (iOS) seconds behind the screen asleep (`background`: running)
@@ -176,6 +178,8 @@ extension BatteryDay {
         wakes = try c.decodeIfPresent([String: Int].self, forKey: .wakes) ?? [:]
         starts = try c.decodeIfPresent(Int.self, forKey: .starts) ?? 0
         circleSets = try c.decodeIfPresent(Int.self, forKey: .circleSets) ?? 0
+        circles = try c.decodeIfPresent(Int.self, forKey: .circles) ?? 0
+        circleFires = try c.decodeIfPresent(Int.self, forKey: .circleFires) ?? 0
         os = try c.decodeIfPresent([String: Double].self, forKey: .os) ?? [:]
         apps = try c.decodeIfPresent([String].self, forKey: .apps) ?? []
         suspended = try c.decodeIfPresent(Double.self, forKey: .suspended) ?? 0
@@ -218,6 +222,13 @@ struct RideCost: Codable, Equatable, Sendable {
     }
 }
 
+/// (0.56.0) A battery reading kept between two runs of the app: its level (0…1), whether unplugged, when.
+struct BatteryMark: Codable, Equatable, Sendable {
+    var level: Double
+    var unplugged: Bool
+    var at: Date
+}
+
 /// The log: today's and the last 13 days' counts, the last 30 rides, the ride on now. Thread-safe; written at most
 /// every `every` seconds while something changed (and by `flush`, which the field log's flush calls too).
 final class BatteryLog: @unchecked Sendable {
@@ -257,6 +268,9 @@ final class BatteryLog: @unchecked Sendable {
         var watches: [WatchCost] = []
         var watch: WatchCost?
         var dayLines: String?
+        // (0.56.0) the last battery reading and the last ride's end, so a span between two runs of the app counts too
+        var battery: BatteryMark?
+        var rideEndAt: Date?
 
         init() {}
 
@@ -269,6 +283,8 @@ final class BatteryLog: @unchecked Sendable {
             watches = try c.decodeIfPresent([WatchCost].self, forKey: .watches) ?? []
             watch = try c.decodeIfPresent(WatchCost.self, forKey: .watch)
             dayLines = try c.decodeIfPresent(String.self, forKey: .dayLines)
+            battery = try c.decodeIfPresent(BatteryMark.self, forKey: .battery)
+            rideEndAt = try c.decodeIfPresent(Date.self, forKey: .rideEndAt)
         }
     }
 
@@ -287,14 +303,16 @@ final class BatteryLog: @unchecked Sendable {
     private var open: [String: (bucket: String, since: Date)] = [:]   // channel → the interval running now
     private var lastNet: Date?
     private var lastCPU: Double?
-    private var lastBattery: (level: Double, unplugged: Bool, at: Date)?
     private var dirty = false
     private var pending = false
     private let dayFormat: DateFormatter
     // (0.56.0, power P1)
-    private var lastRideEnd: Date?
     private var front: Bool?                         // in front (true), behind (false), not told yet (nil)
     private var keepers: Set<String> = []            // what keeps the app running behind the screen ("task")
+    /// The best GPS mode on now across the channels, and since when: a watch counts its GPS once per moment.
+    private var watchGPS: (mode: String, since: Date)?
+    /// The day lines handed out (`dayLinesPending`) and not kept yet: none handed out again meanwhile.
+    private var daysPending: String?
 
     convenience init(file: URL, every: TimeInterval = 30, calendar: Calendar = .current) {
         self.init(load: { try? Data(contentsOf: file) }, store: { try? $0.write(to: file, options: .atomic) }, every: every, calendar: calendar)
@@ -312,7 +330,10 @@ final class BatteryLog: @unchecked Sendable {
         f.dateFormat = "yyyy-MM-dd"
         dayFormat = f
         if let d = load(), let s = try? JSONDecoder().decode(Saved.self, from: d) { saved = s } else { saved = Saved() }
-        saved.ride = nil                             // (a ride doesn't outlive the app: as the trip itself)
+        // (a ride doesn't outlive the app: as the trip itself. (0.56.0) The battery since a ride that was on can't be told
+        // apart from the ride's: that span isn't counted)
+        if saved.ride != nil { saved.battery = nil }
+        saved.ride = nil
         saved.watch = nil                            // (nor a watch)
     }
 
@@ -324,8 +345,10 @@ final class BatteryLog: @unchecked Sendable {
     /// app running behind the screen (it follows you with the phone locked).
     func gps(_ channel: String, mode: GPSMode?, reason: GPSReason?, at: Date = Date()) {
         change {
+            watchAccrue(at)
             closeOpen("gps:" + channel, at: at)
             if let mode, let reason { open["gps:" + channel] = (mode.rawValue + "|" + reason.rawValue, at) }
+            watchMode(at)
             if channel == "trip" { restage(at) }
         }
     }
@@ -431,20 +454,20 @@ final class BatteryLog: @unchecked Sendable {
     func battery(level: Double, unplugged: Bool, at: Date = Date()) {
         guard level.isFinite, level >= 0 else { return }
         change {
-            if let l = lastBattery, l.unplugged, unplugged, at > l.at {
+            if let l = saved.battery, l.unplugged, unplugged, at > l.at {
                 if level > l.level + 1e-9 {
                     withDay(at) { $0.skipped += 1 }
                 } else {
                     let drop = max(0, l.level - level) * 100
                     let span = at.timeIntervalSince(l.at)
-                    let off = saved.ride == nil && (lastRideEnd.map { $0 <= l.at } ?? true)
+                    let off = saved.ride == nil && (saved.rideEndAt.map { $0 <= l.at } ?? true)
                     withDay(at) { d in
                         d.drop += drop; d.unplugged += span
                         if off { d.offDrop += drop; d.offUnplugged += span }
                     }
                 }
             }
-            lastBattery = (level, unplugged, at)
+            saved.battery = BatteryMark(level: level, unplugged: unplugged, at: at)
             if !unplugged { saved.ride?.unplugged = false; saved.watch?.unplugged = false }
         }
     }
@@ -485,6 +508,7 @@ final class BatteryLog: @unchecked Sendable {
             if saved.watch != nil { ended = watchEndLocked(at: at, battery: battery, unplugged: unplugged) }
             saved.watch = WatchCost(kind: kind.rawValue, start: at, batteryStart: battery.flatMap { $0 >= 0 ? $0 : nil },
                                     unplugged: unplugged, app: app.isEmpty ? nil : app)
+            watchMode(at)
         }
         return ended
     }
@@ -502,25 +526,35 @@ final class BatteryLog: @unchecked Sendable {
     }
 
     /// (0.56.0, docs/power-vectors.json `dayDue`) The day lines due at `at` (the first flush of a new day): one for each
-    /// finished day after the last one written, at most 3; marked written.
-    func dayLinesDue(at: Date = Date(), longRides: Bool) -> [String] {
-        // (none due, as at nearly every flush: nothing to write either)
-        lock.lock()
-        let none = PowerReport.dayDue(saved.days.map(\.day), through: saved.dayLines, today: dayKey(at)).isEmpty
-        lock.unlock()
-        if none { return [] }
-        var lines: [String] = []
-        change {
-            let today = dayKey(at)
-            let due = PowerReport.dayDue(saved.days.map(\.day), through: saved.dayLines, today: today)
-            guard let last = due.last else { return }
-            settleLocked(at: at)
-            lines = due.compactMap { k in
-                saved.days.last { $0.day == k }.map { PowerReport.dayLine($0, ago: PowerReport.ago(k, today: today), longRides: longRides) }
-            }
-            saved.dayLines = last
+    /// finished day after the last one written, at most 3, and the last day they're for. Not marked written yet: mark
+    /// them with `dayLinesKept` once they're kept (in the field log, on the phone); meanwhile none are handed out again.
+    func dayLinesPending(at: Date = Date(), longRides: Bool) -> (lines: [String], through: String?) {
+        lock.lock(); defer { lock.unlock() }
+        guard daysPending == nil else { return ([], nil) }
+        let today = dayKey(at)
+        let due = PowerReport.dayDue(saved.days.map(\.day), through: saved.dayLines, today: today)
+        guard let last = due.last else { return ([], nil) }      // (none due, as at nearly every flush: nothing to write)
+        settleLocked(at: at)
+        let lines = due.compactMap { k in
+            saved.days.last { $0.day == k }.map { PowerReport.dayLine($0, ago: PowerReport.ago(k, today: today), longRides: longRides) }
         }
-        return lines
+        daysPending = last
+        return (lines, last)
+    }
+
+    /// (0.56.0) The day lines through `day` are kept: marked written.
+    func dayLinesKept(_ day: String) {
+        change {
+            daysPending = nil
+            if saved.dayLines.map({ $0 < day }) ?? true { saved.dayLines = day }
+        }
+    }
+
+    /// (0.56.0) The day lines due at `at`, marked written at once (`dayLinesPending`, then `dayLinesKept`).
+    func dayLinesDue(at: Date = Date(), longRides: Bool) -> [String] {
+        let d = dayLinesPending(at: at, longRides: longRides)
+        if let t = d.through { dayLinesKept(t) }
+        return d.lines
     }
 
     /// Everything so far, the running intervals counted up to `at`.
@@ -534,7 +568,8 @@ final class BatteryLog: @unchecked Sendable {
         lock.lock()
         saved = Saved()
         lastNet = nil
-        lastRideEnd = nil
+        watchGPS = nil
+        daysPending = nil
         dirty = true
         lock.unlock()
     }
@@ -569,6 +604,7 @@ final class BatteryLog: @unchecked Sendable {
 
     /// The running intervals are counted up to `at` and go on from there; the CPU time too.
     private func settleLocked(at: Date) {
+        watchAccrue(at)
         for (k, v) in open where at > v.since {
             add(k, v.bucket, from: v.since, to: at)
             open[k] = (v.bucket, at)
@@ -620,13 +656,34 @@ final class BatteryLog: @unchecked Sendable {
                 }
             } else {
                 withDay(a) { $0.gps[bucket, default: 0] += s }
-                if let mode = bucket.split(separator: "|").first {
-                    if saved.ride.map({ a >= $0.start }) ?? false { saved.ride?.gps[String(mode), default: 0] += s }
-                    if saved.watch.map({ a >= $0.start }) ?? false { saved.watch?.gps[String(mode), default: 0] += s }
+                if let mode = bucket.split(separator: "|").first, saved.ride.map({ a >= $0.start }) ?? false {
+                    saved.ride?.gps[String(mode), default: 0] += s
                 }
             }
             a = b
         }
+    }
+
+    /// (0.56.0) The best GPS mode open now on any channel (best, then 10 m, then 100 m); nil: none.
+    private func bestOpen() -> String? {
+        let modes = open.filter { $0.key.hasPrefix("gps:") }.values.compactMap { GPSMode(rawValue: String($0.bucket.split(separator: "|").first ?? "")) }
+        return GPSMode.allCases.first { modes.contains($0) }?.rawValue
+    }
+
+    /// (0.56.0, docs/power-vectors.json `watchLog`) The best mode on now, from `at` (never back before what's counted).
+    private func watchMode(_ at: Date) {
+        watchGPS = bestOpen().map { (mode: $0, since: max(at, watchGPS?.since ?? at)) }
+    }
+
+    /// (0.56.0) The watch's GPS up to `at`: once per moment, in the best mode on then on any channel (the GPS chip runs
+    /// once, however many ask for it).
+    private func watchAccrue(_ at: Date) {
+        guard let g = watchGPS, at > g.since else { return }
+        if let w = saved.watch {
+            let from = max(g.since, w.start)
+            if at > from { saved.watch?.gps[g.mode, default: 0] += at.timeIntervalSince(from) }
+        }
+        watchGPS = (mode: g.mode, since: at)
     }
 
     private func withDay(_ at: Date, _ body: (inout BatteryDay) -> Void) {
@@ -658,7 +715,7 @@ final class BatteryLog: @unchecked Sendable {
     @discardableResult
     private func endLocked(at: Date, battery: Double?, unplugged: Bool, legs: Int?) -> RideCost? {
         guard var r = saved.ride else { return nil }
-        lastRideEnd = at
+        saved.rideEndAt = at
         r.end = at
         if let b = battery, b >= 0 { r.batteryEnd = b }
         if !unplugged { r.unplugged = false }

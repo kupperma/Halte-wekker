@@ -230,6 +230,7 @@ final class PowerMeasureTests: XCTestCase {
         d.activityUpdates = int(o["activityUpdates"]) ?? 0; d.checks = int(o["checks"]) ?? 0
         d.drop = num(o["drop"]) ?? 0; d.unplugged = num(o["unplugged"]) ?? 0; d.offDrop = num(o["offDrop"]) ?? 0; d.offUnplugged = num(o["offUnplugged"]) ?? 0
         d.skipped = int(o["skipped"]) ?? 0; d.starts = int(o["starts"]) ?? 0; d.circleSets = int(o["circleSets"]) ?? 0
+        d.circles = int(o["circles"]) ?? 0; d.circleFires = int(o["circleFires"]) ?? 0
         d.wakes = ints(o["wakes"]); d.os = nums(o["os"]); d.apps = (o["apps"] as? [String]) ?? []
         return d
     }
@@ -244,6 +245,12 @@ final class PowerMeasureTests: XCTestCase {
         }
         XCTAssertEqual(PowerReport.agoWords(0), "today")
         XCTAssertEqual(PowerReport.agoWords(4), "4 days ago")
+    }
+
+    /// The day line's part of what it asked for: the top 5 kinds by bytes, each with its count and size.
+    func test_askedDay() {
+        XCTAssertFalse(list("askedDay").isEmpty)
+        for c in list("askedDay") { XCTAssertEqual(PowerReport.askedDay(net(c["net"])), str(c["part"]), str(c["name"]) ?? "") }
     }
 
     /// The log writes each finished day's line once, at the first flush of a new day (none written yet: only the latest).
@@ -266,6 +273,63 @@ final class PowerMeasureTests: XCTestCase {
         XCTAssertEqual(next.count, 1)
         XCTAssertTrue(next.first?.contains("1 requests") ?? false)
         XCTAssertTrue(next.first?.contains("long rides saver off") ?? false)
+    }
+
+    /// The day lines are handed out once and count as written only once they're kept (the field log written): handed out
+    /// meanwhile, none again; not kept before the app stopped, due again at the next start.
+    func test_dayLinesKeptBeforeWritten() {
+        let box = Box()
+        let l = log(box, app: "0.56.0 (238)")
+        let d1 = base, d2 = base + 86_400
+        l.request(.plan, body: 1000, at: d1)
+        l.request(.plan, body: 1000, at: d2)
+        let first = l.dayLinesPending(at: d2 + 60, longRides: true)
+        XCTAssertEqual(first.lines.count, 1)
+        XCTAssertEqual(first.through, l.dayKey(d1))
+        XCTAssertTrue(l.dayLinesPending(at: d2 + 61, longRides: true).lines.isEmpty)      // (the field log's flush comes back)
+        l.flush(at: d2 + 62)
+        let again = log(box, app: "0.56.0 (238)")                                         // stopped before they were kept
+        XCTAssertEqual(again.dayLinesPending(at: d2 + 120, longRides: true).lines, first.lines)
+        again.dayLinesKept(l.dayKey(d1))
+        XCTAssertNil(again.dayLinesPending(at: d2 + 130, longRides: true).through)
+        again.flush(at: d2 + 140)
+        XCTAssertTrue(log(box).dayLinesDue(at: d2 + 200, longRides: true).isEmpty)
+        // an older day kept later never moves the mark back
+        again.dayLinesKept("2000-01-01")
+        XCTAssertEqual(again.snapshot(at: d2 + 210).dayLines, l.dayKey(d1))
+    }
+
+    /// The battery's last reading and the last ride's end are kept with the log: a span between two runs of the app counts
+    /// (outside rides too); after a run that stopped during a ride, that span isn't counted.
+    func test_batteryAcrossRuns() {
+        let box = Box()
+        let a = log(box)
+        a.battery(level: 0.9, unplugged: true, at: base)
+        a.flush(at: base + 1)
+        let b = log(box)
+        b.battery(level: 0.88, unplugged: true, at: base + 3600)
+        let d = b.snapshot(at: base + 3601).days.last!
+        XCTAssertEqual(d.drop, 2, accuracy: 1e-6)
+        XCTAssertEqual(d.offDrop, 2, accuracy: 1e-6)
+        XCTAssertEqual(d.offUnplugged, 3600, accuracy: 1e-6)
+        b.rideStart(at: base + 3700)
+        b.battery(level: 0.87, unplugged: true, at: base + 4000)
+        b.flush(at: base + 4001)                                               // stopped during the ride
+        let c = log(box)
+        c.battery(level: 0.80, unplugged: true, at: base + 7200)
+        let e = c.snapshot(at: base + 7201).days.last!
+        XCTAssertEqual(e.drop, 3, accuracy: 1e-6)                              // 2 before, 1 in the ride: not the 7 after
+        XCTAssertEqual(e.offDrop, 2, accuracy: 1e-6)
+        // a ride that ended: the span it ended in isn't outside rides, the next one is
+        c.rideStart(at: base + 7300)
+        c.rideEnd(at: base + 7400)
+        c.flush(at: base + 7401)
+        let f = log(box)
+        f.battery(level: 0.79, unplugged: true, at: base + 9000)
+        f.battery(level: 0.78, unplugged: true, at: base + 10_000)
+        let g = f.snapshot(at: base + 10_001).days.last!
+        XCTAssertEqual(g.drop, 5, accuracy: 1e-6)
+        XCTAssertEqual(g.offDrop, 3, accuracy: 1e-6)
     }
 
     /// The ride's cost line's new tail; the iPhone has no charge counter, so the cases with mAh are Android's.
@@ -306,6 +370,7 @@ final class PowerMeasureTests: XCTestCase {
     func test_sharedLinesSurviveTheScrub() {
         let lines = ((v["scrub"] as? [String]) ?? []) + list("watches").compactMap { str($0["line"]) }
             + list("watchLog").compactMap { str($0["line"]) } + list("day").compactMap { str($0["line"]) }
+            + list("askedDay").compactMap { str($0["part"]) }.filter { !$0.isEmpty }
         XCTAssertGreaterThanOrEqual(lines.count, 10)
         for l in lines { XCTAssertEqual(LogScrub.line(l, known: LogScrubKnown()), l) }
         // and the log's own lines are scrubbed as any: a place the phone knows goes

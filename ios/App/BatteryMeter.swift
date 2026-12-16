@@ -88,9 +88,14 @@ enum BatteryMeter {
     }
 
     /// (0.56.0, power P1 M5) Each finished day's `day ·` line, once (the first flush of a new day), into the field log
-    /// as a ride line, so the opt-in share carries it: counts, sizes and durations only.
+    /// as a ride line, so the opt-in share carries it: counts, sizes and durations only. The field log is written first;
+    /// only then do they count as written (a stop in between: they're due again at the next start).
     nonisolated static func writeDayLines() {
-        for line in BatteryLog.shared.dayLinesDue(longRides: RideGPS.enabled()) { FieldLog.shared.add(.ride, line) }
+        let due = BatteryLog.shared.dayLinesPending(longRides: RideGPS.enabled())
+        guard let through = due.through else { return }
+        for line in due.lines { FieldLog.shared.add(.ride, line) }
+        FieldLog.shared.flush()                                         // (its flush comes back here: none handed out then)
+        BatteryLog.shared.dayLinesKept(through)
     }
 
     static func mode(_ a: GPSPolicy.Accuracy) -> GPSMode {
