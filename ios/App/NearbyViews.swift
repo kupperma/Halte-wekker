@@ -84,9 +84,13 @@ struct NearbyOverview: View {
         // (0.42.8) Fastest trip's fresher live times freshen the same trips here (by trip id, at any of their stops)
         .onChange(of: go.updated) { _, u in store.freshen(from: seed, asOf: u ?? Date()) }
         .onChange(of: frameKey) { _, _ in refit(.changed) }
-        // (power P2, 1.4) only while it can be seen (`ScreenPace`)
+        // (power P2, 1.4) only while it can be seen (`ScreenPace`); back on screen at once (review): "Leave now" and the
+        // asks catch up, and the buses on the line of the stop open here start again (`NearbyLineModel.seen`)
         .task(id: ScreenPace.shown(active: scene == .active)) {
-            guard ScreenPace.runs(.display, shown: ScreenPace.shown(active: scene == .active)) else { return }
+            let seen: Bool = ScreenPace.runs(.display, shown: ScreenPace.shown(active: scene == .active))
+            line.seen(seen)
+            guard seen else { return }
+            store.tick()
             // once a minute: "Leave now" moves on with the clock, and it asks again after a few minutes
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 60_000_000_000)

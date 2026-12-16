@@ -7,7 +7,7 @@ import Foundation
 /// as the sheet's own close does (`WatchKeep`: a look with nothing docked stops).
 /// What it gives up, on purpose: no auto-start if you board after leaving the app. You can still start the ride by
 /// hand, or tap "Keep looking with the screen off" first, which keeps it going (its own 45 minutes, `BackgroundLook`),
-/// and the sheet says so (`hint`).
+/// and the sheet says so (`hint`). When that look ends behind the screen, this look ends too (`wait`).
 /// Never while a trip runs (no ride, no alarm, no Live Activity of a ride is touched), never a docked trip (Take, a
 /// planned trip, a trip in the dock: those keep watching as before), never while it looks with the screen off.
 /// Plain values, Foundation only (tested: LookEndTests).
@@ -44,6 +44,17 @@ enum LookEnd {
         guard justLooking(browsing: i.browsing, docked: i.docked, hasDockedTrip: i.hasDockedTrip) else { return false }
         guard let b = i.behindFor, b.isFinite else { return false }
         return b >= grace
+    }
+
+    /// (power P2 review) When to check again, in seconds from now (0: it ends now, as `ends`); nil: nothing to check,
+    /// because it's in front, not only looked at, a trip runs, or "Keep looking with the screen off" is on. That look
+    /// keeps it going only while it lasts: when it ends behind the screen (its 45 minutes ran out, or Stop on its Live
+    /// Activity), this is asked again (`GoStore.endLookingOff`), so the watching it kept going doesn't run on for hours.
+    static func wait(_ i: Input) -> TimeInterval? {
+        guard i.idle, !i.lookingOff else { return nil }
+        guard justLooking(browsing: i.browsing, docked: i.docked, hasDockedTrip: i.hasDockedTrip) else { return nil }
+        guard let b = i.behindFor, b.isFinite else { return nil }
+        return max(0, grace - b)
     }
 
     /// Under "Keep looking with the screen off" while it is only looked at: what leaving the app does.

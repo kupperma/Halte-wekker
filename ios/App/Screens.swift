@@ -143,7 +143,9 @@ struct RootView: View {
         .task(id: RideLoopKey(index: trip.index, on: dockMode == .ride)) {
             guard dockMode == .ride else { return }
             while !Task.isCancelled {
-                if trip.waitingToBoard { await trip.loadUpcoming() }
+                // (power P2, 1.4) the buses at your stop while you wait to get on: behind the screen too (`ScreenPace.waitingTrip`)
+                let seen: Bool = ScreenPace.shown(active: UIApplication.shared.applicationState == .active)
+                if trip.waitingToBoard, ScreenPace.runs(.waitingTrip, shown: seen) { await trip.loadUpcoming() }
                 try? await Task.sleep(nanoseconds: 20_000_000_000)
             }
         }

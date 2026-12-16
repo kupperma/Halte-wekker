@@ -45,14 +45,16 @@ final class TripUpdatesStore {
     /// (power P2, 1.3) `departIn`: the soonest asked bus's best known time less now (nil: not known). These asks (the
     /// dock and the watch) fetch the feed at `TripUpdatesPace`: every minute with the app in front and the bus at most 5
     /// minutes off, else every 3 minutes; in between they read the feed kept (live for 5 minutes, `RideEta.ovFresh`).
-    func departures(_ asks: [Ask], departIn: Double? = nil) async -> [String: Fed] {
+    /// (review) `fedIn`: the soonest kept OVapi time less now (nil: none): every minute again, whatever the screen, while
+    /// it is 2 minutes or less away or past (`FedRecheck`), so a kept time never turns a bus "left" before it is asked again.
+    func departures(_ asks: [Ask], departIn: Double? = nil, fedIn: Double? = nil) async -> [String: Fed] {
         let keyed: [(Ask, String, String)] = asks.compactMap { a in
             guard let t = RealPositions.key(a.tripId), let s = TripUpdates.stopKey(a.stopId) else { return nil }
             return (a, t, s)
         }
         guard !keyed.isEmpty else { return [:] }
         let onScreen: Bool = UIApplication.shared.applicationState == .active
-        await fetchIfDue(pace: TripUpdatesPace.every(onScreen: onScreen, departIn: departIn))
+        await fetchIfDue(pace: FedRecheck.pace(TripUpdatesPace.every(onScreen: onScreen, departIn: departIn), fedIn: fedIn))
         guard let d = TripUpdatesKeep.usable(kept, now: Date()), let asOf = kept.asOf else { return [:] }
         let want = Set(keyed.map(\.1))
         let parsed: TripUpdates.Feed = await Task.detached(priority: .utility) { TripUpdates.parse(d, want: want) }.value

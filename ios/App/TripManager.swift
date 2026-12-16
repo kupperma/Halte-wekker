@@ -1495,11 +1495,11 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         // next half minute decides. Rough GPS in a train said "standing" and kept itself rough for as long as you had
         // long to go (30 November, on a train past Kleinder-Liempde with the walk to Boxtel on screen).
         let now = Date()
-        if VehicleSpeed.suspect(fixes, now: now) {
-            rideLog("gps · bus or train speed suspected: the best GPS", once: "goSuspect", every: 300)
-            return false
-        }
-        return GoGPS.coarse(leaveIn: b.start.timeIntervalSinceNow, standing: GoGPS.standing(fixes, now: now))
+        let suspect: Bool = VehicleSpeed.suspect(fixes, now: now)
+        if suspect { rideLog("gps · bus or train speed suspected: the best GPS", once: "goSuspect", every: 300) }
+        // (power P2 review) by the rule the shared vectors pin (`GoGPS.rough`, docs/power-save-vectors.json `goGPS`;
+        // Android's the same): what this did before, word for word
+        return GoGPS.rough(leaveIn: b.start.timeIntervalSinceNow, standing: GoGPS.standing(fixes, now: now), suspect: suspect)
     }
 
     /// (power P2, 1.7, ios-gps-L7) Fastest trip while you walk to the stop: 10 m GPS every 15 m (`GoGPS.walking`); the

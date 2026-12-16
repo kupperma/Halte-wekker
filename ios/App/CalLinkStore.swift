@@ -123,9 +123,9 @@ final class CalLinkStore: ObservableObject {
         let feed = await Task.detached { Ics.parse(text) }.value
         let id = UUID().uuidString
         Keychain.set(Self.secret(id), url)
-        try? Data(text.utf8).write(to: Self.file(id), options: .atomic)
+        let saved: Bool = (try? Data(text.utf8).write(to: Self.file(id), options: .atomic)) != nil
         FeedCache.shared.drop(id)
-        setValidators(id, got.validators)
+        setValidators(id, CalLinkRules.keep(got.validators, saved: saved))       // (review: only for a text on the phone)
         let now = Date()
         let link = CalLink(id: id, name: CalLinkRules.name(feed.name, url: url), added: now, lastTry: now, lastOK: now, error: nil, events: feed.events.count)
         links.append(link)
@@ -161,17 +161,20 @@ final class CalLinkStore: ObservableObject {
             loading.remove(l.id)
             if got.unchanged { update(l.id) { $0.lastTry = now; $0.lastOK = now; $0.error = nil }; continue }
             guard let text = got.text else { update(l.id) { $0.lastTry = now; $0.error = got.error }; continue }
-            setValidators(l.id, got.validators)
             let id = l.id
-            let (feed, differs) = await Task.detached { () -> (Ics.Feed, Bool) in
+            let (feed, differs, saved) = await Task.detached { () -> (Ics.Feed, Bool, Bool) in
                 let f = Self.file(id)
                 let old = try? String(contentsOf: f, encoding: .utf8)
+                var saved: Bool = old == text
                 if old != text {
-                    try? Data(text.utf8).write(to: f, options: .atomic)
+                    saved = (try? Data(text.utf8).write(to: f, options: .atomic)) != nil
                     FeedCache.shared.drop(id)
                 }
-                return (Ics.parse(text), old != text)
+                return (Ics.parse(text), old != text, saved)
             }.value
+            // (power P2 review) the validators only once their text is on the phone: a text that couldn't be written
+            // keeps none, so the next check fetches all of it again instead of a 304 that keeps the old text
+            setValidators(l.id, CalLinkRules.keep(got.validators, saved: saved))
             if differs { changed = true }
             let name = CalLinkRules.name(feed.name, url: url)
             update(l.id) { $0.lastTry = now; $0.lastOK = now; $0.error = nil; $0.events = feed.events.count; $0.name = name }

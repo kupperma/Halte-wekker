@@ -118,6 +118,75 @@ final class PowerSaveTests: XCTestCase {
         XCTAssertLessThanOrEqual(Double(on), num(b["maxScreenOn"]) ?? 0)
         XCTAssertEqual(off, 6)
         XCTAssertEqual(on, 14)
+        // (review) the iPhone's guard asks nothing more here: this bus has no OVapi time (`FedRecheck`)
+        XCTAssertEqual(FedRecheck.pace(TripUpdatesPace.every(onScreen: false, departIn: 60), fedIn: nil), TripUpdatesPace.far)
+    }
+
+    // MARK: FedRecheck (review: the iPhone's guard on top of the shared pace)
+
+    func test_fedRecheck_rule() {
+        XCTAssertEqual(FedRecheck.soonIn, TripUpdatesPace.far - DueLeft.passGrace)
+        XCTAssertEqual(FedRecheck.soonIn, 120)
+        // screen off, a kept OVapi time 90 s off, or a minute past: every minute again, as before P2
+        XCTAssertEqual(FedRecheck.pace(TripUpdatesPace.every(onScreen: false, departIn: 90), fedIn: 90), TripUpdatesPace.near)
+        XCTAssertEqual(FedRecheck.pace(TripUpdatesPace.every(onScreen: false, departIn: -60), fedIn: -60), TripUpdatesPace.near)
+        // exactly 2 minutes off: every minute; just over: the shared pace
+        XCTAssertEqual(FedRecheck.pace(TripUpdatesPace.far, fedIn: 120), TripUpdatesPace.near)
+        XCTAssertEqual(FedRecheck.pace(TripUpdatesPace.far, fedIn: 121), TripUpdatesPace.far)
+        // no OVapi time: the shared pace (a timetable time has the dock's own "may be late" hold at the stop)
+        XCTAssertEqual(FedRecheck.pace(TripUpdatesPace.far, fedIn: nil), TripUpdatesPace.far)
+        XCTAssertEqual(FedRecheck.pace(TripUpdatesPace.far, fedIn: .nan), TripUpdatesPace.far)
+        // never slower than the shared pace
+        for shared in [TripUpdatesPace.near, TripUpdatesPace.far] {
+            for f in [nil, -600, 0, 120, 121, 900] as [Double?] {
+                XCTAssertLessThanOrEqual(FedRecheck.pace(shared, fedIn: f), shared)
+            }
+        }
+        // the inputs: each asked bus's kept OVapi time when it has one, else its planned time; the soonest of each
+        let p = FedRecheck.inputs([(planned: 1420, fed: 1240), (planned: 1300, fed: nil)], now: 1000)
+        XCTAssertEqual(p.departIn, 240)
+        XCTAssertEqual(p.fedIn, 240)
+        // a bus 7 minutes off by its timetable that OVapi says is 4 minutes off: near with the screen on (as Android)
+        let early = FedRecheck.inputs([(planned: 1420, fed: 1240)], now: 1000)
+        XCTAssertEqual(TripUpdatesPace.every(onScreen: true, departIn: early.departIn), TripUpdatesPace.near)
+        // late by OVapi: its later time (asked less often)
+        let late = FedRecheck.inputs([(planned: 1240, fed: 1420)], now: 1000)
+        XCTAssertEqual(late.departIn, 420)
+        XCTAssertEqual(TripUpdatesPace.every(onScreen: true, departIn: late.departIn), TripUpdatesPace.far)
+        XCTAssertNil(FedRecheck.inputs([], now: 0).departIn)
+        XCTAssertNil(FedRecheck.inputs([(planned: 50, fed: nil)], now: 0).fedIn)
+        XCTAssertEqual(FedRecheck.inputs([(planned: 50, fed: nil)], now: 0).departIn, 50)
+    }
+
+    /// The hazard the guard is for: a bus whose OVapi time keeps slipping as it comes (always about 90 s off, until it
+    /// comes), with the screen off. A kept OVapi time is the truth (`DueLeft`: "left" a minute after it, however late),
+    /// so between two asks 3 minutes apart the dock said "left" while the bus was still to come. With the guard it never
+    /// does: the feed is asked again before a kept time can pass its minute.
+    func test_fedRecheck_neverLeftBeforeTheBusComes() {
+        let comes = 400.0
+        func predicted(_ t: Double) -> Double { t < -90 ? 0 : min(t + 90, comes) }
+        /// The first second it says "left" before the bus came (nil: never).
+        func firstWrongLeft(guarded: Bool, lookEvery: Int) -> Double? {
+            var lastAsk: Double?
+            var fed: Double?
+            var t = -600.0
+            while t < comes {
+                if Int(t) % lookEvery == 0 {
+                    let fedIn: Double? = fed.map { $0 - t }
+                    let shared = TripUpdatesPace.every(onScreen: false, departIn: fedIn ?? (0 - t))
+                    let wait = guarded ? FedRecheck.pace(shared, fedIn: fedIn) : shared
+                    if lastAsk.map({ t - $0 >= wait }) ?? true { lastAsk = t; fed = predicted(t) }
+                }
+                if DueLeft.verdict(DueLeft.Input(scheduled: 0, live: fed, now: t)) == .left { return t }
+                t += 1
+            }
+            return nil
+        }
+        for every in [1, 5, 10, 15, 30] {
+            XCTAssertNil(firstWrongLeft(guarded: true, lookEvery: every), "looks every \(every) s")
+        }
+        // the shared pace alone: "left" while the bus was still to come
+        XCTAssertNotNil(firstWrongLeft(guarded: false, lookEvery: 10))
     }
 
     // MARK: LogWrite, LogShareNet (1.7)
@@ -234,40 +303,101 @@ final class PowerSaveTests: XCTestCase {
         XCTAssertFalse(LookEnd.hint.isEmpty)
     }
 
+    /// (review) "Keep looking with the screen off" keeps the look going only while it lasts. When it ends behind the
+    /// screen (its 45 minutes ran out, or Stop on its Live Activity), the look only looked at ends too: at once when the
+    /// app has been behind for the grace, else for the rest of it. Never while a trip runs, docked, or in front.
+    func test_lookEnd_keepLookingEndedBehindTheScreen() {
+        // still looking with the screen off: nothing to check, however long behind
+        XCTAssertNil(LookEnd.wait(look(lookingOff: true, behindFor: 3600)))
+        // it ended (on -> off) 45 minutes after leaving the app: it ends now
+        XCTAssertEqual(LookEnd.wait(look(lookingOff: false, behindFor: 45 * 60)), 0)
+        XCTAssertTrue(LookEnd.ends(look(lookingOff: false, behindFor: 45 * 60)))
+        // Stop tapped 10 s after leaving the app: the rest of the grace
+        XCTAssertEqual(LookEnd.wait(look(lookingOff: false, behindFor: 10)) ?? -1, LookEnd.grace - 10, accuracy: 1e-9)
+        // just went behind: the whole grace
+        XCTAssertEqual(LookEnd.wait(look(behindFor: 0)), LookEnd.grace)
+        // nothing to check: in front, a trip running, docked, a take, opened otherwise
+        XCTAssertNil(LookEnd.wait(look(behindFor: nil)))
+        XCTAssertNil(LookEnd.wait(look(idle: false)))
+        XCTAssertNil(LookEnd.wait(look(docked: true)))
+        XCTAssertNil(LookEnd.wait(look(hasDockedTrip: true)))
+        XCTAssertNil(LookEnd.wait(look(browsing: false)))
+        // `wait` and `ends` agree everywhere: 0 exactly when it ends, never more than the grace
+        let behinds: [TimeInterval?] = [nil, 0, 10, LookEnd.grace - 0.1, LookEnd.grace, LookEnd.grace + 1, 2700, .infinity]
+        for idle in [true, false] {
+            for b in [true, false] {
+                for d in [true, false] {
+                    for h in [true, false] {
+                        for o in [true, false] {
+                            for bf in behinds {
+                                let i = look(browsing: b, docked: d, hasDockedTrip: h, lookingOff: o, idle: idle, behindFor: bf)
+                                let w = LookEnd.wait(i)
+                                XCTAssertEqual(w == 0, LookEnd.ends(i), "\(i)")
+                                let checks: Bool = idle && b && !d && !h && !o && (bf.map { $0.isFinite } ?? false)
+                                XCTAssertEqual(w != nil, checks, "\(i)")
+                                if let w { XCTAssertTrue(w >= 0 && w <= LookEnd.grace, "\(i)") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: 1.5 no wake-ups that do nothing
 
     /// The old reckon timer: steps at origin + 5 s, + 10 s, …; a step reckons when `DeadReckon.needed`. The new timer's
     /// steps (`nextStep`, from the newest good fix's arrival on): every step the old one reckoned on is taken too, and
     /// the first reckoning step is never later. So place-guessing between fixes, and a reckoned ring, never come later.
+    /// (review) Seeded, so a failure can be run again, with fixed edge cases; on a clock near Date's own zero, so the
+    /// sums stay exact well below the 1e-6 it compares with.
     func test_nextStep_neverLater() {
-        var rng = SystemRandomNumberGenerator()
+        var rng = SplitMix64(seed: 0xC0FFEE)
         for _ in 0..<2000 {
-            let origin = at(0)
             let good = Double.random(in: 0...60, using: &rng)              // the newest good fix, after the timer began
             let arrive = good + Double.random(in: 0...3, using: &rng)      // when it came in (and armed the timer)
-            let lastGood = at(good)
-            // the old timer's reckoning steps
-            var old: [Double] = []
-            var k = 1.0
-            while k * DeadReckon.every <= good + DeadReckon.maxFor + 10 {
-                let t = k * DeadReckon.every
-                if t >= arrive, DeadReckon.needed(lastGoodAt: lastGood, now: at(t)) { old.append(t) }
-                k += 1
-            }
-            // the new timer's steps from the arrival on
-            var new: [Double] = []
-            var now = arrive
-            while let n = DeadReckon.nextStep(lastGoodAt: lastGood, origin: origin, now: at(now)) {
-                let t = n.timeIntervalSince(t0)
-                XCTAssertGreaterThan(t, now - 1e-4)
-                if DeadReckon.needed(lastGoodAt: lastGood, now: n) { new.append(t) }
-                now = t
-                if new.count > 400 { break }
-            }
-            XCTAssertFalse(old.isEmpty)
-            guard let firstNew = new.first, let firstOld = old.first else { XCTFail("no steps"); continue }
-            XCTAssertLessThanOrEqual(firstNew, firstOld + 1e-6, "good \(good)")
-            for t in old { XCTAssertTrue(new.contains { abs($0 - t) < 1e-6 }, "step \(t) missing, good \(good)") }
+            checkNeverLater(good: good, arrive: arrive)
+        }
+        // edge cases: a good fix on a step, just before and after one, good + 15 s right on a step, arriving on a step,
+        // and a fix that came in late (after reckoning was already needed)
+        let e = DeadReckon.every, q = DeadReckon.quietAfter
+        for (good, arrive) in [(5.0, 5.0), (5.0, 6.0), (10.0, 10.0), (e - 1e-6, e), (e + 1e-6, e + 1e-6), (2 * e - 1e-4, 2 * e),
+                               (20 - q, 20 - q + 0.5), (25 - q, 25 - q), (3.0, 5.0), (0.0, 0.0), (60.0, 63.0),
+                               (12.0, 12.0 + q + 1.3), (30.0, 30.0 + q + 4.9)] {
+            checkNeverLater(good: good, arrive: arrive)
+        }
+    }
+
+    private func checkNeverLater(good: Double, arrive: Double, file: StaticString = #filePath, line: UInt = #line) {
+        let z = Date(timeIntervalSinceReferenceDate: 0)
+        func at0(_ s: Double) -> Date { z.addingTimeInterval(s) }
+        let origin = at0(0)
+        let lastGood = at0(good)
+        // the old timer's reckoning steps
+        var old: [Double] = []
+        var k = 1.0
+        while k * DeadReckon.every <= good + DeadReckon.maxFor + 10 {
+            let t = k * DeadReckon.every
+            if t >= arrive, DeadReckon.needed(lastGoodAt: lastGood, now: at0(t)) { old.append(t) }
+            k += 1
+        }
+        // the new timer's steps from the arrival on
+        var new: [Double] = []
+        var now = arrive
+        while let n = DeadReckon.nextStep(lastGoodAt: lastGood, origin: origin, now: at0(now)) {
+            let t = n.timeIntervalSince(z)
+            XCTAssertGreaterThan(t, now - 1e-9, "good \(good), arrive \(arrive)", file: file, line: line)
+            if DeadReckon.needed(lastGoodAt: lastGood, now: n) { new.append(t) }
+            now = t
+            if new.count > 400 { break }
+        }
+        XCTAssertFalse(old.isEmpty, "good \(good), arrive \(arrive)", file: file, line: line)
+        guard let firstNew = new.first, let firstOld = old.first else {
+            XCTFail("no steps, good \(good), arrive \(arrive)", file: file, line: line); return
+        }
+        XCTAssertLessThanOrEqual(firstNew, firstOld + 1e-6, "good \(good), arrive \(arrive)", file: file, line: line)
+        for t in old {
+            XCTAssertTrue(new.contains { abs($0 - t) < 1e-6 }, "step \(t) missing, good \(good), arrive \(arrive)", file: file, line: line)
         }
     }
 
@@ -315,6 +445,14 @@ final class PowerSaveTests: XCTestCase {
         // the guard: the buses at your stop while you wait, and anything that plans an alarm or a reminder, as before
         XCTAssertTrue(ScreenPace.runs(.waitingTrip, shown: false))
         XCTAssertTrue(ScreenPace.runs(.alarmPlan, shown: false))
+        // (review) the home's on-board look starts a trip by itself (its wake alarm): behind the screen too, as before
+        XCTAssertTrue(ScreenPace.runs(.onBoardLook, shown: false))
+        // only the loops that just draw stop behind the screen (the loops ask `runs` with their kind: the one switch)
+        for l in ScreenPace.Loop.allCases {
+            XCTAssertEqual(ScreenPace.runs(l, shown: false), l != .display, l.rawValue)
+            XCTAssertTrue(ScreenPace.runs(l, shown: true), l.rawValue)
+        }
+        XCTAssertEqual(ScreenPace.Loop.allCases.count, 4)
         XCTAssertTrue(ScreenPace.shown(active: true))
         XCTAssertFalse(ScreenPace.shown(active: false))
         XCTAssertNotEqual(ShownKey(value: "a", shown: true), ShownKey(value: "a", shown: false))
@@ -393,5 +531,23 @@ final class PowerSaveTests: XCTestCase {
         XCTAssertFalse(CalLinkRules.unchanged(status: 304, sent: false))      // never asked: not "unchanged"
         XCTAssertFalse(CalLinkRules.unchanged(status: 200, sent: true))
         XCTAssertEqual(CalLinkRules.error(status: 304, isCalendar: false), "server")  // a stray 304 stays an error, as before
+        // (review) the validators are kept only with their text on the phone: a text that couldn't be written keeps none,
+        // so the next check asks for all of it (never a 304 that keeps the old classes)
+        XCTAssertEqual(CalLinkRules.keep(v, saved: true), v)
+        XCTAssertNil(CalLinkRules.keep(v, saved: false))
+        XCTAssertEqual(CalLinkRules.conditional(CalLinkRules.keep(v, saved: false), haveText: true), [:])
+    }
+}
+
+/// (review) A small seeded generator (SplitMix64): the random cases are the same on every run.
+private struct SplitMix64: RandomNumberGenerator {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
     }
 }

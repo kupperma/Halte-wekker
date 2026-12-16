@@ -94,6 +94,7 @@ final class GoStore: ObservableObject {
     private var missed: (trip: DoorTrip, at: Date)?  // the one you were catching left: tell, unless you turn out to be on it
     private var fedIds: Set<String> = []             // (0.54.24) first rides whose live time is OVapi's trip updates'
     private var fedAt: [String: Date] = [:]          // (travel S6a, dock-6) the feed's own time of each fed live time
+    private var fedTime: [String: Date] = [:]        // (power P2 review) each fed live time itself (its `fedAt` says if live)
     private var liveLast: (key: String, metres: Double, at: Date, toward: Bool)?   // (travel S6a) the dock machine's last step
     private var posted: [String] = []                // its notifications, so only the newest stays
 
@@ -494,6 +495,10 @@ final class GoStore: ObservableObject {
         guard lookingOff != nil else { return }
         lookingOff = nil
         trip?.endLookingActivity()
+        // (power P2 review, 1.1) it ended behind the screen (its 45 minutes, Stop on its Live Activity): a trip that was
+        // only looked at ends as well, as any such look does once you've left the app (`LookEnd.wait`); its watching
+        // would otherwise go on with the best GPS for hours. After this call (not inside a close that called it).
+        if behindSince != nil { Task { @MainActor [weak self] in self?.armLookEnd() } }
     }
 
     // MARK: only looked at, and the app left (power P2, 1.1, `LookEnd`)
@@ -517,15 +522,26 @@ final class GoStore: ObservableObject {
     /// Behind the screen: a trip that was only looked at gets `LookEnd.grace` before it ends (a quick look at another
     /// app doesn't end it). Its watching runs meanwhile (its GPS keeps the app running), so the check comes on time.
     private func wentBehind() {
-        let now = Date()
-        behindSince = now
+        behindSince = Date()
+        armLookEnd()
+    }
+
+    /// The look's end checked `LookEnd.wait` from now: when the app went behind the screen, and again when "Keep looking
+    /// with the screen off" ended behind it (`endLookingOff`). Nothing to check (in front, not only looked at, a trip
+    /// running, still looking with the screen off): no check.
+    private func armLookEnd() {
         lookEndTask?.cancel(); lookEndTask = nil
-        guard isOpen, LookEnd.justLooking(browsing: browsing, docked: docked, hasDockedTrip: dockedTrip != nil) else { return }
+        guard isOpen, let w = LookEnd.wait(lookEndInput(now: Date())) else { return }
         lookEndTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(LookEnd.grace * 1_000_000_000))
+            if w > 0 { try? await Task.sleep(nanoseconds: UInt64(w * 1_000_000_000)) }
             guard let self, !Task.isCancelled else { return }
             self.lookEndCheck(now: Date())
         }
+    }
+
+    private func lookEndInput(now: Date) -> LookEnd.Input {
+        LookEnd.Input(browsing: browsing, docked: docked, hasDockedTrip: dockedTrip != nil, lookingOff: lookingOff != nil,
+                      idle: (trip?.phase ?? .idle) == .idle, behindFor: behindSince.map { now.timeIntervalSince($0) })
     }
 
     private func cameBack() {
@@ -536,9 +552,12 @@ final class GoStore: ObservableObject {
     /// It ends as the sheet's own close does when `LookEnd` says so; anything else (a trip running, the dock, a take,
     /// "Keep looking with the screen off") keeps it as before.
     private func lookEndCheck(now: Date) {
-        let i = LookEnd.Input(browsing: browsing, docked: docked, hasDockedTrip: dockedTrip != nil, lookingOff: lookingOff != nil,
-                              idle: (trip?.phase ?? .idle) == .idle, behindFor: behindSince.map { now.timeIntervalSince($0) })
-        guard isOpen, LookEnd.ends(i) else { return }
+        guard isOpen else { return }
+        let i = lookEndInput(now: now)
+        guard LookEnd.ends(i) else {
+            if let w = LookEnd.wait(i), w > 0 { armLookEnd() }          // (woke a hair early: the rest of the minute)
+            return
+        }
         FieldLog.shared.add(.ride, "wait · only looked at and the app left: it stops")
         close(.leftApp)
     }
@@ -1157,15 +1176,25 @@ final class GoStore: ObservableObject {
             asks.append(TripUpdatesStore.Ask(tripId: f.tripId, stopId: f.fromId, scheduled: f.scheduledDeparture, line: f.line))
         }
         guard !asks.isEmpty else { return [:] }
-        // (power P2, 1.3) the soonest asked bus's best known time sets the 2 MB feed's pace (`TripUpdatesPace`)
+        // (power P2, 1.3) the soonest asked bus's best known time sets the 2 MB feed's pace (`TripUpdatesPace`): its kept
+        // OVapi time while that is live, else the planner's (review: as Android; `found0` has the planner's times only),
+        // and every minute again while a kept OVapi time is 2 minutes off or past (`FedRecheck`)
         let askedIds: Set<String> = Set(asks.map(\.tripId))
-        let departIn: Double? = trips.filter { askedIds.contains($0.first.tripId) }.map { $0.first.departure.timeIntervalSince(now) }.min()
-        let fed: [String: TripUpdatesStore.Fed] = await Net.within(6) { await TripUpdatesStore.shared.departures(asks, departIn: departIn) } ?? [:]
+        let asked: [(planned: Double, fed: Double?)] = trips.filter { askedIds.contains($0.first.tripId) }.map { t in
+            let id: String = t.first.tripId
+            let live: Bool = fedAt[id].map { TripUpdatesKeep.live(asOf: $0, now: now) } ?? false
+            return (planned: t.first.departure.timeIntervalSince1970, fed: live ? fedTime[id]?.timeIntervalSince1970 : nil)
+        }
+        let pace: (departIn: Double?, fedIn: Double?) = FedRecheck.inputs(asked, now: now.timeIntervalSince1970)
+        let departIn: Double? = pace.departIn, fedIn: Double? = pace.fedIn
+        let fed: [String: TripUpdatesStore.Fed] = await Net.within(6) {
+            await TripUpdatesStore.shared.departures(asks, departIn: departIn, fedIn: fedIn)
+        } ?? [:]
         // (travel S5, live-3) the last good feed is kept through a failed fetch, with its own age: its time is live while
         // that age is within OVapi's limit (`TripUpdatesKeep.live`); an older one is not taken as live here
         let at = Date()
         var got: [String: Date] = [:]
-        for (id, f) in fed where TripUpdatesKeep.live(asOf: f.asOf, now: at) { got[id] = f.at; fedAt[id] = f.asOf }
+        for (id, f) in fed where TripUpdatesKeep.live(asOf: f.asOf, now: at) { got[id] = f.at; fedAt[id] = f.asOf; fedTime[id] = f.at }
         fedIds.formUnion(got.keys)
         return got
     }

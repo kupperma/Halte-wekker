@@ -15,8 +15,8 @@ struct HomeLoops: ViewModifier {
     @Environment(\.scenePhase) private var scene
     @ObservedObject private var motion = Motion.shared
 
-    /// (power P2, 1.4) A display loop's key: the direction and whether the app can be seen (`ScreenPace`). Behind the
-    /// screen such a loop ends; in front again it starts again and looks at once.
+    /// (power P2, 1.4) A display loop's key (the weather): the direction and whether the app can be seen (`ScreenPace`).
+    /// Behind the screen such a loop ends; in front again it starts again and looks at once.
     private struct PaceKey: Hashable {
         let direction: Direction
         let shown: Bool
@@ -42,21 +42,25 @@ struct HomeLoops: ViewModifier {
             // goes to the start gate, which starts it
             // TC: look S2a
             .onChange(of: live.onBoardLooks) { _, _ in HomeActions.autoStartOnBoard(live: live, trip: trip, goStore: goStore) }
-            .task(id: PaceKey(direction: trip.direction, shown: shown)) {
-                guard ScreenPace.runs(.display, shown: shown) else { return }     // (power P2, 1.4) for the screen only
-                await everyHalfMinute {
+            // (power P2 review, rule 5) the home's on-board look (where you are and the live times: `live.onBoardLooks`
+            // above, which starts your trip by itself with its wake alarm) goes on as before, behind the screen too while
+            // something keeps the app running (`ScreenPace.onBoardLook`); only the outfit, for the screen, waits for it
+            .task(id: trip.direction) {
+                await everyHalfMinute(.onBoardLook) {
                     guard RideNet.homeLooks(riding: trip.phase != .idle) else { return }     // (0.42.12: the ride has its own)
                     Watchdog.shared.mark("finding where you are")
                     near.locate(ask: true)
                     Watchdog.shared.mark("loading the live times")
                     await live.refresh(trip.direction, at: near.position)
-                    HomeActions.updateOutfit(trip: trip, live: live, goStore: goStore, near: near)
+                    if ScreenPace.runs(.display, shown: ScreenPace.shown(active: UIApplication.shared.applicationState == .active)) {
+                        HomeActions.updateOutfit(trip: trip, live: live, goStore: goStore, near: near)
+                    }
                     Watchdog.shared.mark("showing the home screen")
                 }
             }
             .task(id: trip.direction) {
-                // (power P2, 1.4: `ScreenPace.alarmPlan`, as before: the "Leave in 10 min" reminder and `autoGo`)
-                await everyHalfMinute(after: 1.5) {
+                // (power P2, 1.4: as before, the "Leave in 10 min" reminder and `autoGo`)
+                await everyHalfMinute(.alarmPlan, after: 1.5) {
                     guard RideNet.homeLooks(riding: trip.phase != .idle) else { return }     // (0.42.12)
                     Watchdog.shared.mark("planning your planned trips")
                     await planner.refresh()
@@ -65,8 +69,8 @@ struct HomeLoops: ViewModifier {
                 }
             }
             .task(id: trip.direction) {
-                // (power P2, 1.4: `ScreenPace.alarmPlan`, as before)
-                await everyHalfMinute(after: 3) {
+                // (power P2, 1.4: as before, the school alarms and the watched trains)
+                await everyHalfMinute(.alarmPlan, after: 3) {
                     Watchdog.shared.mark("planning the school alarms")
                     // (0.54.5) the calendar links, at most every 30 minutes (on the side: a slow link never holds this up)
                     Task { if await CalLinkStore.shared.refresh() { SchoolAlarm.shared.timetableChanged() } }
@@ -78,7 +82,7 @@ struct HomeLoops: ViewModifier {
             }
             .task(id: PaceKey(direction: trip.direction, shown: shown)) {
                 guard ScreenPace.runs(.display, shown: shown) else { return }     // (power P2, 1.4) the weather: for the screen
-                await everyHalfMinute(after: 4.5) {
+                await everyHalfMinute(.display, after: 4.5) {
                     Watchdog.shared.mark("getting the weather")
                     HomeActions.updateOutfit(trip: trip, live: live, goStore: goStore, near: near)
                     await OutfitStore.shared.refresh()
@@ -107,13 +111,16 @@ struct HomeLoops: ViewModifier {
     }
 
     /// `step` now and every 30 s after, while the app is in front and Fastest trip isn't open, until cancelled.
-    private func everyHalfMinute(after delay: Double = 0, _ step: () async -> Void) async {
+    /// (power P2, 1.4) `kind` says whether it also works while the app can't be seen (`ScreenPace.runs`, read each time);
+    /// `scene` is the phase this task started in (a task keeps it), as before.
+    private func everyHalfMinute(_ kind: ScreenPace.Loop, after delay: Double = 0, _ step: () async -> Void) async {
         if delay > 0 {
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             if Task.isCancelled { return }
         }
         while !Task.isCancelled {
-            if scene == .active && !goStore.isOpen { await step() }
+            let seen: Bool = ScreenPace.shown(active: UIApplication.shared.applicationState == .active)
+            if scene == .active && !goStore.isOpen && ScreenPace.runs(kind, shown: seen) { await step() }
             try? await Task.sleep(nanoseconds: 30_000_000_000)
         }
     }

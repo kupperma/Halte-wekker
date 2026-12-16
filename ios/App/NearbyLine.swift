@@ -30,6 +30,8 @@ final class NearbyLineModel: ObservableObject {
     private var rides: [Ride] = []
     private var stop: GeoPoint?
     private var task: Task<Void, Never>?
+    /// (power P2, 1.4) Stopped behind the screen (`seen`): started again at once when back.
+    private var parked = false
 
     /// The most it follows at once.
     static let most = 3
@@ -41,6 +43,7 @@ final class NearbyLineModel: ObservableObject {
         let same: Bool = id == stopId && next.map(\.tripId) == rides.map(\.tripId)
         guard !same else { return }
         task?.cancel()
+        parked = false
         stopId = id; stop = p; rides = next
         coming = next.map { Coming(tripId: $0.tripId, line: $0.line, train: $0.isTrain, due: $0.departure, live: $0.live) }
         route = []
@@ -51,7 +54,23 @@ final class NearbyLineModel: ObservableObject {
 
     func stopFollowing() {
         task?.cancel(); task = nil
+        parked = false
         stopId = nil; coming = []; route = []; rides = []
+    }
+
+    /// (power P2, 1.4, review) Whether its screen can be seen (`NearbyOverview`, `ScreenPace`): behind the screen it stops
+    /// (no fetch, no wake); back in front a follow that stopped starts again and looks at once.
+    func seen(_ shown: Bool) {
+        if !shown {
+            guard task != nil else { return }
+            task?.cancel(); task = nil
+            parked = true
+        } else if parked {
+            parked = false
+            guard stopId != nil, !rides.isEmpty else { return }
+            task?.cancel()
+            task = Task { [weak self] in await self?.run() }
+        }
     }
 
     /// A train among them (the positions of trains are fetched too).
@@ -59,10 +78,10 @@ final class NearbyLineModel: ObservableObject {
 
     private func run() async {
         while !Task.isCancelled {
-            // (power P2, 1.4) behind the screen nothing is fetched for it (`ScreenPace`); back in front, the next look
+            // (power P2, 1.4) behind the screen it stops (`ScreenPace`, `seen`); back in front `seen(true)` starts it again
             if !ScreenPace.runs(.display, shown: ScreenPace.shown(active: UIApplication.shared.applicationState == .active)) {
-                try? await Task.sleep(nanoseconds: 10_000_000_000)
-                continue
+                parked = true; task = nil
+                return
             }
             await fetchTrips()
             guard !Task.isCancelled else { return }

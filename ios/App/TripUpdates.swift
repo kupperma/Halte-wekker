@@ -221,3 +221,30 @@ enum TripUpdatesPace {
         return now - l >= every(onScreen: onScreen, departIn: departIn)
     }
 }
+
+/// (power P2 review, iPhone) The guard on top of `TripUpdatesPace`: an OVapi time is taken as the truth (`DueLeft`, the
+/// core's `Reach`: "left" `DueLeft.passGrace` after it, however late, and with no hold at the stop), so the feed is asked
+/// again before a kept OVapi time can turn a bus "left". While an asked bus's kept OVapi time is `soonIn` or less away (or
+/// past), the feed is asked every `TripUpdatesPace.near` whatever the screen, as before P2: a bus getting later as it
+/// comes is seen before the dock says it has gone. Further off, and for a bus with no OVapi time (its timetable time has
+/// the dock's own "may be late" hold at the stop), the shared pace holds. Plain values (tested: PowerSaveTests).
+enum FedRecheck {
+    /// The longest a kept OVapi time can wait for the next ask without passing `DueLeft.passGrace` first: 120 s.
+    static let soonIn: TimeInterval = TripUpdatesPace.far - DueLeft.passGrace
+
+    /// The wait before the next ask: `shared` (`TripUpdatesPace.every`), but never more than `near` while `fedIn` (the
+    /// soonest kept OVapi time less now, in seconds; nil: none kept) is `soonIn` or less.
+    static func pace(_ shared: TimeInterval, fedIn: Double?) -> TimeInterval {
+        guard let f = fedIn, f.isFinite, f <= soonIn else { return shared }
+        return min(shared, TripUpdatesPace.near)
+    }
+
+    /// The pace's inputs from the asked buses: `departIn` for `TripUpdatesPace` (the soonest of each one's best known time:
+    /// its kept OVapi time when it has one, else its planned time; as Android's `l?.fed ?: f.departure`), and `fedIn`
+    /// for `pace` (the soonest kept OVapi time alone). Seconds since 1970 in, seconds from `now` out.
+    static func inputs(_ asked: [(planned: Double, fed: Double?)], now: Double) -> (departIn: Double?, fedIn: Double?) {
+        let best: [Double] = asked.map { ($0.fed ?? $0.planned) - now }.filter(\.isFinite)
+        let fed: [Double] = asked.compactMap { $0.fed.map { $0 - now } }.filter(\.isFinite)
+        return (best.min(), fed.min())
+    }
+}

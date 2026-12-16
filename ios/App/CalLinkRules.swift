@@ -101,6 +101,11 @@ enum CalLinkRules {
     /// 304: the calendar didn't change since the text on the phone (only when validators were sent).
     static func unchanged(status: Int?, sent: Bool) -> Bool { sent && status == 304 }
 
+    /// (power P2 review) The validators kept after a fetch: only when the text they belong to is on the phone (written,
+    /// or the same as the text there). A text that couldn't be written keeps none, so the next check asks for all of it
+    /// again; else every later check would get a 304 and the phone would keep the old classes (the school alarm's) for good.
+    static func keep(_ v: Validators?, saved: Bool) -> Validators? { saved ? v : nil }
+
     /// The error's words for its row (the row adds "Try again").
     static func message(_ code: String) -> String {
         switch code {
