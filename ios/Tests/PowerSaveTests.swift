@@ -6,7 +6,10 @@ import XCTest
 /// P2's budgets in docs/power-vectors.json; and the iPhone's own P2 rules with their guards: a look only looked at ends
 /// once you leave the app (`LookEnd`), the reckon timer never later (`DeadReckon.nextStep`), the beat only while shared
 /// (`LiveBeat.timer`), the watchdog parked behind the screen (`ParkGate`), screen loops only while seen (`ScreenPace`),
-/// a dead line watch ends (`LineWatchEnd`), lighter GPS while walking to the stop (`GoGPS.walking`). Made-up numbers only.
+/// a dead line watch ends (`LineWatchEnd`), lighter GPS while walking to the stop (`GoGPS.walking`); and the review's
+/// guards: the 2 MB file asked again before a kept OVapi time can call a bus "left" (`FedRecheck`), a look kept going
+/// with the screen off ends with it (`LookEnd.wait`), calendar validators only with their text saved
+/// (`CalLinkRules.keep`). Made-up numbers only.
 final class PowerSaveTests: XCTestCase {
     private var v: [String: Any] = [:]
     private var budgets: [String: Any] = [:]
