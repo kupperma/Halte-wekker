@@ -83,7 +83,7 @@
   },
 
   "logShareNet": {
-    "_about": "(and-net-L18) The opt-in log and GPS share uploads on a network that isn't metered (Wi-Fi); on a metered one (mobile data; iOS: an expensive path) only when nothing went for `waitMost` s (3 days) or the GPS points waiting are `nearCap` or more (their cap is 20 000); never with Data Saver on a metered network (iOS: Low Data). waited: seconds since the last upload that went (else since sharing began; null: not known, as 0). allowed(metered, saver, waited, queued).",
+    "_about": "(and-net-L18) The opt-in log and GPS share uploads on a network that isn't metered (Wi-Fi); on a metered one (mobile data; iOS: an expensive path) only when nothing went for `waitMost` s (3 days) or the GPS points waiting are `nearCap` or more (their cap is 20 000); never with saver on (Android: Data Saver on a metered network, as it says; iOS: Low Data, on any network). waited: seconds since the last upload that went (else since sharing began; null: not known, as 0). allowed(metered, saver, waited, queued).",
     "constants": { "waitMost": 259200, "nearCap": 18000 },
     "allowed": [
       { "name": "Wi-Fi", "metered": false, "saver": false, "waited": 600, "queued": 120, "want": true },
@@ -91,7 +91,8 @@
       { "name": "mobile data, 3 days since the last", "metered": true, "saver": false, "waited": 259200, "queued": 0, "want": true },
       { "name": "mobile data, the GPS points near their cap", "metered": true, "saver": false, "waited": 3600, "queued": 18000, "want": true },
       { "name": "Data Saver on mobile data", "metered": true, "saver": true, "waited": 999999, "queued": 19999, "want": false },
-      { "name": "mobile data, nothing known", "metered": true, "saver": false, "waited": null, "queued": 0, "want": false }
+      { "name": "mobile data, nothing known", "metered": true, "saver": false, "waited": null, "queued": 0, "want": false },
+      { "name": "Low Data on Wi-Fi (iOS)", "metered": false, "saver": true, "waited": 999999, "queued": 0, "want": false }
     ]
   }
 }

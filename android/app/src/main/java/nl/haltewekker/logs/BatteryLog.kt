@@ -298,9 +298,12 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
         saved.ride?.let { r -> r.activityUpdates += 1; if (cause != null) r.updates[cause] = (r.updates[cause] ?: 0) + 1 }
     }
 
-    /** (0.23.0) A background wake for `reason` (`PowerReport.wakeReasons`); one while the app is on screen isn't counted. */
-    fun wake(reason: String, front: Boolean, at: Double) {
-        if (front) return
+    /**
+     * (0.23.0) A background wake for `reason` (`PowerReport.wakeReasons`); one while the app is on screen isn't counted.
+     * (0.23.1, power P2) Nor one while a ride, a watch or a look already keeps the app running (`WakeCount`).
+     */
+    fun wake(reason: String, front: Boolean, at: Double, running: Boolean = false) {
+        if (!WakeCount.counts(front, running)) return
         change { withDay(at) { d -> d.wakes[reason] = (d.wakes[reason] ?: 0) + 1 } }
     }
 

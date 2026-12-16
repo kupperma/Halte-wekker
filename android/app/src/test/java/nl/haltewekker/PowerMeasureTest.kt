@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import nl.haltewekker.logs.BatteryDay
 import nl.haltewekker.logs.BatteryLog
 import nl.haltewekker.logs.BatteryReport
@@ -20,6 +21,7 @@ import nl.haltewekker.logs.LogScrubKnown
 import nl.haltewekker.logs.NetCount
 import nl.haltewekker.logs.PowerReport
 import nl.haltewekker.logs.RideCost
+import nl.haltewekker.logs.WakeCount
 import nl.haltewekker.logs.WatchCost
 import nl.haltewekker.ride.RideAccuracy
 import nl.haltewekker.ride.RideGPS
@@ -96,6 +98,28 @@ class PowerMeasureTest {
             assertEquals(c.s("page"), PowerReport.wakesPage(d.wakes))
             assertEquals(c.s("day"), PowerReport.wakesDay(d.wakes))
         }
+    }
+
+    /**
+     * (0.23.1, power P2) A wake counts only when it woke the app: a home circle or an alarm while a ride, a watch or the
+     * look after leaving a place keeps RideService running woke nothing (as iOS counts none while a ride or watch keeps
+     * the app awake). And Android counts every reason the vectors give it.
+     */
+    @Test fun wakeOnlyWhenItWokeTheApp() {
+        assertTrue(WakeCount.counts(front = false, running = false))
+        assertFalse(WakeCount.counts(front = true, running = false))
+        assertFalse(WakeCount.counts(front = false, running = true))
+        assertFalse(WakeCount.counts(front = true, running = true))
+        val box = Box()
+        val l = BatteryLog({ box.data }, { box.data = it }, zone)
+        l.wake("regionExit", false, base)                       // woke the app: the look starts after it
+        l.wake("regionEnter", false, base + 60, running = true) // during the ride: the service runs already
+        l.wake("alarm", false, base + 120, running = true)
+        l.wake("alarm", false, base + 180)                      // after the ride: it woke the app
+        l.wake("widget", true, base + 240, running = false)     // on screen
+        assertEquals(mapOf("regionExit" to 1, "alarm" to 1), l.snapshot(base + 300).days.last().wakes.toMap())
+        val android = list("wakeReasons").filter { r -> r["platforms"]!!.jsonArray.any { it.jsonPrimitive.content == "android" } }.map { it.s("key")!! }
+        assertEquals(android.toSet(), PowerReport.wakeReasons.map { it.key }.filter { it != "backstop" && it != "launch" }.toSet())
     }
 
     private fun watch(o: JsonObject, app: String?) = WatchCost(o.s("kind")!!, o.d("start")!!, o.d("end"), o.d("batteryStart"), o.d("batteryEnd"),

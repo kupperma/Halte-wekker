@@ -160,7 +160,7 @@ object BatteryLogStore {
 
     /**
      * (0.23.0, power P1 M4) The app woke behind the screen for `reason` (`PowerReport.wakeReasons`; one while it's on
-     * screen isn't counted). `soon`: written soon (a wake whose process may not stay long). On the calling thread only
+     * screen isn't counted; (0.23.1) nor one while a ride, a watch or a look keeps the app running: `WakeCount`). `soon`: written soon (a wake whose process may not stay long). On the calling thread only
      * the time and whether the screen is on are taken (an alarm's receiver: its ring starts right after); the count, the
      * battery reading and the write on the bookkeeping thread. Never throws.
      */
@@ -169,7 +169,8 @@ object BatteryLogStore {
             if (ctx == null) return
             val t = now()
             val f = front
-            later { log.wake(reason, f, t); sample(); if (soon) log.flush(now()) }
+            val r = running                 // (0.23.1, power P2) a ride, a watch or a look on: nothing woke the app (`WakeCount`)
+            later { log.wake(reason, f, t, r); sample(); if (soon) log.flush(now()) }
         } catch (_: Throwable) {}
     }
 
