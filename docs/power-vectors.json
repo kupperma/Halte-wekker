@@ -1,0 +1,354 @@
+{
+  "_about": "Power wave P1, measure first (Android 0.23.0, iOS 0.56.0): what the battery and data log counts and how its rows and shared lines read, the same on both apps (Android logs/BatteryLog.kt + PowerMeasure.kt, PowerMeasureTest; iOS BatteryLog.swift + PowerMeasure.swift, PowerMeasureTests). Synthetic numbers only: no real days, clock times, places, coordinates or ids. Sizes: mb(b) is '%.1f MB' under 10 MB, else '%.0f MB' (b / 1048576); size(b) is round(b / 1024) + ' KB' under 1048576 bytes, else mb(b). Durations: duration(s) is '0 min' at 0 or below, 'N s' under 60 s, else minutes rounded, 'H h MM' from 60 min. Rates: one decimal ('%.1f'); no vector sits on a tie. Shared lines carry at most one decimal per number, so the log scrub leaves them as they are (see scrub).",
+
+  "costKinds": [
+    { "key": "plan", "label": "plans" },
+    { "key": "trip", "label": "trips" },
+    { "key": "stoptimes", "label": "boards" },
+    { "key": "mapTrips", "label": "map trips" },
+    { "key": "mapStops", "label": "map stops" },
+    { "key": "geocode", "label": "search" },
+    { "key": "ovapi", "label": "OVapi positions" },
+    { "key": "tripUpdates", "label": "OVapi bus times (whole country)" },
+    { "key": "nsVehicles", "label": "NS positions" },
+    { "key": "relay", "label": "NS and alerts" },
+    { "key": "spotify", "label": "Spotify" },
+    { "key": "weather", "label": "weather" },
+    { "key": "directions", "label": "walking routes" },
+    { "key": "friends", "label": "Friends" },
+    { "key": "liveLink", "label": "live link" },
+    { "key": "music", "label": "music" },
+    { "key": "calendar", "label": "calendar links" },
+    { "key": "logs", "label": "shared logs" },
+    { "key": "other", "label": "other" }
+  ],
+
+  "_costKindOf": "CostKind.of(path, host), in this order: host spotify; host open-meteo; host itunes.apple.com or path /music/...; path ending tripupdates.pb (the 2 MB file, before the OVapi rule); host ovapi or path ending vehiclepositions.pb; /ns/vehicles; path /f/... or /add (Friends); path /live/v1/road (relay); path /live/... (live link); path /logs/...; /map/trips; /map/stops; /plan; stoptimes; geocode; /v5/trip or ending /trip; host osrm or /route/v1/foot; /ns/, /watch, /push, /be/, /rail/ (relay); path ending .ics (calendar); else other. Paths compare lowercased. A calendar link's own client counts as calendar whatever its address.",
+  "costKindOf": [
+    { "path": "/nl/tripUpdates.pb", "host": "gtfs.ovapi.nl", "kind": "tripUpdates" },
+    { "path": "/nl/vehiclePositions.pb", "host": "gtfs.ovapi.nl", "kind": "ovapi" },
+    { "path": "/nl/vehiclePositions.pb", "kind": "ovapi" },
+    { "path": "/v5/plan", "kind": "plan" },
+    { "path": "/api/v5/plan", "host": "api.transitous.example", "kind": "plan" },
+    { "path": "/v5/trip", "kind": "trip" },
+    { "path": "/api/v5/trip", "kind": "trip" },
+    { "path": "/v1/map/trips", "kind": "mapTrips" },
+    { "path": "/v1/map/stops", "kind": "mapStops" },
+    { "path": "/v6/stoptimes", "kind": "stoptimes" },
+    { "path": "/v1/geocode", "kind": "geocode" },
+    { "path": "/ns/vehicles", "host": "relay.example", "kind": "nsVehicles" },
+    { "path": "/ns/departures", "host": "relay.example", "kind": "relay" },
+    { "path": "/ns/trips", "kind": "relay" },
+    { "path": "/be/liveboard", "host": "relay.example", "kind": "relay" },
+    { "path": "/be/vehicle", "kind": "relay" },
+    { "path": "/rail/v1/side", "host": "relay.example", "kind": "relay" },
+    { "path": "/live/v1/road", "host": "relay.example", "kind": "relay" },
+    { "path": "/watch/v1/x", "kind": "relay" },
+    { "path": "/push", "kind": "relay" },
+    { "path": "/v1/forecast", "host": "api.open-meteo.com", "kind": "weather" },
+    { "path": "/v1/me/player/currently-playing", "host": "api.spotify.com", "kind": "spotify" },
+    { "path": "/routed-foot/route/v1/foot/x", "host": "routing.openstreetmap.de", "kind": "directions" },
+    { "path": "/route/v1/foot/x", "host": "osrm.example", "kind": "directions" },
+    { "path": "/f/v1/inbox", "host": "relay.example", "kind": "friends" },
+    { "path": "/f/v1/state/put", "host": "relay.example", "kind": "friends" },
+    { "path": "/add", "host": "relay.example", "kind": "friends" },
+    { "path": "/live/v1/put", "host": "relay.example", "kind": "liveLink" },
+    { "path": "/live/v1/inbox", "host": "relay.example", "kind": "liveLink" },
+    { "path": "/music/v1/now", "host": "relay.example", "kind": "music" },
+    { "path": "/search", "host": "itunes.apple.com", "kind": "music" },
+    { "path": "/logs/v1/put", "host": "relay.example", "kind": "logs" },
+    { "path": "/logs/v1/delete", "kind": "logs" },
+    { "path": "/school/week.ics", "host": "calendar.example", "kind": "calendar" },
+    { "path": "/repos/x/y/releases", "host": "api.github.com", "kind": "other" },
+    { "path": "/something", "kind": "other" }
+  ],
+
+  "_asked": "Settings > Battery & data > What it asked for today: one row per kind with requests today, the most bytes first (then by key). value = mb(bytes) + ' · ' + requests + '×'. detail = size(bytes / requests) + ' each · ' + perHour + ' an hour · ' + perDay + ' a day this week (' + size(bytesPerDay) + ')'. perHour = requests today / max(1, hoursToday) (hours since midnight). The week: the days kept with ago 0..6 (0 = today); span = the largest such ago + 1; perDay = their requests of this kind / span, bytesPerDay = their bytes of it / span (integer division of bytes is fine: size rounds). Bytes are the shown ones (wire when measured, else body).",
+  "asked": [
+    {
+      "name": "the big file and plans",
+      "hoursToday": 8,
+      "week": [
+        { "ago": 0, "net": {
+          "tripUpdates": { "requests": 12, "body": 25165824, "wire": 0, "mobile": 0, "measured": 0 },
+          "plan": { "requests": 28, "body": 3000000, "wire": 2400000, "mobile": 0, "measured": 28 } } },
+        { "ago": 3, "net": {
+          "tripUpdates": { "requests": 6, "body": 12582912, "wire": 0, "mobile": 0, "measured": 0 },
+          "plan": { "requests": 10, "body": 900000, "wire": 600000, "mobile": 0, "measured": 10 } } },
+        { "ago": 9, "net": {
+          "plan": { "requests": 99, "body": 9900000, "wire": 0, "mobile": 0, "measured": 0 } } }
+      ],
+      "rows": [
+        { "kind": "tripUpdates", "label": "OVapi bus times (whole country)", "value": "24 MB · 12×", "detail": "2.0 MB each · 1.5 an hour · 4.5 a day this week (9.0 MB)" },
+        { "kind": "plan", "label": "plans", "value": "2.3 MB · 28×", "detail": "84 KB each · 3.5 an hour · 9.5 a day this week (732 KB)" }
+      ]
+    },
+    {
+      "name": "early in the day: at least one hour",
+      "hoursToday": 0.4,
+      "week": [
+        { "ago": 0, "net": { "friends": { "requests": 3, "body": 3072, "wire": 0, "mobile": 0, "measured": 0 } } }
+      ],
+      "rows": [
+        { "kind": "friends", "label": "Friends", "value": "0.0 MB · 3×", "detail": "1 KB each · 3.0 an hour · 3.0 a day this week (3 KB)" }
+      ]
+    }
+  ],
+
+  "_wakes": "Background wakes: BatteryDay.wakes[reason] += 1 for each wake while the app is not on screen (one on screen is not counted). The page and day line list the reasons with a count, the most first, ties in the order below. Page: total + ': ' + 'label n' joined ' · ' ('none' with none). Day line part: 'wakes ' + total + ' (' + 'label n' joined ', ' + ')' ('wakes 0' with none). platforms: who counts it.",
+  "wakeReasons": [
+    { "key": "refresh", "label": "background refresh", "platforms": ["ios", "android"] },
+    { "key": "calendar", "label": "calendar changes", "platforms": ["android"] },
+    { "key": "friends", "label": "Friends checks", "platforms": ["android"] },
+    { "key": "widget", "label": "widget reloads", "platforms": ["ios", "android"] },
+    { "key": "alarm", "label": "alarms", "platforms": ["android"] },
+    { "key": "regionExit", "label": "left a place", "platforms": ["ios", "android"] },
+    { "key": "regionEnter", "label": "reached a place", "platforms": ["ios", "android"] },
+    { "key": "backstop", "label": "ride backstop", "platforms": ["ios"] },
+    { "key": "boot", "label": "restart or update", "platforms": ["android"] },
+    { "key": "launch", "label": "started in the background", "platforms": ["ios"] }
+  ],
+  "wakes": [
+    {
+      "name": "widgets, refreshes and a place, some on screen",
+      "events": [
+        { "reason": "widget", "front": false }, { "reason": "widget", "front": false }, { "reason": "widget", "front": false },
+        { "reason": "widget", "front": false }, { "reason": "refresh", "front": false }, { "reason": "widget", "front": false },
+        { "reason": "widget", "front": false }, { "reason": "regionExit", "front": false }, { "reason": "refresh", "front": false },
+        { "reason": "widget", "front": true }, { "reason": "widget", "front": false }, { "reason": "refresh", "front": false },
+        { "reason": "regionExit", "front": false }, { "reason": "widget", "front": false }, { "reason": "refresh", "front": false },
+        { "reason": "refresh", "front": true }, { "reason": "widget", "front": true }
+      ],
+      "wakes": { "widget": 8, "refresh": 4, "regionExit": 2 },
+      "total": 14,
+      "page": "14: widget reloads 8 · background refresh 4 · left a place 2",
+      "day": "wakes 14 (widget reloads 8, background refresh 4, left a place 2)"
+    },
+    {
+      "name": "ties in the list's order",
+      "events": [ { "reason": "boot", "front": false }, { "reason": "alarm", "front": false }, { "reason": "calendar", "front": false } ],
+      "wakes": { "calendar": 1, "alarm": 1, "boot": 1 },
+      "total": 3,
+      "page": "3: calendar changes 1 · alarms 1 · restart or update 1",
+      "day": "wakes 3 (calendar changes 1, alarms 1, restart or update 1)"
+    },
+    {
+      "name": "none",
+      "events": [ { "reason": "widget", "front": true } ],
+      "wakes": {},
+      "total": 0,
+      "page": "none",
+      "day": "wakes 0"
+    }
+  ],
+
+  "_watch": "A watch's cost (new 'Watching' rows, the 'watch cost ·' line): from its start to its end, what it cost, like a ride. kinds: beforeTrip (Fastest trip, a docked trip, Plan watching: Android WaitWatch / RideService ACTION_WATCH; iOS GoStore), lineWatch (iOS line watch), autoLook (the look after leaving a place: Android RideService.startLook; iOS region look). A ride that starts, or another watch, ends the one on. fullGPS = seconds of best + tenMetres; cheap = seconds of hundredMetres (cheap location: Wi-Fi and masts). bytes = the shown bytes of its kinds; mobile = their mobile bytes; bigFile = its tripUpdates requests and shown bytes. row = Kind (first letter up) + ' · ' + duration(end - start) + ' · full GPS ' + duration(fullGPS) + ' · cheap ' + duration(cheap) + ' · ' + requests + ' requests · ' + size(bytes). detail = ('big file N× (size) · ' when N > 0) + ('mobile size · ' when > 0) + 'CPU ' + duration(cpu) + ' · ' + drop words (as a ride's: '−N%', '−<1%', 'charging', 'battery ?'). line = 'watch cost · ' + kind label + ' · ' + duration + ' · full GPS ' + .. + ' · cheap ' + .. + ' · ' + requests + ' requests (' + radio wakes + ' radio wakes) · ' + size(bytes) + (' · mobile ' + size when > 0) + (' · big file N× ' + size when N > 0) + ' · CPU ' + duration(cpu) + ' · ' + drop words + ' · version ' + app. No clock times in the line.",
+  "watchKinds": [
+    { "key": "beforeTrip", "label": "before a trip" },
+    { "key": "lineWatch", "label": "line watch" },
+    { "key": "autoLook", "label": "auto-start look" }
+  ],
+  "gpsClass": { "best": "full", "tenMetres": "full", "hundredMetres": "cheap" },
+  "watches": [
+    {
+      "name": "before a trip with the big file",
+      "app": "0.23.0 (111)",
+      "watch": { "kind": "beforeTrip", "start": 0, "end": 2040, "gps": { "best": 1200, "hundredMetres": 840 },
+        "net": { "tripUpdates": { "requests": 10, "body": 20971520, "wire": 0, "mobile": 0, "measured": 0 },
+                 "plan": { "requests": 2, "body": 100000, "wire": 60000, "mobile": 60000, "measured": 2 } },
+        "bursts": 3, "cpu": 40, "batteryStart": 0.80, "batteryEnd": 0.78, "unplugged": true },
+      "fullGPS": 1200, "cheap": 840, "requests": 12, "bytes": 21031520,
+      "row": "Before a trip · 34 min · full GPS 20 min · cheap 14 min · 12 requests · 20 MB",
+      "detail": "big file 10× (20 MB) · mobile 59 KB · CPU 40 s · −2%",
+      "line": "watch cost · before a trip · 34 min · full GPS 20 min · cheap 14 min · 12 requests (3 radio wakes) · 20 MB · mobile 59 KB · big file 10× 20 MB · CPU 40 s · −2% · version 0.23.0 (111)"
+    },
+    {
+      "name": "a short look after leaving a place",
+      "app": "0.23.0 (111)",
+      "watch": { "kind": "autoLook", "start": 0, "end": 360, "gps": { "best": 360 }, "net": {}, "bursts": 0, "cpu": 3.2, "unplugged": true },
+      "fullGPS": 360, "cheap": 0, "requests": 0, "bytes": 0,
+      "row": "Auto-start look · 6 min · full GPS 6 min · cheap 0 min · 0 requests · 0 KB",
+      "detail": "CPU 3 s · battery ?",
+      "line": "watch cost · auto-start look · 6 min · full GPS 6 min · cheap 0 min · 0 requests (0 radio wakes) · 0 KB · CPU 3 s · battery ? · version 0.23.0 (111)"
+    },
+    {
+      "name": "a line watch while charging",
+      "app": "0.56.0 (238)",
+      "watch": { "kind": "lineWatch", "start": 0, "end": 5400, "gps": { "tenMetres": 600, "hundredMetres": 30 },
+        "net": { "ovapi": { "requests": 3, "body": 600000, "wire": 0, "mobile": 0, "measured": 0 } },
+        "bursts": 1, "cpu": 75, "batteryStart": 0.5, "batteryEnd": 0.6, "unplugged": false },
+      "fullGPS": 600, "cheap": 30, "requests": 3, "bytes": 600000,
+      "row": "Line watch · 1 h 30 · full GPS 10 min · cheap 30 s · 3 requests · 586 KB",
+      "detail": "CPU 1 min · charging",
+      "line": "watch cost · line watch · 1 h 30 · full GPS 10 min · cheap 30 s · 3 requests (1 radio wakes) · 586 KB · CPU 1 min · charging · version 0.56.0 (238)"
+    }
+  ],
+  "_watchLog": "The same through the log's own calls (t: seconds after a synthetic start, one day, no CPU reader): watchStart(kind, battery, unplugged), gps(channel, mode, reason), request(kind, body), wire(kind, bytes, mobile), watchEnd(battery, unplugged), rideStart. Expect the kept watch.",
+  "watchLog": [
+    {
+      "name": "GPS, the big file and a plan, then the end",
+      "app": "0.23.0 (111)",
+      "calls": [
+        { "t": 0, "call": "watchStart", "kind": "beforeTrip", "battery": 0.80, "unplugged": true },
+        { "t": 0, "call": "gps", "channel": "trip", "mode": "best", "reason": "fastest" },
+        { "t": 60, "call": "request", "kind": "tripUpdates", "body": 2097152 },
+        { "t": 600, "call": "gps", "channel": "trip", "mode": "hundredMetres", "reason": "fastest" },
+        { "t": 605, "call": "request", "kind": "plan", "body": 50000 },
+        { "t": 605, "call": "wire", "kind": "plan", "bytes": 20000, "mobile": true },
+        { "t": 1200, "call": "watchEnd", "battery": 0.79, "unplugged": true }
+      ],
+      "gps": { "best": 600, "hundredMetres": 600 }, "requests": 2, "bytes": 2117152, "bursts": 2,
+      "line": "watch cost · before a trip · 20 min · full GPS 10 min · cheap 10 min · 2 requests (2 radio wakes) · 2.0 MB · mobile 20 KB · big file 1× 2.0 MB · CPU 0 min · −1% · version 0.23.0 (111)"
+    },
+    {
+      "name": "a ride that starts ends the watch there",
+      "app": "0.23.0 (111)",
+      "calls": [
+        { "t": 0, "call": "watchStart", "kind": "beforeTrip", "battery": 0.70, "unplugged": true },
+        { "t": 0, "call": "gps", "channel": "trip", "mode": "best", "reason": "fastest" },
+        { "t": 900, "call": "rideStart", "battery": 0.69, "unplugged": true },
+        { "t": 900, "call": "gps", "channel": "trip", "mode": "best", "reason": "ride" },
+        { "t": 1500, "call": "request", "kind": "trip", "body": 10000 }
+      ],
+      "gps": { "best": 900 }, "requests": 0, "bytes": 0, "bursts": 0,
+      "line": "watch cost · before a trip · 15 min · full GPS 15 min · cheap 0 min · 0 requests (0 radio wakes) · 0 KB · CPU 0 min · −1% · version 0.23.0 (111)"
+    }
+  ],
+
+  "_battery": "Honest battery numbers (BatteryLog.battery, rideStart, rideEnd; t: seconds after a synthetic start, one day). A span between two unplugged readings counts: drop = (first - second) * 100, its seconds to unplugged. A reading higher than the unplugged one before means a charge nobody saw: that span is skipped (skipped += 1), not added with a 0 drop. A span counts as outside rides (offDrop, offUnplugged) when no ride was on in it: none on at its end and none ended after its start (one that ended at its very start is fine); the ride's own span is ride; one a ride started or ended in the middle of counts only to the day's totals. perHour = drop / unplugged hours ('%.1f %/h', from 600 s); offPerHour the same from the outside-rides numbers.",
+  "battery": [
+    {
+      "name": "off, a ride, off, an unseen charge, plugged, and two half-ride spans",
+      "calls": [
+        { "t": 0, "level": 0.90, "unplugged": true },
+        { "t": 3600, "level": 0.88, "unplugged": true },
+        { "t": 3600, "call": "rideStart" },
+        { "t": 5400, "level": 0.85, "unplugged": true },
+        { "t": 5400, "call": "rideEnd" },
+        { "t": 9000, "level": 0.84, "unplugged": true },
+        { "t": 10800, "level": 0.92, "unplugged": true },
+        { "t": 12600, "level": 0.91, "unplugged": true },
+        { "t": 13000, "level": 0.91, "unplugged": false },
+        { "t": 16600, "level": 0.95, "unplugged": false },
+        { "t": 18000, "level": 0.95, "unplugged": true },
+        { "t": 21600, "level": 0.93, "unplugged": true },
+        { "t": 23000, "call": "rideStart" },
+        { "t": 25200, "level": 0.92, "unplugged": true },
+        { "t": 26000, "call": "rideEnd" },
+        { "t": 27000, "level": 0.91, "unplugged": true }
+      ],
+      "drop": 11, "unplugged": 19800, "offDrop": 6, "offUnplugged": 12600, "skipped": 1,
+      "perHour": "2.0 %/h", "offPerHour": "1.7 %/h"
+    },
+    {
+      "name": "too short for a rate",
+      "calls": [ { "t": 0, "level": 0.5, "unplugged": true }, { "t": 300, "level": 0.5, "unplugged": true } ],
+      "drop": 0, "unplugged": 300, "offDrop": 0, "offUnplugged": 300, "skipped": 0,
+      "perHour": null, "offPerHour": null
+    }
+  ],
+
+  "_updates": "Lock-screen updates by cause (iOS Live Activity, Android ride notification): RideCost.updates[cause] += 1 with each one sent; the total stays activityUpdates. causes: say (the phase or what it says, or forced), meaningful (the arrival minute, the next stop, the delay, the vehicle), look (the distance alone), stale (iOS: sent again before it would go stale with nothing new). rate = total / (ride seconds / 60), '%.1f/min', only for a ride of 60 s or more. Page (the ride list): total + ' lock-screen update' + ('s' unless 1) + (' · ' + rate when known) + (' · ' + causes when any). causes = 'label n' with n > 0 in the order below, joined ', '. Cost line part (after the old line): ' · updates ' + rate + ' (' + causes + ')', or ' · updates (' + causes + ')' without a rate; '' with no causes.",
+  "updateCauses": [
+    { "key": "say", "label": "status" },
+    { "key": "meaningful", "label": "times and stops" },
+    { "key": "look", "label": "distance only" },
+    { "key": "stale", "label": "kept fresh" }
+  ],
+  "updates": [
+    { "name": "a ride of 25 min", "start": 0, "end": 1500, "total": 30, "causes": { "say": 4, "meaningful": 20, "look": 6 },
+      "page": "30 lock-screen updates · 1.2/min · status 4, times and stops 20, distance only 6",
+      "line": " · updates 1.2/min (status 4, times and stops 20, distance only 6)" },
+    { "name": "iOS with stale refreshes", "start": 0, "end": 3000, "total": 23, "causes": { "say": 2, "meaningful": 12, "look": 3, "stale": 6 },
+      "page": "23 lock-screen updates · 0.5/min · status 2, times and stops 12, distance only 3, kept fresh 6",
+      "line": " · updates 0.5/min (status 2, times and stops 12, distance only 3, kept fresh 6)" },
+    { "name": "under a minute", "start": 0, "end": 40, "total": 1, "causes": { "say": 1 },
+      "page": "1 lock-screen update · status 1",
+      "line": " · updates (status 1)" },
+    { "name": "an old ride: no causes", "start": 0, "end": 600, "total": 0, "causes": {},
+      "page": "0 lock-screen updates · 0.0/min",
+      "line": "" }
+  ],
+
+  "_os": "The phone's own meters (Android SystemHealthManager.takeMyUidSnapshot, own uid, no permission; iOS MetricKit MXMetricPayload, no entitlement): BatteryDay.os and RideCost.os, what is new since the reading before (a lower reading starts over). Keys in this order, each only when the phone gave it: seconds as duration(), counts as whole numbers, bytes as mb(). Line part: 'phone: ' + 'label value' joined ', '; '' with none.",
+  "osKeys": [
+    { "key": "gps", "label": "GPS", "unit": "seconds" },
+    { "key": "radio", "label": "mobile radio", "unit": "seconds" },
+    { "key": "cpu", "label": "CPU", "unit": "seconds" },
+    { "key": "audio", "label": "audio", "unit": "seconds" },
+    { "key": "background", "label": "behind the screen", "unit": "seconds" },
+    { "key": "fgService", "label": "foreground service", "unit": "seconds" },
+    { "key": "wakelock", "label": "kept awake", "unit": "seconds" },
+    { "key": "alarms", "label": "wake-up alarms", "unit": "count" },
+    { "key": "jobs", "label": "jobs", "unit": "count" },
+    { "key": "cellular", "label": "mobile data", "unit": "bytes" }
+  ],
+  "os": [
+    { "name": "Android's", "os": { "gps": 4200, "radio": 1800, "cpu": 420, "alarms": 12, "jobs": 3, "cellular": 5242880, "fgService": 5400 },
+      "line": "phone: GPS 1 h 10, mobile radio 30 min, CPU 7 min, foreground service 1 h 30, wake-up alarms 12, jobs 3, mobile data 5.0 MB" },
+    { "name": "iOS's", "os": { "background": 3000, "audio": 2520, "gps": 2400, "cpu": 95, "cellular": 31457280 },
+      "line": "phone: GPS 40 min, CPU 2 min, audio 42 min, behind the screen 50 min, mobile data 30 MB" },
+    { "name": "an unknown key is left out", "os": { "screen": 600 }, "line": "" },
+    { "name": "none", "os": {}, "line": "" }
+  ],
+
+  "_dayDue": "The day line goes into the field log (kind ride, so the opt-in share carries it) at the first flush of a new day: one line for each finished day (before today) kept after 'through' (the last day written), at most the 3 latest; with none written yet only the latest finished day. ago = whole days from that day to today. Days are synthetic.",
+  "dayDue": [
+    { "days": ["2001-01-01", "2001-01-02", "2001-01-03"], "through": null, "today": "2001-01-03", "due": ["2001-01-02"], "ago": [1] },
+    { "days": ["2001-01-01", "2001-01-02", "2001-01-03", "2001-01-04"], "through": "2001-01-01", "today": "2001-01-04", "due": ["2001-01-02", "2001-01-03"], "ago": [2, 1] },
+    { "days": ["2001-01-01", "2001-01-02", "2001-01-03", "2001-01-05", "2001-01-06", "2001-01-07", "2001-01-08", "2001-01-09"], "through": "2001-01-02", "today": "2001-01-09", "due": ["2001-01-06", "2001-01-07", "2001-01-08"], "ago": [3, 2, 1] },
+    { "days": ["2001-01-01", "2001-01-03"], "through": "2001-01-03", "today": "2001-01-03", "due": [], "ago": [] },
+    { "days": ["2001-01-01", "2001-01-04"], "through": null, "today": "2001-01-06", "due": ["2001-01-04"], "ago": [2] }
+  ],
+
+  "_day": "The day line ('day · '): ago words ('today', 'yesterday', 'N days ago'); 'GPS full ' + duration(best + tenMetres) + ' · cheap ' + duration(hundredMetres); ' · why: ' + the GPS reasons with seconds, 'label duration' joined ', ' in GPSReason order (ride, change, fastest, regionLook, lineWatch, home, walk), only with any GPS; ' · ' + mb(bytes) + ' in N requests (B radio wakes) · mobile ' + mb(mobile); ' · big file N× ' + mb(its bytes) when any; ' · CPU ' + duration; ' · on screen ' + duration(foreground); ' · behind ' + duration(background); ' · N checks · N lock-screen updates'; battery: ' · battery ' + drop words + ' over ' + duration(unplugged) + ' unplugged' once 60 s unplugged were seen, else ' · battery not seen' (drop words: '−<1%' under 1, else '−' + rounded + '%'); ' · outside rides ' + offPerHour when known; ' · charges skipped N' when N > 0; ' · ' + the wakes part; ' · app starts N' when > 0 (Android); ' · home circles set N×' when > 0 (Android); ' · ' + the os part when any; ' · long rides saver on|off'; ' · version ' + the versions that counted that day joined ', ' ('?' with none).",
+  "gpsReasons": [
+    { "key": "ride", "label": "rides" }, { "key": "change", "label": "changes" }, { "key": "fastest", "label": "Fastest trip" },
+    { "key": "regionLook", "label": "station look" }, { "key": "lineWatch", "label": "line watch" }, { "key": "home", "label": "home screen" },
+    { "key": "walk", "label": "walking with arrows" }
+  ],
+  "day": [
+    {
+      "name": "a full day",
+      "ago": 1, "longRides": true,
+      "day": {
+        "gps": { "best|ride": 3600, "hundredMetres|fastest": 1200, "tenMetres|ride": 600 },
+        "net": { "tripUpdates": { "requests": 10, "body": 20971520, "wire": 0, "mobile": 0, "measured": 0 },
+                 "plan": { "requests": 110, "body": 5000000, "wire": 4194304, "mobile": 3145728, "measured": 110 } },
+        "bursts": 30, "cpu": 360, "foreground": 2820, "background": 7200, "activityUpdates": 30, "checks": 12,
+        "drop": 8.0, "unplugged": 21600, "offDrop": 3.0, "offUnplugged": 10800, "skipped": 1,
+        "wakes": { "widget": 8, "refresh": 4, "regionExit": 2 }, "starts": 3, "circleSets": 2,
+        "os": { "gps": 4200, "radio": 1800, "cpu": 420 }, "apps": ["0.23.0 (111)"]
+      },
+      "line": "day · yesterday · GPS full 1 h 10 · cheap 20 min · why: rides 1 h 10, Fastest trip 20 min · 24 MB in 120 requests (30 radio wakes) · mobile 3.0 MB · big file 10× 20 MB · CPU 6 min · on screen 47 min · behind 2 h 00 · 12 checks · 30 lock-screen updates · battery −8% over 6 h 00 unplugged · outside rides 1.0 %/h · charges skipped 1 · wakes 14 (widget reloads 8, background refresh 4, left a place 2) · app starts 3 · home circles set 2× · phone: GPS 1 h 10, mobile radio 30 min, CPU 7 min · long rides saver on · version 0.23.0 (111)"
+    },
+    {
+      "name": "an empty day",
+      "ago": 2, "longRides": false,
+      "day": {},
+      "line": "day · 2 days ago · GPS full 0 min · cheap 0 min · 0.0 MB in 0 requests (0 radio wakes) · mobile 0.0 MB · CPU 0 min · on screen 0 min · behind 0 min · 0 checks · 0 lock-screen updates · battery not seen · wakes 0 · long rides saver off · version ?"
+    },
+    {
+      "name": "an update that day, a small drop",
+      "ago": 1, "longRides": true,
+      "day": { "gps": { "best|walk": 100 }, "drop": 0.6, "unplugged": 4000, "offDrop": 0.6, "offUnplugged": 400, "apps": ["0.22.15 (110)", "0.23.0 (111)"] },
+      "line": "day · yesterday · GPS full 2 min · cheap 0 min · why: walking with arrows 2 min · 0.0 MB in 0 requests (0 radio wakes) · mobile 0.0 MB · CPU 0 min · on screen 0 min · behind 0 min · 0 checks · 0 lock-screen updates · battery −<1% over 1 h 07 unplugged · wakes 0 · long rides saver on · version 0.22.15 (110), 0.23.0 (111)"
+    }
+  ],
+
+  "_rideVersion": "The ride's cost line ('cost · …', as before) gets, at its end, the updates part (above), ' · ' + the os part when any, and ' · version ' + the version the ride ran on ('?' unknown). Android also adds ' · N mAh' (the battery's charge counter, start less end, when both known and unplugged) before the os part.",
+  "rideTail": [
+    { "name": "Android", "causes": { "say": 2, "meaningful": 8 }, "start": 0, "end": 1200, "total": 10, "mAh": 85, "os": { "gps": 900 }, "app": "0.23.0 (111)",
+      "tail": " · updates 0.5/min (status 2, times and stops 8) · 85 mAh · phone: GPS 15 min · version 0.23.0 (111)" },
+    { "name": "no extras", "causes": {}, "start": 0, "end": 1200, "total": 0, "os": {}, "app": "",
+      "tail": " · version ?" }
+  ],
+
+  "_scrub": "Every shared line above goes through the log scrub (LogScrub with nothing known) unchanged.",
+  "scrub": [
+    "watch cost · before a trip · 34 min · full GPS 20 min · cheap 14 min · 12 requests (3 radio wakes) · 20 MB · mobile 59 KB · big file 10× 20 MB · CPU 40 s · −2% · version 0.23.0 (111)",
+    "day · yesterday · GPS full 1 h 10 · cheap 20 min · why: rides 1 h 10, Fastest trip 20 min · 24 MB in 120 requests (30 radio wakes) · mobile 3.0 MB · big file 10× 20 MB · CPU 6 min · on screen 47 min · behind 2 h 00 · 12 checks · 30 lock-screen updates · battery −8% over 6 h 00 unplugged · outside rides 1.0 %/h · charges skipped 1 · wakes 14 (widget reloads 8, background refresh 4, left a place 2) · app starts 3 · home circles set 2× · phone: GPS 1 h 10, mobile radio 30 min, CPU 7 min · long rides saver on · version 0.23.0 (111)",
+    "day · yesterday · GPS full 2 min · cheap 0 min · why: walking with arrows 2 min · 0.0 MB in 0 requests (0 radio wakes) · mobile 0.0 MB · CPU 0 min · on screen 0 min · behind 0 min · 0 checks · 0 lock-screen updates · battery −<1% over 1 h 07 unplugged · wakes 0 · long rides saver on · version 0.22.15 (110), 0.23.0 (111)",
+    "cost · 24 min · −4% · GPS best 6 min / 10 m 18 min · 2.1 MB · 9 checks · 10 notification updates · CPU 2 min · GPS reduced 75% · updates 0.5/min (status 2, times and stops 8) · 85 mAh · phone: GPS 15 min · version 0.23.0 (111)"
+  ]
+}
