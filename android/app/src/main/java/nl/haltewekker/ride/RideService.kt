@@ -442,7 +442,8 @@ class RideService : Service() {
     private fun begin() {
         // (iOS 0.20.7) the battery and data log: what this ride costs
         RideStore.state.value?.let { nl.haltewekker.logs.BatteryLogStore.rideStart(it.startedAt, it.trip.rides.size) }
-        if (intervalMs == 0L) requestLocation(RideGPS.intervalMs(false))
+        // (0.23.1, power P2 and-gps-L9) a new trip started in the last one's 90 s after its last stop asks its GPS at once
+        if (intervalMs == 0L || (intervalMs == RideThrift.FINISHED_MS && RideStore.state.value?.finished != true)) requestLocation(RideGPS.intervalMs(false))
         if (app.store.settings.value.motion) nl.haltewekker.motion.StepMotion.start(this)
         warmSpeech()
         nl.haltewekker.travel.HabitStore.load(this)

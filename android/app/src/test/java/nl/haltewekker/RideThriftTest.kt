@@ -91,4 +91,11 @@ class RideThriftTest {
             nl.haltewekker.ride.RideGPS.intervalMs(false), nl.haltewekker.ride.RideGPS.intervalMs(true))
         assertFalse(RideThrift.FINISHED_MS in keys)
     }
+
+    /** A trip started in the last one's 90 s after its last stop asks its GPS at once (`begin`). */
+    @Test fun newTripAfterTheLastStopAsksItsGps() {
+        val ride = SourceScan.code(java.io.File(nl.haltewekker.travelcore.TravelFiles.root, "android/app/src/main/java/nl/haltewekker/ride/RideService.kt").readText())
+        val begin = ride.substringAfter("private fun begin()").substringBefore("private fun ")
+        assertTrue(begin.contains("intervalMs == RideThrift.FINISHED_MS && RideStore.state.value?.finished != true"))
+    }
 }
