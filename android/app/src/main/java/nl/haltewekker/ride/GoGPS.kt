@@ -22,8 +22,8 @@ object GoGPS {
 
     /**
      * The "interval" Android asks for the watch's rough tier (a key of its own, as `RideAccuracy.REDUCED_MS` is the ride's):
-     * the network provider every [NETWORK_MS] and the passive one, both with a [FILTER] m distance filter, and the GPS chip
-     * at this pace only when there is no network provider.
+     * the network provider every [NETWORK_MS] (second review: with no distance filter, [NETWORK_FILTER]) and the passive one,
+     * and the GPS chip at this pace with a [FILTER] m distance filter only when there is no network provider.
      */
     const val ROUGH_MS = 62_000L
     const val NETWORK_MS = 20_000L
@@ -50,22 +50,61 @@ object GoGPS {
     fun watchRough(leaveIn: Double?, standing: Boolean, suspect: Boolean, walking: Boolean, fast: Boolean = false): Boolean =
         !walking && !fast && rough(leaveIn, standing, suspect)
 
-    /** s the network gets, once the watch went rough, to send a fix; none by then: the best again (`trusted`). */
-    const val HEARD_WITHIN = 30.0
+    /**
+     * (Android only, second review) s: the longest silence trusted on the watch's network rough tier, by the phone's clock
+     * (two of its fixes' time). The network provider is asked with no distance filter there ([NETWORK_FILTER]), so a
+     * standing phone still hears it every 20 s; a provider gone quiet (no Wi-Fi scan, a stub or cache-only provider, no
+     * known masts) can no longer show a move, so the best again.
+     */
+    const val QUIET_MOST = 2 * NETWORK_MS / 1000.0
+    /** m: the watch's rough tier asks the network provider with no distance filter (its fixes are what show you stand). */
+    const val NETWORK_FILTER = 0f
 
     /**
      * (Android only, review fix; not in the shared vectors) [standing] reads "no new fix" as "you didn't move". On iOS the
      * rough fixes are GPS-fused and Motion says "in a vehicle"; on Android the rough tier is the network provider alone,
      * so that holds only while the network sends fixes that can show a move. Trusted: the newest fix that came (`last`,
      * any provider) is usable (better than 200 m: rough cell fixes are dropped by [standing], so they could never end it
-     * while you ride off), and, once rough for [HEARD_WITHIN] s (`roughFor`), a fix came since it went rough (`heard`).
+     * while you ride off), and (second review) with the network provider as the rough tier (`network`) it came at most
+     * [QUIET_MOST] s ago by the phone's clock (`sinceHeard`; null: none heard). Without a network provider the rough tier
+     * is the GPS chip itself (once a minute, 50 m): its silence means you did not move, as on iOS.
      * Not trusted: the best again at the next look, as before P2.
      */
-    fun trusted(last: Fix?, roughFor: Double?, heard: Boolean): Boolean {
+    fun trusted(last: Fix?, sinceHeard: Double?, network: Boolean): Boolean {
         val f = last ?: return false
         if (!(f.accuracy.isFinite() && f.accuracy >= 0 && f.accuracy < MAX_ACCURACY)) return false
-        val r = roughFor ?: return true
-        return heard || r < HEARD_WITHIN
+        if (!network) return true
+        val q = sinceHeard?.takeIf { it.isFinite() } ?: return false
+        return q <= QUIET_MOST
+    }
+
+    /**
+     * (Android only, second review) Where the network's fixes can't show a move (cell-only, 500 m, or it goes quiet), the
+     * watch went rough at a good GPS fix and back to the best at the network's first fix, every 20 s or so, all watch
+     * long. Rough that ended only for that is held off (the best GPS, as before P2) for [HOLD], doubling each time in a
+     * watch, at most [HOLD_MOST]: a few tries a watch, never less GPS than before.
+     */
+    const val HOLD = 5 * 60.0
+    const val HOLD_MOST = 30 * 60.0
+
+    /** The hold: how many times rough ended untrusted this watch, and until when the best GPS is held (phone clock). */
+    data class Hold(val fails: Int = 0, val until: Double? = null) {
+        fun held(now: Double): Boolean = until?.let { now < it } == true
+    }
+
+    /** The hold after `fails` times: [HOLD], doubling, at most [HOLD_MOST]. */
+    fun holdFor(fails: Int): Double = if (fails <= 0) 0.0 else minOf(HOLD_MOST, HOLD * Math.pow(2.0, (fails - 1).toDouble()))
+
+    /** One look's rough tier and hold: rough by [watchRough], trusted ([trusted]) and not held; rough that ends only
+     *  because it is no longer trusted holds the best GPS ([holdFor]). */
+    data class Step(val rough: Boolean, val hold: Hold, val untrusted: Boolean)
+
+    fun step(wasRough: Boolean, hold: Hold, leaveIn: Double?, standing: Boolean, suspect: Boolean, walking: Boolean, fast: Boolean,
+             trusted: Boolean, now: Double): Step {
+        val roughElse = watchRough(leaveIn, standing, suspect, walking, fast)
+        val failed = wasRough && roughElse && !trusted
+        val h = if (failed) Hold(hold.fails + 1, now + holdFor(hold.fails + 1)) else hold
+        return Step(roughElse && trusted && !h.held(now), h, failed)
     }
 
     /**
@@ -95,8 +134,15 @@ object GoGPS {
                      here: nl.haltewekker.travel.WatchedRide.Fix?, now: Double): Double? =
         leaveIn(nl.haltewekker.travel.WatchedRide.watched(ways, live, here, now)?.start, now)
 
-    /** The watch's next look while rough: never sooner than [LOOK_EVERY]; the watch's own pace otherwise. */
-    fun lookWait(base: Double, rough: Boolean): Double = if (rough) maxOf(base, LOOK_EVERY) else base
+    /** The watch's next look while rough: never sooner than [LOOK_EVERY]; the watch's own pace otherwise. (Second review)
+     *  While rough on the network (`quietLeft`: s until its silence is [QUIET_MOST]), never later than that: a network
+     *  gone quiet brings the best GPS back at once, not a look later. */
+    fun lookWait(base: Double, rough: Boolean, quietLeft: Double? = null): Double {
+        if (!rough) return base
+        val w = maxOf(base, LOOK_EVERY)
+        val q = quietLeft?.takeIf { it.isFinite() } ?: return w
+        return minOf(w, maxOf(1.0, q + 0.5))
+    }
 
     /** The field log's line when the watch's GPS goes rough or back to the best. */
     fun line(rough: Boolean): String =

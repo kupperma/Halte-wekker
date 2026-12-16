@@ -114,52 +114,157 @@ class PowerSaveTest {
 
     /**
      * (review fix, Android only) Rough only while the network's fixes can show a move: the newest fix usable (better than
-     * 200 m), and one heard within 30 s of going rough. Rough cell fixes (500 m) after an old good one: the best again.
+     * 200 m), and (second review) on the network's rough tier heard within 40 s by the phone's clock. Rough cell fixes
+     * (500 m) after an old good one: the best again.
      */
     @Test fun goGpsTrustsOnlyUsableNetworkFixes() {
         val good = Fix(900.0, GeoPoint(52.0, 5.0), 30.0, 0.0, -1.0)
         val cell = Fix(990.0, GeoPoint(52.0, 5.0), 500.0, -1.0, -1.0)
-        assertTrue(GoGPS.trusted(good, roughFor = null, heard = false))
-        assertFalse("no fix", GoGPS.trusted(null, null, false))
-        assertFalse("the newest a rough cell fix", GoGPS.trusted(cell, null, true))
-        assertFalse("unknown accuracy", GoGPS.trusted(good.copy(accuracy = -1.0), null, true))
-        assertTrue("rough 20 s, nothing heard yet", GoGPS.trusted(good, 20.0, false))
-        assertFalse("rough 30 s, nothing heard: the network gives nothing", GoGPS.trusted(good, GoGPS.HEARD_WITHIN, false))
-        assertTrue("rough an hour, a fix came since", GoGPS.trusted(good, 3600.0, true))
+        assertTrue(GoGPS.trusted(good, sinceHeard = 2.0, network = true))
+        assertFalse("no fix", GoGPS.trusted(null, 0.0, true))
+        assertFalse("the newest a rough cell fix", GoGPS.trusted(cell, 0.0, true))
+        assertFalse("unknown accuracy", GoGPS.trusted(good.copy(accuracy = -1.0), 0.0, true))
+        assertTrue("heard 40 s ago", GoGPS.trusted(good, GoGPS.QUIET_MOST, true))
+        assertFalse("the network quiet 41 s", GoGPS.trusted(good, GoGPS.QUIET_MOST + 1, true))
+        assertFalse("nothing heard", GoGPS.trusted(good, null, true))
+        assertFalse("NaN is not heard", GoGPS.trusted(good, Double.NaN, true))
+        // without a network provider the rough tier is the GPS chip itself (once a minute, 50 m): its silence is standing
+        assertTrue("GPS rough, quiet an hour", GoGPS.trusted(good, 3600.0, false))
+        assertFalse("GPS rough, a rough fix", GoGPS.trusted(cell, 0.0, false))
+        assertEquals(40.0, GoGPS.QUIET_MOST, 0.0)
+        assertEquals(0f, GoGPS.NETWORK_FILTER, 0f)
         // an old good fix and newer 500 m fixes: standing by the shared rule (they're dropped), but not trusted
         val mine = listOf(good, cell)
         assertTrue(GoGPS.standing(mine, 1000.0))
-        assertFalse(GoGPS.watchRough(3600.0, GoGPS.standing(mine, 1000.0) && GoGPS.trusted(mine.last(), 60.0, true), false, false))
+        assertFalse(GoGPS.watchRough(3600.0, GoGPS.standing(mine, 1000.0) && GoGPS.trusted(mine.last(), 10.0, true), false, false))
         // moving like a bus by the watch's own rule: the best at once
         assertFalse(GoGPS.watchRough(3600.0, true, suspect = false, walking = false, fast = true))
     }
 
     /**
+     * A small watch for the tests below, as `RideService.watchLook` runs it: looks at `GoGPS.lookWait` (every 6 s on the
+     * best GPS, `WaitWatch.EVERY`), the rough tier by `GoGPS.step` with `GoGPS.trusted` on the phone's clock. The GPS
+     * gives a fix every 3 s on the best tier (`gps(t)`, null: none); on the rough tier only the network (`net(t)`, asked
+     * every 20 s, null: none). Returns the looks' rough tier, by time.
+     */
+    private fun watchRun(until: Double, leave: Double, gps: (Double) -> Fix?, net: (Double) -> Fix?): List<Pair<Double, Boolean>> {
+        val fixes = ArrayList<Fix>()
+        var heard: Double? = null
+        var rough = false
+        var hold = GoGPS.Hold()
+        val out = ArrayList<Pair<Double, Boolean>>()
+        var t = 0.0
+        var nextLook = 0.0
+        var nextGps = 0.0
+        var nextNet = 0.0
+        while (t < until) {
+            if (!rough && t >= nextGps) { gps(t)?.let { fixes.add(it); heard = t }; nextGps = t + 3 }
+            if (rough && t >= nextNet) { net(t)?.let { fixes.add(it); heard = t }; nextNet = t + 20 }
+            if (t >= nextLook) {
+                fixes.removeAll { t - it.t > 240 }
+                val last = fixes.lastOrNull()
+                val trusted = GoGPS.trusted(last, heard?.let { t - it }, network = true)
+                val st = GoGPS.step(rough, hold, leave - t, GoGPS.standing(fixes, t), nl.haltewekker.ride.VehicleSpeed.suspect(fixes, t),
+                    walking = false, fast = false, trusted = trusted, now = t)
+                if (!rough && st.rough) nextNet = t + 8           // the network's first fix some seconds after it is asked
+                rough = st.rough; hold = st.hold
+                out.add(t to rough)
+                nextLook = t + GoGPS.lookWait(nl.haltewekker.ride.WaitWatch.EVERY, rough, heard?.let { GoGPS.QUIET_MOST - (t - it) })
+            }
+            t += 1
+        }
+        return out
+    }
+
+    /** The rough stretches of a run: (start, end) by the looks. */
+    private fun stretches(run: List<Pair<Double, Boolean>>): List<Pair<Double, Double>> {
+        val out = ArrayList<Pair<Double, Double>>()
+        var from: Double? = null
+        for ((t, r) in run) {
+            if (r && from == null) from = t
+            if (!r && from != null) { out.add(from to t); from = null }
+        }
+        from?.let { out.add(it to run.last().first) }
+        return out
+    }
+
+    private fun Fix.at(t: Double, metres: Double = 0.0) = Fix(t, GeoPoint(52.0 + metres / 111_195.0, 5.0), accuracy, speed, -1.0)
+
+    /**
      * (review fix) Boarding an earlier bus while rough, with only rough cell fixes (500 m, every 20 s once you move): the
-     * best GPS is back within the plan's 40 s (a look every 15 s). Before, the old good fix kept it rough for up to 4 min.
+     * best GPS is back within the plan's 40 s. Before, the old good fix kept it rough for up to 4 min.
      */
     @Test fun goGpsBoardingUnderRoughNetwork() {
-        fun run(guard: Boolean): Double? {
-            val fixes = ArrayList<Fix>()
-            fixes.add(Fix(0.0, GeoPoint(52.0, 5.0), 20.0, 0.0, -1.0))       // the last good GPS fix, then rough
-            val roughAt = 5.0
-            fixes.add(Fix(8.0, GeoPoint(52.0, 5.0), 150.0, -1.0, -1.0))     // the network's first fix at the stop: usable
-            val board = 30.0                                                 // you board, the bus goes 10 m/s
-            var look = roughAt
-            while (look < 600.0) {
-                // the network's fixes after boarding: 500 m, one every 20 s (each moved more than 50 m)
-                var n = board + 20
-                while (n <= look) { if (fixes.none { it.t == n }) fixes.add(Fix(n, GeoPoint(52.0 + (n - board) * 10 / 111_195.0, 5.0), 500.0, -1.0, -1.0)); n += 20 }
-                val mine = fixes.sortedBy { it.t }
-                val trusted = !guard || GoGPS.trusted(mine.last(), look - roughAt, mine.any { it.t > roughAt })
-                if (!GoGPS.watchRough(3600.0, GoGPS.standing(mine, look) && trusted, false, false)) return look - board
-                look += GoGPS.LOOK_EVERY
-            }
-            return null
-        }
-        val back = run(guard = true)!!
+        val board = 300.0
+        val wifi = Fix(0.0, GeoPoint(52.0, 5.0), 40.0, -1.0, -1.0)
+        val gpsFix = Fix(0.0, GeoPoint(52.0, 5.0), 10.0, 0.0, -1.0)
+        val run = watchRun(900.0, 3600.0, gps = { t -> gpsFix.at(t, if (t < board) 0.0 else (t - board) * 10) },
+            net = { t -> if (t < board) wifi.at(t) else Fix(t, GeoPoint(52.0 + (t - board) * 10 / 111_195.0, 5.0), 500.0, -1.0, -1.0) })
+        assertTrue("rough while standing", run.any { (t, r) -> r && t < board })
+        val back = run.first { (t, r) -> t >= board && !r }.first - board
         assertTrue("the best again $back s after boarding", back in 0.0..40.0)
-        assertTrue("without the guard: ${run(false)} s", (run(guard = false) ?: 999.0) > 120.0)
+    }
+
+    /**
+     * (second review) The network goes quiet after one fix on the rough tier (no Wi-Fi scan, a stub provider, no known
+     * masts) and you board: the best GPS is back within 40 s of the last fix it heard, never minutes later, and five
+     * minutes of silence never stay rough.
+     */
+    @Test fun goGpsQuietNetworkNeverStaysRough() {
+        val gpsFix = Fix(0.0, GeoPoint(52.0, 5.0), 10.0, 0.0, -1.0)
+        val wifi = Fix(0.0, GeoPoint(52.0, 5.0), 40.0, -1.0, -1.0)
+        var lastNet: Double? = null
+        val run = watchRun(900.0, 3600.0, gps = { t -> gpsFix.at(t) },
+            net = { t -> if (lastNet == null) { lastNet = t; wifi.at(t) } else null })
+        val parts = stretches(run)
+        val backAt = parts.first().second
+        // boarding right after the network's last fix: the best GPS within 40 s of it (the look comes when it turns 40 s)
+        assertTrue("back ${backAt - lastNet!!} s after the network's last fix", backAt - lastNet!! <= GoGPS.QUIET_MOST + 1)
+        // a quiet network never stays rough: each later try ends within 40 s of the last GPS fix, then held
+        assertTrue("$parts", parts.all { (a, b) -> b - a <= GoGPS.QUIET_MOST + 10 })
+        assertTrue("$parts", parts.size in 2..3)
+        assertTrue(parts.zipWithNext().all { (a, b) -> b.first - a.second >= GoGPS.HOLD })
+    }
+
+    /**
+     * (second review) Where the network gives only cell fixes (500 m) and the GPS good ones (20 m), the watch went rough
+     * at a GPS fix and back at the network's first fix, about every 21 s all watch long. Now rough that ended untrusted
+     * holds the best GPS (5 minutes, doubling, at most 30): a few switches in a 3-hour watch.
+     */
+    @Test fun goGpsCellOnlyNetworkSwitchesAFewTimes() {
+        val gpsFix = Fix(0.0, GeoPoint(52.0, 5.0), 20.0, 0.0, -1.0)
+        val cell = Fix(0.0, GeoPoint(52.0, 5.0), 500.0, -1.0, -1.0)
+        val run = watchRun(3 * 3600.0, 4 * 3600.0, gps = { t -> gpsFix.at(t) }, net = { t -> cell.at(t) })
+        val tries = stretches(run).size
+        assertTrue("$tries tries", tries in 2..9)
+        assertTrue(stretches(run).all { (a, b) -> b - a <= 30 })
+        assertEquals(GoGPS.HOLD, GoGPS.holdFor(1), 0.0)
+        assertEquals(2 * GoGPS.HOLD, GoGPS.holdFor(2), 0.0)
+        assertEquals(GoGPS.HOLD_MOST, GoGPS.holdFor(10), 0.0)
+        assertEquals(0.0, GoGPS.holdFor(0), 0.0)
+        // a good network (Wi-Fi, 40 m, every 20 s): rough all along, never held
+        val wifi = Fix(0.0, GeoPoint(52.0, 5.0), 40.0, -1.0, -1.0)
+        val good = watchRun(3600.0, 4 * 3600.0, gps = { t -> gpsFix.at(t) }, net = { t -> wifi.at(t) })
+        assertEquals(1, stretches(good).size)
+        assertTrue(good.all { it.second })
+    }
+
+    /** (second review) The hold: only rough that ended because it was no longer trusted; never more rough than before. */
+    @Test fun goGpsHoldOnlyForUntrusted() {
+        val h0 = GoGPS.Hold()
+        // moved (not standing): the best, no hold
+        val moved = GoGPS.step(true, h0, 3600.0, standing = false, suspect = false, walking = false, fast = false, trusted = true, now = 100.0)
+        assertFalse(moved.rough); assertEquals(h0, moved.hold); assertFalse(moved.untrusted)
+        // 12 minutes before you leave: the best, no hold
+        assertEquals(h0, GoGPS.step(true, h0, 600.0, true, false, false, false, false, 100.0).hold)
+        // untrusted while rough: held for 5 minutes
+        val held = GoGPS.step(true, h0, 3600.0, true, false, false, false, false, 100.0)
+        assertFalse(held.rough); assertTrue(held.untrusted); assertEquals(1, held.hold.fails)
+        assertFalse(GoGPS.step(false, held.hold, 3600.0, true, false, false, false, true, 100.0 + GoGPS.HOLD - 1).rough)
+        assertTrue(GoGPS.step(false, held.hold, 3600.0, true, false, false, false, true, 100.0 + GoGPS.HOLD).rough)
+        // never rough where the rule without the hold says not
+        for (st in listOf(true, false)) for (tr in listOf(true, false)) for (lead in listOf(300.0, 3600.0))
+            if (!GoGPS.watchRough(lead, st && tr, false, false)) assertFalse(GoGPS.step(true, h0, lead, st, false, false, false, tr, 0.0).rough)
     }
 
     /** The watch's rough tier has a key of its own (not the ride's rough tier), and its log labels it cheap (100 m). */
@@ -176,6 +281,11 @@ class PowerSaveTest {
         assertEquals(15.0, GoGPS.lookWait(nl.haltewekker.ride.WaitWatch.EVERY, rough = true), 0.0)
         assertEquals(30.0, GoGPS.lookWait(30.0, rough = true), 0.0)
         for (w in listOf(6.0, 8.0, 15.0, 30.0)) assertEquals(w, GoGPS.lookWait(w, rough = false), 0.0)
+        // (second review) on the network's rough tier, never later than its silence turns 40 s
+        assertEquals(15.0, GoGPS.lookWait(6.0, true, quietLeft = 30.0), 0.0)
+        assertEquals(10.5, GoGPS.lookWait(6.0, true, quietLeft = 10.0), 0.0)
+        assertEquals(1.0, GoGPS.lookWait(6.0, true, quietLeft = -5.0), 0.0)
+        assertEquals(6.0, GoGPS.lookWait(6.0, false, quietLeft = -5.0), 0.0)
     }
 
     /**

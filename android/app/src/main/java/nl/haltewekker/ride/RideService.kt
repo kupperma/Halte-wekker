@@ -202,8 +202,8 @@ class RideService : Service() {
     private var etaAt = 0.0
 
     private val listener = LocationListener { onLocation(it) }
-    /** (review fix) The fixes kept so far, counted (`GoGPS.trusted`: did one come since the watch went rough?). */
-    private var fixSeq = 0L
+    /** (second review) When the newest fix kept came in, by the phone's clock (`GoGPS.trusted`: the network gone quiet?). */
+    private var heardAt: Double? = null
     // (0.23.1, power P2 and-gps-L5) the network provider beside the best GPS, as its backup only (`RideThrift.networkWanted`):
     // a listener of its own, whether it's asked now, may be asked (the best tier with a network provider), its pace and
     // filter, whether the GPS chip is asked, the last GPS fix of 60 m or better, and the wait for 15 s without one
@@ -554,8 +554,11 @@ class RideService : Service() {
             val gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER)
             if (gps && (!(reduced || rough) || !network))
                 lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, ms, minMetres, listener, Looper.getMainLooper())
+            // (second review) the watch's rough tier hears the network with no distance filter: a standing phone still
+            // gets a fix every 20 s, so its silence can tell (`GoGPS.trusted`)
             if (network && (reduced || rough))
-                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, if (reduced) 20_000L else GoGPS.NETWORK_MS, minMetres, listener, Looper.getMainLooper())
+                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, if (reduced) 20_000L else GoGPS.NETWORK_MS,
+                    if (rough) GoGPS.NETWORK_FILTER else minMetres, listener, Looper.getMainLooper())
             if (reduced || rough) lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 10_000L, 0f, listener, Looper.getMainLooper())
             // (0.23.1, power P2 and-gps-L5) the best tier: the network provider as the GPS's backup (`applyNet`)
             netBackup = network && !(reduced || rough)
@@ -621,7 +624,7 @@ class RideService : Service() {
         // (0.23.1, power P2 and-gps-L5) a good GPS fix: the network provider rests for 15 s
         if (loc.provider == LocationManager.GPS_PROVIDER && RideThrift.goodGps(fix.accuracy)) heardGoodGps(now)   // (the phone's clock, not the fix's)
         fixes.addLast(fix)
-        fixSeq++
+        heardAt = now
         // (A7) 4 minutes kept: the moment you left the stop and the stopping patterns look that far back
         while (fixes.isNotEmpty() && now - fixes.first().t > 240) fixes.removeFirst()
         // (travel S6a, SPEC 3.4) the docked trip's look for the core on each fix (at most every 5 s): `Reach.best` reads these
@@ -3423,7 +3426,7 @@ class RideService : Service() {
         lookJob?.cancel(); lookJob = null                                       // the watching looks for it instead
         val (st, line) = WaitWatch.begin(watch, Iso.now(), nl.haltewekker.friends.FriendChats.foreground)
         watch = st; watchDest = r.destId
-        watchRough = false; roughAt = null; roughLogged = false
+        watchRough = false; roughHold = GoGPS.Hold(); roughLogged = false; untrustLogged = false
         waitLook.reset()
         gateToldAt = null; heldLogged = null
         FieldLog.ride(line)
@@ -3444,9 +3447,11 @@ class RideService : Service() {
 
     /** (0.23.1, power P2) The watch's GPS is rough now (`GoGPS`): for its field log line and the looks' pace. */
     private var watchRough = false
-    /** (review fix) Since when it is rough (the phone's clock), and the fixes counted then (`GoGPS.trusted`: one since?). */
-    private var roughAt: Double? = null
-    private var roughSeq = 0L
+    /** (second review) The best GPS held after rough ended untrusted (`GoGPS.Hold`), and its field log note once a watch. */
+    private var roughHold = GoGPS.Hold()
+    private var untrustLogged = false
+    /** (second review) The watch's rough tier hears the network provider (`GoGPS.trusted`), for the look's wait too. */
+    private var roughByNetwork = true
     private var roughLoggedAt = 0.0
     private var roughLogged = false
     private var standState = StandingWith.State()
@@ -3510,7 +3515,7 @@ class RideService : Service() {
         nl.haltewekker.logs.BatteryLogStore.watchEnd(nl.haltewekker.logs.PowerReport.BEFORE_TRIP)
         val was = watchDest
         watch = st; watchDest = null
-        watchRough = false; roughAt = null; roughLogged = false
+        watchRough = false; roughHold = GoGPS.Hold(); roughLogged = false; untrustLogged = false
         watchOff(Iso.now())                 // (travel S1a) the core's watch ends with it
         watchAsked.clear(); fedAsked.clear(); boardAsked.clear(); fedPacedAt = null
         lastGate = null
@@ -3710,15 +3715,22 @@ class RideService : Service() {
         // (review fix) when you leave by the watched way alone (`GoGPS.watchLeaveIn`, iOS `GoStore.best`), not the soonest
         // of all the request's ways (a way that left kept it from ever going rough); and (Android) standing only while the
         // network's fixes can show a move (`GoGPS.trusted`), never while moving like a bus or train (`fast`)
-        val trusted = GoGPS.trusted(last, roughAt?.let { now - it }, fixSeq > roughSeq)
-        val rough = GoGPS.watchRough(GoGPS.watchLeaveIn(r.ways, WaitStore.live.value, here, now), GoGPS.standing(mine, now) && trusted, suspect,
-            walking = hint == WaitStart.Hint.AFOOT || hint == WaitStart.Hint.VEHICLE, fast = fast)
-        if (rough != watchRough) { watchRough = rough; roughAt = if (rough) now else null; roughSeq = fixSeq }
-        // the field log: the GPS as it is now when that changed, at most once a minute (where the network gives only
-        // rough fixes it can go back and forth)
+        // (second review) trusted only on a fix heard within 40 s on the network's rough tier (asked with no distance
+        // filter, so a standing phone hears it every 20 s); rough that ended only because it wasn't trusted holds the best
+        // GPS for 5 minutes, doubling each time in a watch (`GoGPS.step`): a few tries a watch where the network can't tell
+        roughByNetwork = try { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) } catch (_: Exception) { true }
+        val trusted = GoGPS.trusted(last, heardAt?.let { now - it }, roughByNetwork)
+        val step = GoGPS.step(watchRough, roughHold, GoGPS.watchLeaveIn(r.ways, WaitStore.live.value, here, now), GoGPS.standing(mine, now),
+            suspect, walking = hint == WaitStart.Hint.AFOOT || hint == WaitStart.Hint.VEHICLE, fast = fast, trusted = trusted, now = now)
+        val rough = step.rough
+        watchRough = rough; roughHold = step.hold
+        // the field log: the GPS as it is now when that changed, at most once a minute; the note that the network can't
+        // tell you stand once a watch
         if (rough != roughLogged && now - roughLoggedAt >= 60) {
             roughLogged = rough; roughLoggedAt = now
-            FieldLog.ride(GoGPS.line(rough) + if (!rough && !trusted) " (the network's fixes can't tell you stand)" else "")
+            val note = !rough && step.untrusted && !untrustLogged
+            if (note) untrustLogged = true
+            FieldLog.ride(GoGPS.line(rough) + if (note) " (the network's fixes can't tell you stand)" else "")
         }
         requestLocation(if (suspect) 1_000L else if (rough) GoGPS.ROUGH_MS else 3_000L)
         val stretch = VehicleSpeed.stretch(sinceEnd, now, WaitStart.WINDOW)
@@ -3797,7 +3809,8 @@ class RideService : Service() {
         }
         watch = WaitWatch.paced(watch, fast, moving, key, now)
         // (0.23.1, power P2) while the GPS is rough you stand long before you leave: a look every 15 s (`GoGPS.lookWait`)
-        return GoGPS.lookWait(WaitWatch.nextLook(watch, fast, out.progress, now), watchRough)
+        return GoGPS.lookWait(WaitWatch.nextLook(watch, fast, out.progress, now), watchRough,
+            if (roughByNetwork) heardAt?.let { GoGPS.QUIET_MOST - (Iso.now() - it) } else null)
     }
 
     /** (travel S2b) The docked ride the last held look logged ("the dock holds"), once per ride. */
