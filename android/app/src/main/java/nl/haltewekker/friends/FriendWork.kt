@@ -31,8 +31,10 @@ object FriendWork {
 
 class FriendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        nl.haltewekker.logs.BatteryLogStore.wake("friends")      // (0.23.0, power P1 M4) counted only
         FriendStore.init(applicationContext)
         try { FriendStore.syncAndWait(FriendStore.Why.AUTO) } catch (_: Exception) {}
+        nl.haltewekker.logs.BatteryLogStore.flushNow()
         return Result.success()
     }
 }

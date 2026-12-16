@@ -82,19 +82,25 @@ object Works {
 
 class PlanWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result {
-        Notifications.sweep(applicationContext)
-        // (0.21.5) the calendar links first (at most every 30 minutes): a changed one plans every day again
-        val links = nl.haltewekker.school.CalLinkStore.refresh(applicationContext)
-        SchoolAlarm.refresh(applicationContext, force = links || inputData.getBoolean("force", false))
-        return Result.success()
+        nl.haltewekker.logs.BatteryLogStore.wake("refresh")      // (0.23.0, power P1 M4) counted only
+        try {
+            Notifications.sweep(applicationContext)
+            // (0.21.5) the calendar links first (at most every 30 minutes): a changed one plans every day again
+            val links = nl.haltewekker.school.CalLinkStore.refresh(applicationContext)
+            SchoolAlarm.refresh(applicationContext, force = links || inputData.getBoolean("force", false))
+            return Result.success()
+        } finally { nl.haltewekker.logs.BatteryLogStore.flushNow() }
     }
 }
 
 class CalendarWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result {
-        SchoolAlarm.refresh(applicationContext, force = true)
-        if (SchoolAlarm.config.value.on) Works.watchCalendar(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
-        return Result.success()
+        nl.haltewekker.logs.BatteryLogStore.wake("calendar")     // (0.23.0, power P1 M4) counted only
+        try {
+            SchoolAlarm.refresh(applicationContext, force = true)
+            if (SchoolAlarm.config.value.on) Works.watchCalendar(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
+            return Result.success()
+        } finally { nl.haltewekker.logs.BatteryLogStore.flushNow() }
     }
 }
 
@@ -108,6 +114,7 @@ class BootReceiver : BroadcastReceiver() {
                 Regions.update(context)
                 Works.update(context)
                 if (SchoolAlarm.config.value.on) Works.soon(context)
+                nl.haltewekker.logs.BatteryLogStore.wake("boot", soon = true)        // (0.23.0, power P1 M4) counted after, only
             }
         }
     }

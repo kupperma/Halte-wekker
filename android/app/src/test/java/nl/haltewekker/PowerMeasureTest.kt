@@ -368,4 +368,36 @@ class PowerMeasureTest {
         assertEquals(1, again.watches.size)
         assertEquals(mapOf("widget" to 1), again.days.last().wakes.toMap())
     }
+
+    /** The phone's raw meters (milliseconds for a time) as the log keeps them: seconds, counts, bytes; nothing else. */
+    @Test fun osMetersReading() {
+        val r = nl.haltewekker.logs.OsMeters.reading(mapOf("gps" to 90_000.0, "cpu" to 1_500.0, "alarms" to 7.0, "cellular" to 2048.0,
+            "radio" to -1.0, "audio" to Double.NaN, "somethingElse" to 5.0))
+        assertEquals(mapOf("gps" to 90.0, "cpu" to 1.5, "alarms" to 7.0, "cellular" to 2048.0), r.toMap())
+        assertTrue(nl.haltewekker.logs.OsMeters.reading(emptyMap()).isEmpty())
+    }
+
+    /** The meters read just before a ride starts count to the day only; those read at its end to the ride too. */
+    @Test fun metersBeforeARideAreTheDays() {
+        val l = BatteryLog({ null }, {}, zone, app = "0.23.0 (111)")
+        l.os(mapOf("gps" to 100.0), base)
+        l.os(mapOf("gps" to 160.0), base + 60)                   // before the ride: 60 s, the day's
+        l.rideStart(base + 60, 0.9, true)
+        l.os(mapOf("gps" to 400.0), base + 900)                  // at its end: 240 s, the ride's and the day's
+        val r = l.rideEnd(base + 900, 0.88, true, 1)!!
+        assertEquals(240.0, r.os["gps"]!!, 1e-9)
+        assertEquals(300.0, l.snapshot(base + 901).days.last().os["gps"]!!, 1e-9)
+    }
+
+    /** A watch's end for another kind (the look's, after a watch before a trip began) leaves the watch on. */
+    @Test fun watchEndOfAnotherKind() {
+        val l = BatteryLog({ null }, {}, zone, app = "0.23.0 (111)")
+        l.watchStart(PowerReport.AUTO_LOOK, base)
+        val ended = l.watchStart(PowerReport.BEFORE_TRIP, base + 30)
+        assertEquals(PowerReport.AUTO_LOOK, ended?.kind)
+        assertNull(l.watchEnd(base + 31, kind = PowerReport.AUTO_LOOK))
+        assertTrue(l.watching)
+        assertEquals(PowerReport.BEFORE_TRIP, l.watchEnd(base + 90, kind = PowerReport.BEFORE_TRIP)?.kind)
+        assertFalse(l.watching)
+    }
 }

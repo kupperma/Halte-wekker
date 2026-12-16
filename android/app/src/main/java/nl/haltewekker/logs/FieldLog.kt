@@ -56,6 +56,9 @@ object FieldLog {
 
     val entries: List<FieldEntry> get() = synchronized(lock) { list.toList() }
 
+    /** (0.23.0) Read from this phone: lines added now are kept (before, the log read later replaces them). */
+    val ready: Boolean get() = synchronized(lock) { file != null }
+
     fun add(kind: FieldEntry.Kind, text: String, at: Double = System.currentTimeMillis() / 1000.0) {
         synchronized(lock) {
             list.add(0, FieldEntry(at, kind, text))

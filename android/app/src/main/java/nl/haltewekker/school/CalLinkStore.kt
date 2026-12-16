@@ -53,8 +53,10 @@ object CalLinkStore {
     private val parsed = HashMap<String, Pair<Long, Ics.Calendar>>()
 
     private val client: OkHttpClient by lazy {
-        // no redirect from HTTPS down to HTTP; nothing logs the address
-        OkHttpClient.Builder().followSslRedirects(false).connectTimeout(15, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build()
+        // no redirect from HTTPS down to HTTP; nothing logs the address ((0.23.0) the battery and data log counts only
+        // its kind, "calendar links", and its bytes)
+        OkHttpClient.Builder().followSslRedirects(false).connectTimeout(15, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS)
+            .eventListenerFactory(nl.haltewekker.logs.BatteryLogStore.listenerFor(nl.haltewekker.logs.CostKind.CALENDAR)).build()
     }
 
     fun load(c: Context) {

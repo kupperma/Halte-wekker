@@ -9,6 +9,11 @@ import androidx.core.content.ContextCompat
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != RideService.ACTION_BACKUP) return
+        // (0.23.0, power P1 M4) the wake counted after all of it (counting never throws)
+        try { fire(context) } finally { nl.haltewekker.logs.BatteryLogStore.wake("alarm", soon = true) }
+    }
+
+    private fun fire(context: Context) {
         RideStore.load(context)
         if (RideStore.state.value == null) return
         try {
