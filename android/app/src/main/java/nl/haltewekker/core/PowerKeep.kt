@@ -9,7 +9,10 @@ import kotlin.math.floor
  * own trip and arrival answers, its change board and the look after leaving a place ask as before.
  */
 object PowerKeep {
-    /** s a stop's board (`Transit.board`) is handed out again (and-net-L19): the home, the dock and FromStop share it. */
+    /**
+     * s a stop's board (`Transit.board`) is handed out again (and-net-L19): kept per stop, an ask for as many departures or
+     * fewer shares it ([board]), so the home, Nearby, FromStop and the school checks do.
+     */
     const val BOARD = 25.0
     /** s the stops around a spot (`Transit.nearStops`) are kept: stops don't move (and-net-L19). */
     const val NEAR_STOPS = 3600.0
@@ -22,6 +25,16 @@ object PowerKeep {
 
     /** An answer `age` s old (null: none) is still good for `keep` s. */
     fun fresh(age: Double?, keep: Double): Boolean = age != null && age.isFinite() && age >= 0 && age < keep
+
+    /** (review fix) A kept list answer: when (`at`), for how many asked (`n`), and what came (soonest first). */
+    data class Kept<T>(val at: Double, val n: Int, val list: List<T>)
+
+    /**
+     * A stop's kept board for an ask of `n` departures: one that asked for at least `n`, still fresh for `keep` s, its
+     * first `n` (the soonest, as the answer to `n` would be); else null (ask).
+     */
+    fun <T> board(kept: Kept<T>?, n: Int, now: Double, keep: Double): List<T>? =
+        kept?.takeIf { it.n >= n && fresh(now - it.at, keep) }?.list?.take(n)
 
     /** The square (about [CELL] m) a spot is in, as a key; and its middle, where the stops are asked around. */
     fun cell(p: GeoPoint): Pair<String, GeoPoint> {

@@ -51,11 +51,18 @@ object RideThrift {
      * `goodAge`: seconds since the last GPS fix of 60 m or better (null: none yet); `near`: near the stop (`RideNet.near`),
      * or a ride's wake not known: the network as before. Else only before the first good fix, and after 15 s without one.
      */
-    fun networkWanted(gps: Boolean, goodAge: Double?, near: Boolean): Boolean {
+    fun networkWanted(gps: Boolean, goodAge: Double?, near: Boolean, quiet: Double = NET_QUIET): Boolean {
         if (!gps || near) return true
         val a = goodAge ?: return true
-        return !(a.isFinite() && a < NET_QUIET)
+        return !(a.isFinite() && a < quiet)
     }
+
+    /**
+     * (review fix) The wait without a good GPS fix before the network is asked again, for the GPS asked every
+     * `gpsMs`: 15 s, or the GPS's own gap and 10 s more when that is longer (the far tier's fix every 25 s: 35 s), so the
+     * network isn't asked again between two of its fixes (it was, every 25 s: no saving, only churn).
+     */
+    fun netQuiet(gpsMs: Long): Double = maxOf(NET_QUIET, gpsMs / 1000.0 + 10.0)
 
     /** A GPS fix that makes the network's fixes useless for the next 15 s. */
     fun goodGps(accuracy: Double): Boolean = accuracy.isFinite() && accuracy >= 0 && accuracy <= NET_GOOD
@@ -64,10 +71,42 @@ object RideThrift {
 
     /**
      * Dead reckoning runs only on the best GPS: not on the far tier (a fix every 25 s), the reduced one (the network
-     * provider) or waiting at a change. Those hold only far from the stop and end by time on the ride's tick; once the
-     * best is back the reckoning's next step (every 5 s) guesses again from your last good fix, as before.
+     * provider) or waiting at a change, while [reckonMayPause] (`mayPause`) says its time rule could not ring there; once
+     * it could, or the best is back, the reckoning's next step (every 5 s) guesses again from your last good fix, as before.
      */
-    fun reckons(roughGPS: Boolean, reducedGPS: Boolean, changeLowGPS: Boolean): Boolean = !roughGPS && !reducedGPS && !changeLowGPS
+    fun reckons(roughGPS: Boolean, reducedGPS: Boolean, changeLowGPS: Boolean, mayPause: Boolean): Boolean =
+        !(roughGPS || reducedGPS || changeLowGPS) || !mayPause
+
+    /** m of room on top of the time rule's reach before the reckoning may pause (as `RideNet.NEAR_MARGIN`). */
+    const val RECKON_ROOM = RideNet.NEAR_MARGIN
+    /**
+     * m/s no train or bus goes faster than (a high-speed line's 300 km/h; a bus on the motorway with room): the bound of
+     * how far you can have gone since your last good fix (a reckoned place can follow the vehicle's own GPS, which is
+     * where it really is, so the reckoning's own top speed is not a bound there).
+     */
+    const val BOUND_TRAIN = 85.0
+    const val BOUND_BUS = 35.0
+
+    /**
+     * (review fix: never later) A cheap tier may pause the reckoning only while its time rule could not ring, whatever the
+     * wake setting: a reckoned place rings only by the time rule (`DeadReckon.decide`, your minutes even with wake by
+     * distance), and that rule needs the distance left within its reach (your minutes, learned ones included, at the top
+     * speed: `WakeRule.reach`). So: the nearest you can be by your last good fix (`goodMetres` from the stop, less its
+     * accuracy and [BOUND_TRAIN] / [BOUND_BUS] (or its own speed, if faster) over its age and two steps) is more than that
+     * reach and [RECKON_ROOM] more (the route's side step, the timetable's 50 m);
+     * and the stop is not within 10 minutes (or your minutes and a step, if more) by its live time. Anything not known:
+     * it reckons, as before.
+     */
+    fun reckonMayPause(secondsToStop: Double?, goodMetres: Double?, goodAccuracy: Double?, goodAge: Double?, goodSpeed: Double?,
+                       minutes: Int, isTrain: Boolean): Boolean {
+        if (secondsToStop != null && (!secondsToStop.isFinite() || secondsToStop <= maxOf(RideNet.NEAR_WITHIN, minutes * 60.0 + 2 * DeadReckon.EVERY))) return false
+        val d = goodMetres?.takeIf { it.isFinite() && it >= 0 } ?: return false
+        val a = goodAccuracy?.takeIf { it.isFinite() && it >= 0 } ?: return false
+        val age = goodAge?.takeIf { it.isFinite() && it >= 0 } ?: return false
+        val top = maxOf(if (isTrain) BOUND_TRAIN else BOUND_BUS, goodSpeed?.takeIf { it.isFinite() && it > 0 } ?: 0.0)
+        val nearest = d - a - top * (age + 2 * DeadReckon.EVERY)
+        return nearest > WakeRule.reach(isTrain, minutes) + RECKON_ROOM
+    }
 
     // MARK: (and-gps-L9, iOS `GPSPolicy` .finished -> .off) GPS off after the last stop
 

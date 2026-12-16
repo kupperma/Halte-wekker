@@ -435,7 +435,12 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
             if (day != null) { trainDay = day } else { whenAt = at; arriveBy = by; trips = emptyList(); selected = null; again++ }
         }
         // a tick each 15 s: trips that have left go grey (travel S8a: the core judges the rows again at the new time)
-        nl.haltewekker.ui.WhileShown(Unit) { now = Iso.now(); while (true) { delay(15_000); now = Iso.now(); if (asked) nl.haltewekker.ui.PlanCore.reread(whenAt, arriveBy, now) } }   // (0.23.1) only on screen
+        // (0.23.1) only on screen; (review fix) shown again: the rows judged again at once, so a trip that left while the
+        // screen was away is not takeable for those 15 s
+        nl.haltewekker.ui.WhileShown(Unit) {
+            now = Iso.now(); if (asked) nl.haltewekker.ui.PlanCore.reread(whenAt, arriveBy, now)
+            while (true) { delay(15_000); now = Iso.now(); if (asked) nl.haltewekker.ui.PlanCore.reread(whenAt, arriveBy, now) }
+        }
         return
     }
     // (0.22.0, iOS 0.55.0, concept T2 "Leave-in hero") the dock, open: the chosen trip page (`ChosenTripPage`). The same

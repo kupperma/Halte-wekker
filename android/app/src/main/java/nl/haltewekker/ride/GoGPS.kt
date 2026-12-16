@@ -44,9 +44,29 @@ object GoGPS {
 
     /**
      * (Android) The watch's rough tier, with the step detector's walking (when on) as moving too: a walk to the stop
-     * brings the best at once, before the rough fixes show it.
+     * brings the best at once, before the rough fixes show it. (Review fix) Moving like a bus or train by the watch's own
+     * rule (`fast`: `WaitStart.movingRule`) brings the best at once too.
      */
-    fun watchRough(leaveIn: Double?, standing: Boolean, suspect: Boolean, walking: Boolean): Boolean = !walking && rough(leaveIn, standing, suspect)
+    fun watchRough(leaveIn: Double?, standing: Boolean, suspect: Boolean, walking: Boolean, fast: Boolean = false): Boolean =
+        !walking && !fast && rough(leaveIn, standing, suspect)
+
+    /** s the network gets, once the watch went rough, to send a fix; none by then: the best again (`trusted`). */
+    const val HEARD_WITHIN = 30.0
+
+    /**
+     * (Android only, review fix; not in the shared vectors) [standing] reads "no new fix" as "you didn't move". On iOS the
+     * rough fixes are GPS-fused and Motion says "in a vehicle"; on Android the rough tier is the network provider alone,
+     * so that holds only while the network sends fixes that can show a move. Trusted: the newest fix that came (`last`,
+     * any provider) is usable (better than 200 m: rough cell fixes are dropped by [standing], so they could never end it
+     * while you ride off), and, once rough for [HEARD_WITHIN] s (`roughFor`), a fix came since it went rough (`heard`).
+     * Not trusted: the best again at the next look, as before P2.
+     */
+    fun trusted(last: Fix?, roughFor: Double?, heard: Boolean): Boolean {
+        val f = last ?: return false
+        if (!(f.accuracy.isFinite() && f.accuracy >= 0 && f.accuracy < MAX_ACCURACY)) return false
+        val r = roughFor ?: return true
+        return heard || r < HEARD_WITHIN
+    }
 
     /**
      * Standing, by your fixes (newest last): none of the last 3 minutes with a speed of 2 m/s or more, and none further
@@ -62,8 +82,18 @@ object GoGPS {
         return recent.none { Geo.metres(it.p, last.p) > SPREAD + maxOf(it.accuracy, last.accuracy) }
     }
 
-    /** When you leave: the soonest start of the watched ways (null: none). The soonest, so any way near brings the best. */
-    fun leaveIn(starts: List<Double>, now: Double): Double? = starts.filter { it.isFinite() }.minOrNull()?.let { it - now }
+    /**
+     * When you leave: the start of the way the watch waits for (null: none). (Review fix) The watched way alone (the one
+     * the core and the watch's asks anchor on: `WatchedRide.watched`, the first not left), as iOS keys on `GoStore.best`:
+     * a way of the request that already left, or another one leaving sooner, no longer keeps the best GPS on all watch
+     * long. An earlier bus may be seen 20-40 s later (PLAN 1.2); you moving brings the best at once.
+     */
+    fun leaveIn(watchedStart: Double?, now: Double): Double? = watchedStart?.takeIf { it.isFinite() }?.let { it - now }
+
+    /** [leaveIn] of a watch request's ways: the watched one's start (`WatchedRide.watched`). */
+    fun watchLeaveIn(ways: List<nl.haltewekker.data.DoorTrip>, live: Map<String, nl.haltewekker.travel.DockFresh.Live>,
+                     here: nl.haltewekker.travel.WatchedRide.Fix?, now: Double): Double? =
+        leaveIn(nl.haltewekker.travel.WatchedRide.watched(ways, live, here, now)?.start, now)
 
     /** The watch's next look while rough: never sooner than [LOOK_EVERY]; the watch's own pace otherwise. */
     fun lookWait(base: Double, rough: Boolean): Double = if (rough) maxOf(base, LOOK_EVERY) else base

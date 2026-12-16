@@ -11,6 +11,7 @@ import nl.haltewekker.travelcore.TravelFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -90,9 +91,43 @@ class PowerKeepTest {
         l.request(CostKind.PLAN, 1000, t + 1); l.flush(t + 2); assertEquals("a request", 1, writes)
         l.flush(t + 3); assertEquals("nothing new", 1, writes)
         l.gps("trip", GPSMode.BEST, GPSReason.RIDE, t + 4); l.flush(t + 5); assertEquals(2, writes)
-        l.flush(t + 65); assertEquals("GPS time went on", 3, writes)
-        l.gps("trip", null, null, t + 66); l.flush(t + 67); assertEquals(4, writes)
-        l.flush(t + 600); assertEquals("GPS off, nothing new", 4, writes)
+        // (review fix, as the shared rule `logWrite.due` and iOS) the planned write (not urgent): GPS time alone at most
+        // every 5 minutes ("only GPS time went on, 2 minutes on": not written)
+        assertNull(l.flush(t + 65, front = false, urgent = false)); assertEquals("GPS time alone, a minute on", 2, writes)
+        l.flush(t + 125, front = false, urgent = false); assertEquals("2 minutes on", 2, writes)
+        l.flush(t + 305, front = false, urgent = false); assertEquals("5 minutes on", 3, writes)
+        // an event: 2 minutes after the last write behind the screen (30 s in front); held, and when to try again
+        l.gps("trip", null, null, t + 306)
+        assertEquals(119.0, l.flush(t + 306, front = false, urgent = false)!!, 0.001); assertEquals(3, writes)
+        assertEquals(29.0, l.flush(t + 306, front = true, urgent = false)!!, 0.001); assertEquals(3, writes)
+        l.flush(t + 425, front = false, urgent = false); assertEquals(4, writes)
+        l.flush(t + 1000, front = false, urgent = false); assertEquals("GPS off, nothing new", 4, writes)
+        l.flush(t + 1001); assertEquals("urgent, nothing new: nothing", 4, writes)
+        // urgent (going behind the screen, a ride's end, a clear): at once when anything changed
+        l.request(CostKind.PLAN, 1000, t + 1002); l.flush(t + 1003); assertEquals(5, writes)
+    }
+
+    /** (review fix) The battery log's planned write goes through the shared rule (`LogWrite.due`), as iOS's. */
+    @Test fun batteryLogAsksTheSharedRule() {
+        assertTrue(code("logs/BatteryLog.kt").contains("LogWrite.due(dirty, ran, since, front, urgent)"))
+        assertTrue(code("logs/BatteryLogStore.kt").contains("log.flush(now(), front, urgent = false)"))
+    }
+
+    /**
+     * (review fix, and-net-L19) A stop's board is kept per stop with how many it asked: an ask for as many or fewer gets
+     * its soonest ones while fresh; one for more asks again.
+     */
+    @Test fun boardSharedAcrossSizes() {
+        val k = PowerKeep.Kept(1000.0, 20, (1..20).toList())
+        assertEquals((1..10).toList(), PowerKeep.board(k, 10, 1010.0, PowerKeep.BOARD))
+        assertEquals((1..16).toList(), PowerKeep.board(k, 16, 1010.0, PowerKeep.BOARD))
+        assertEquals((1..20).toList(), PowerKeep.board(k, 20, 1010.0, PowerKeep.BOARD))
+        assertNull("more asked: asked again", PowerKeep.board(k, 30, 1010.0, PowerKeep.BOARD))
+        assertNull("25 s old: asked again", PowerKeep.board(k, 10, 1025.0, PowerKeep.BOARD))
+        assertNull("kept 0 s (the ride's boards): asked again", PowerKeep.board(k, 10, 1000.0, 0.0))
+        assertNull(PowerKeep.board<Int>(null, 10, 1000.0, PowerKeep.BOARD))
+        // fewer came than asked (the stop has no more): still the answer for that many
+        assertEquals(listOf(1, 2), PowerKeep.board(PowerKeep.Kept(1000.0, 20, listOf(1, 2)), 10, 1001.0, PowerKeep.BOARD))
     }
 
     /** The battery log waits 2 minutes with the app away, 30 s on screen; the field log too (`LogWrite.wait`). */

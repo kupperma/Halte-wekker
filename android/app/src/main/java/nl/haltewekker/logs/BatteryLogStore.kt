@@ -85,8 +85,20 @@ object BatteryLogStore {
     private fun changed() {
         if (flushing || ctx == null) return
         flushing = true
-        val wait = LogWrite.wait(front)
-        scope.launch { try { delay((wait * 1000).toLong()); withContext(serial) { try { daily() } catch (_: Throwable) {}; log.flush(now()) } } finally { flushing = false } }
+        scope.launch {
+            try {
+                // (review fix) the planned write asks the shared rule (`LogWrite.due`, not urgent); an event it holds (a
+                // write just before) is tried again when due
+                var wait: Double? = LogWrite.wait(front)
+                while (wait != null) {
+                    delay((wait * 1000).toLong())
+                    wait = withContext(serial) { try { daily() } catch (_: Throwable) {}; log.flush(now(), front, urgent = false) }
+                }
+            } finally {
+                flushing = false
+                if (log.dirty) changed()            // an event between the write and here: planned again
+            }
+        }
     }
 
     fun flush() { if (ctx != null) later { daily(); log.flush(now()) } }

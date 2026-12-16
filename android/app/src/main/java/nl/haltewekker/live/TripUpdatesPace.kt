@@ -21,4 +21,12 @@ object TripUpdatesPace {
 
     fun due(lastAsk: Double?, now: Double, onScreen: Boolean, departIn: Double?): Boolean =
         lastAsk == null || now - lastAsk >= every(onScreen, departIn)
+
+    /**
+     * (Android, review fix) The file is one for the whole country: due for the buses that ask it now (`departIns`, each
+     * one's best known time less now; none: not due), paced from when it was last asked for any of them (`lastAsk`), by the
+     * soonest (as iOS `TripUpdatesStore.fetchIfDue(pace:)`). Two ways asking never fetch it more often than one would.
+     */
+    fun dueFor(lastAsk: Double?, now: Double, onScreen: Boolean, departIns: List<Double>): Boolean =
+        departIns.isNotEmpty() && due(lastAsk, now, onScreen, departIns.minOrNull())
 }

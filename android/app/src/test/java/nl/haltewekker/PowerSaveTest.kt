@@ -72,12 +72,93 @@ class PowerSaveTest {
         }
     }
 
-    /** The soonest way's start is when you leave: any way near brings the best. */
+    /** The watched way's start is when you leave (none: not known, so the best). */
     @Test fun goGpsLeaveIn() {
-        assertEquals(600.0, GoGPS.leaveIn(listOf(2000.0, 1600.0, 3000.0), 1000.0)!!, 0.0)
-        assertNull(GoGPS.leaveIn(emptyList(), 1000.0))
-        assertEquals(-100.0, GoGPS.leaveIn(listOf(900.0, 5000.0), 1000.0)!!, 0.0)
-        assertFalse(GoGPS.coarse(GoGPS.leaveIn(listOf(900.0, 5000.0), 1000.0), true))
+        assertEquals(600.0, GoGPS.leaveIn(1600.0, 1000.0)!!, 0.0)
+        assertNull(GoGPS.leaveIn(null, 1000.0))
+        assertNull(GoGPS.leaveIn(Double.NaN, 1000.0))
+        assertFalse(GoGPS.coarse(GoGPS.leaveIn(900.0, 1000.0), true))
+    }
+
+    private val stop = GeoPoint(52.0, 5.0)
+    private fun way(id: String, departure: Double) = nl.haltewekker.data.DoorTrip(
+        listOf(nl.haltewekker.data.Ride(tripId = id, line = "305", name = "305", isTrain = false, departure = departure, scheduledDeparture = departure,
+            arrival = departure + 900, scheduledArrival = departure + 900, fromStop = "Stop", fromId = "stop:a", toStop = "School",
+            live = false, fromLat = stop.lat, fromLon = stop.lon)),
+        departure - 300, departure + 1200)
+
+    /**
+     * (review fix) A real Take: the taken trip first (leaving in 40 min, its start 5 min before), then the rest of the
+     * plan's list, here one that left 5 min ago and one leaving in 4 min. Standing still, the watch goes rough by the taken
+     * trip alone (`WatchedRide.watched`, as iOS `GoStore.best`), until 12 minutes before you leave for it. It used to take
+     * the soonest of all the starts, so the one that had left kept the best GPS on for the whole watch.
+     */
+    @Test fun goGpsRoughByTheWatchedWay() {
+        val now = 1_000_000.0
+        val ways = listOf(way("taken", now + 2400), way("left", now - 300), way("soon", now + 240))
+        val here = nl.haltewekker.travel.WatchedRide.Fix(GeoPoint(52.0 + 1500 / 111_195.0, 5.0), 0.0)
+        var t = now
+        var lastRough: Double? = null
+        while (t < now + 2400) {
+            val lead = GoGPS.watchLeaveIn(ways, emptyMap(), here, t)
+            if (GoGPS.watchRough(lead, standing = true, suspect = false, walking = false)) lastRough = t
+            if (t < now + 2100 - GoGPS.FAR_LEAD - 15) assertTrue("rough at ${t - now}", GoGPS.watchRough(lead, true, false, false))
+            t += 15
+        }
+        // rough until 12 minutes before you leave for the taken trip (its start: 5 min before it goes), not after
+        assertEquals(now + 2100 - GoGPS.FAR_LEAD, lastRough!!, 15.0)
+        // the old key (the soonest of all) would never have been rough
+        assertFalse(GoGPS.coarse(ways.minOf { it.start } - now, true))
+    }
+
+    /**
+     * (review fix, Android only) Rough only while the network's fixes can show a move: the newest fix usable (better than
+     * 200 m), and one heard within 30 s of going rough. Rough cell fixes (500 m) after an old good one: the best again.
+     */
+    @Test fun goGpsTrustsOnlyUsableNetworkFixes() {
+        val good = Fix(900.0, GeoPoint(52.0, 5.0), 30.0, 0.0, -1.0)
+        val cell = Fix(990.0, GeoPoint(52.0, 5.0), 500.0, -1.0, -1.0)
+        assertTrue(GoGPS.trusted(good, roughFor = null, heard = false))
+        assertFalse("no fix", GoGPS.trusted(null, null, false))
+        assertFalse("the newest a rough cell fix", GoGPS.trusted(cell, null, true))
+        assertFalse("unknown accuracy", GoGPS.trusted(good.copy(accuracy = -1.0), null, true))
+        assertTrue("rough 20 s, nothing heard yet", GoGPS.trusted(good, 20.0, false))
+        assertFalse("rough 30 s, nothing heard: the network gives nothing", GoGPS.trusted(good, GoGPS.HEARD_WITHIN, false))
+        assertTrue("rough an hour, a fix came since", GoGPS.trusted(good, 3600.0, true))
+        // an old good fix and newer 500 m fixes: standing by the shared rule (they're dropped), but not trusted
+        val mine = listOf(good, cell)
+        assertTrue(GoGPS.standing(mine, 1000.0))
+        assertFalse(GoGPS.watchRough(3600.0, GoGPS.standing(mine, 1000.0) && GoGPS.trusted(mine.last(), 60.0, true), false, false))
+        // moving like a bus by the watch's own rule: the best at once
+        assertFalse(GoGPS.watchRough(3600.0, true, suspect = false, walking = false, fast = true))
+    }
+
+    /**
+     * (review fix) Boarding an earlier bus while rough, with only rough cell fixes (500 m, every 20 s once you move): the
+     * best GPS is back within the plan's 40 s (a look every 15 s). Before, the old good fix kept it rough for up to 4 min.
+     */
+    @Test fun goGpsBoardingUnderRoughNetwork() {
+        fun run(guard: Boolean): Double? {
+            val fixes = ArrayList<Fix>()
+            fixes.add(Fix(0.0, GeoPoint(52.0, 5.0), 20.0, 0.0, -1.0))       // the last good GPS fix, then rough
+            val roughAt = 5.0
+            fixes.add(Fix(8.0, GeoPoint(52.0, 5.0), 150.0, -1.0, -1.0))     // the network's first fix at the stop: usable
+            val board = 30.0                                                 // you board, the bus goes 10 m/s
+            var look = roughAt
+            while (look < 600.0) {
+                // the network's fixes after boarding: 500 m, one every 20 s (each moved more than 50 m)
+                var n = board + 20
+                while (n <= look) { if (fixes.none { it.t == n }) fixes.add(Fix(n, GeoPoint(52.0 + (n - board) * 10 / 111_195.0, 5.0), 500.0, -1.0, -1.0)); n += 20 }
+                val mine = fixes.sortedBy { it.t }
+                val trusted = !guard || GoGPS.trusted(mine.last(), look - roughAt, mine.any { it.t > roughAt })
+                if (!GoGPS.watchRough(3600.0, GoGPS.standing(mine, look) && trusted, false, false)) return look - board
+                look += GoGPS.LOOK_EVERY
+            }
+            return null
+        }
+        val back = run(guard = true)!!
+        assertTrue("the best again $back s after boarding", back in 0.0..40.0)
+        assertTrue("without the guard: ${run(false)} s", (run(guard = false) ?: 999.0) > 120.0)
     }
 
     /** The watch's rough tier has a key of its own (not the ride's rough tier), and its log labels it cheap (100 m). */
@@ -154,6 +235,28 @@ class PowerSaveTest {
         assertTrue("screen off $off", off <= budgets.o("busWaitFeeds").d("maxScreenOff")!!)
         assertTrue("screen on $on", on <= budgets.o("busWaitFeeds").d("maxScreenOn")!!)
         assertEquals(6, off); assertEquals(14, on)
+    }
+
+    /**
+     * (review fix) Two ways asking the one file (the first way, left, still asked until 6 min after its time; the watched
+     * one coming due 70 s later): paced per file (`TripUpdatesPace.dueFor`, as iOS's fetch), never more often than one
+     * way alone, screen off: one file every 3 minutes at most.
+     */
+    @Test fun busWaitFeedsTwoWays() {
+        var last: Double? = null
+        val fetches = ArrayList<Double>()
+        var t = -600.0
+        while (t <= 600.0) {
+            val asking = listOf(0.0, 70.0).filter { dep -> nl.haltewekker.travel.DueLeft.asks(false, false, false, dep, t) }
+            if (TripUpdatesPace.dueFor(last, t, false, asking.map { it - t })) { last = t; fetches += t }
+            t += 1
+        }
+        assertTrue(fetches.size >= 2)
+        assertTrue(fetches.zipWithNext().all { (a, b) -> b - a >= TripUpdatesPace.FAR })
+        assertTrue("${fetches.size}", fetches.size <= budgets.o("busWaitFeeds").d("maxScreenOff")!!)
+        assertFalse("none asking: not due", TripUpdatesPace.dueFor(null, 0.0, true, emptyList()))
+        assertTrue(TripUpdatesPace.dueFor(0.0, 60.0, true, listOf(600.0, 120.0)))      // the soonest (2 min): every minute
+        assertFalse(TripUpdatesPace.dueFor(0.0, 60.0, true, listOf(600.0, 900.0)))     // both far: every 3 minutes
     }
 
     // MARK: LogWrite and LogShareNet (1.7)

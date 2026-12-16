@@ -232,8 +232,13 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
     private var watchGps: Pair<String, Double>? = null
     /** (0.23.0) Flushes one at a time, each storing what it read (a later one never stored before an earlier one). */
     private val storing = Any()
+    /** An event changed the counts since the last write. */
     @Volatile var dirty = false
         private set
+    /** (0.23.1, power P2 `LogWrite`; review fix) Running time (GPS, on screen or behind, CPU) went on since the last write. */
+    private var ran = false
+    /** (review fix) The last write in this run (`LogWrite.due`'s `sinceWrite`). */
+    private var lastWrite: Double? = null
 
     init {
         // (a ride doesn't outlive the app: as the trip itself. (0.23.0) The battery since a ride that was on can't be
@@ -444,16 +449,25 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
     /**
      * Written now (the running intervals counted up to `at` first). (0.23.0) One flush at a time, from any thread: each
      * stores what it read before the next one reads, so an older copy never lands over a newer one.
+     *
+     * (0.23.1, power P2 measure-L11 / ios-net-L16; review fix: as iOS) Only when the shared rule says so (`LogWrite.due`,
+     * docs/power-save-vectors.json `logWrite`): `urgent` (going behind the screen, a ride's or a watch's end, a worker's
+     * end, the service's end, a clear: every flush but the one planned after a change) at once when anything changed;
+     * else an event's change [LogWrite.wait] after the last write (30 s in front, 2 minutes behind) and running time alone
+     * at most every 5 minutes. Back: the seconds until a held event is due (to try again then), else null.
      */
-    fun flush(at: Double) {
+    fun flush(at: Double, front: Boolean = true, urgent: Boolean = true): Double? {
         synchronized(storing) {
             val text = synchronized(lock) {
                 settleLocked(at)
-                if (!dirty) return
-                dirty = false
+                val since = lastWrite?.let { at - it }
+                if (!LogWrite.due(dirty, ran, since, front, urgent))
+                    return if (dirty) maxOf(1.0, LogWrite.wait(front) - maxOf(0.0, since ?: 0.0)) else null
+                dirty = false; ran = false; lastWrite = at
                 json.encodeToString(Saved.serializer(), saved)
             }
             try { store(text) } catch (_: Exception) {}
+            return null
         }
     }
 
@@ -462,8 +476,8 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
     private inline fun change(body: () -> Unit) = synchronized(lock) { body(); dirty = true }
 
     /**
-     * The running intervals counted up to `at`. (0.23.1, power P2 measure-L11) Dirty only when some time or CPU really
-     * went on: a flush with nothing new writes nothing (`LogWrite`).
+     * The running intervals counted up to `at`. (0.23.1, power P2 measure-L11) Marked only when some time or CPU really
+     * went on: a flush with nothing new writes nothing; running time alone is not an event (`LogWrite`).
      */
     private fun settleLocked(at: Double) {
         var moved = watchAccrue(at)
@@ -471,7 +485,7 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
             if (at > v.second) { add(k, v.first, v.second, at); open[k] = v.first to at; moved = true }
         }
         cpuReader?.invoke()?.let { if (addCPU(it, at)) moved = true }
-        if (moved) dirty = true
+        if (moved) ran = true
     }
 
     /** CPU time counted; true when any went on. */

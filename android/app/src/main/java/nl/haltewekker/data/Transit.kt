@@ -338,22 +338,22 @@ object Transit {
 
     /**
      * The departure boards of stops, soonest first. (0.23.1, power P2 and-net-L19) A stop's board answered under `keep` s
-     * ago ([PowerKeep.BOARD]: 25 s) is handed out again: the home, the dock and FromStop share it. The ride's change board
-     * and the look after leaving a place pass 0 (asked as before). A failed ask is not kept.
+     * ago ([PowerKeep.BOARD]: 25 s) is handed out again, kept per stop with how many departures it asked for; an ask for as
+     * many or fewer gets its soonest ones ([PowerKeep.board]), so the home, Nearby, FromStop and the school checks share
+     * it. The ride's change board and the look after leaving a place pass 0 (asked as before). A failed ask is not kept.
      */
     suspend fun board(stopIds: List<String>, n: Int = 20, keep: Double = nl.haltewekker.core.PowerKeep.BOARD): List<BoardDeparture> = withContext(Dispatchers.Default) {
         stopIds.distinct().map { id ->
             async {
-                val k = "$id|$n"
                 val now = Iso.now()
-                boardKept[k]?.takeIf { nl.haltewekker.core.PowerKeep.fresh(now - it.first, keep) }?.second
+                nl.haltewekker.core.PowerKeep.board(boardKept[id], n, now, keep)
                     ?: ask("/v6/stoptimes", listOf("stopId" to id, "n" to "$n"))?.let { TransitParse.parseStopTimes(it, id) }
-                        ?.also { if (boardKept.size > 60) boardKept.clear(); boardKept[k] = now to it }
+                        ?.also { if (boardKept.size > 60) boardKept.clear(); boardKept[id] = nl.haltewekker.core.PowerKeep.Kept(now, n, it) }
                     ?: emptyList()
             }
         }.awaitAll().flatten().sortedBy { it.time }
     }
-    private val boardKept = ConcurrentHashMap<String, Pair<Double, List<BoardDeparture>>>()
+    private val boardKept = ConcurrentHashMap<String, nl.haltewekker.core.PowerKeep.Kept<BoardDeparture>>()
 
     /** (0.13.1, iOS 0.46.1) At a change: the station of `stopId`'s board with next stops, the ones that get to the next leg's stop. */
     suspend fun reachBoard(stopId: String, from: Double, n: Int, toIds: List<String>, to: GeoPoint): List<nl.haltewekker.ride.ChangeChoices.Option> =

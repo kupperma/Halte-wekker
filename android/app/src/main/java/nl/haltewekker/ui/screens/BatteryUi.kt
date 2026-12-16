@@ -58,7 +58,8 @@ fun BatteryDataCards() {
     val key = log.dayKey(now)
     val today = saved.days.lastOrNull { it.day == key } ?: BatteryDay(key)
     val mobile = BatteryReport.mobile(saved.days, now) { log.dayKey(it) }
-    nl.haltewekker.ui.WhileShown(Unit) { while (true) { kotlinx.coroutines.delay(60_000); again++ } }   // (0.23.1) only on screen
+    // (0.23.1) only on screen; (review fix) shown again: counted again at once
+    nl.haltewekker.ui.WhileShown(Unit) { again++; while (true) { kotlinx.coroutines.delay(60_000); again++ } }
     LaunchedEffect("meters") { BatteryLogStore.meters(); again++ }     // (0.23.0) the phone's own count, read now
 
     Card {
