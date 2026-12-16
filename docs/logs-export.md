@@ -236,7 +236,8 @@ The same switches, words and rules, so the relay and the replay treat both alike
 - Upload with the log upload (same `install`/`secret`), `fixes` and `tz` only when there are points; at most 600 KB of
   points (their JSON) per upload and 4 MB a day, counted apart from the lines' 200 KB / 2 MB; the same moments and
   conditions as the lines (after a trip, else hourly; not during a trip, on a metered/Low Data network or in battery
-  saver). Drop the sent points from the queue only after a 200; switching off clears the queue.
+  saver; from power P2, Android 0.23.1 / iOS 0.56.1: on a metered network (mobile data) only when nothing went for 3
+  days or 18 000 points or more wait, never with Data Saver / Low Data: `logShareNet` in docs/power-save-vectors.json). Drop the sent points from the queue only after a 200; switching off clears the queue.
 
 ### Measuring the battery and data first (power P1: Android 0.23.0, iOS 0.56.0)
 

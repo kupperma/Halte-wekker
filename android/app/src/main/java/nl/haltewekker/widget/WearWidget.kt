@@ -80,6 +80,23 @@ object WearWidgetStore {
         Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(MainActivity.EXTRA_SCREEN, MainActivity.SCREEN_WEAR), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
+    private val keepJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    private val keepSer = kotlinx.serialization.builtins.ListSerializer(LeaveCore.Option.serializer())
+    private fun keepPrefs(c: Context) = c.getSharedPreferences("wear", Context.MODE_PRIVATE)
+
+    /** (0.23.1, power P2 and-ui-L3) The evening's plan for tomorrow morning, kept [PowerKeep.TOMORROW_PLAN] (null: none or older). */
+    private fun tomorrowKept(c: Context, key: String, now: Double): List<LeaveCore.Option>? {
+        val p = keepPrefs(c)
+        if (p.getString("plan.key", null) != key) return null
+        val at = p.getString("plan.at", null)?.toDoubleOrNull()
+        if (!nl.haltewekker.core.PowerKeep.fresh(at?.let { now - it }, nl.haltewekker.core.PowerKeep.TOMORROW_PLAN)) return null
+        return p.getString("plan.opts", null)?.let { try { keepJson.decodeFromString(keepSer, it) } catch (_: Exception) { null } }?.takeIf { it.isNotEmpty() }
+    }
+
+    private fun keepTomorrow(c: Context, key: String, opts: List<LeaveCore.Option>, now: Double) {
+        try { keepPrefs(c).edit().putString("plan.key", key).putString("plan.opts", keepJson.encodeToString(keepSer, opts)).putString("plan.at", now.toString()).apply() } catch (_: Exception) {}
+    }
+
     suspend fun refresh(c: Context) {
         val m = AppWidgetManager.getInstance(c)
         val ids = m.getAppWidgetIds(ComponentName(c, WearWidget::class.java))
@@ -117,12 +134,18 @@ object WearWidgetStore {
             val to = if (out) school else home
             at = if (tomorrow) z.toLocalDate().plusDays(1).atTime(7, 0).atZone(Timetable.amsterdam).toEpochSecond().toDouble() else now
             val b = LeaveNow.buffer(c)
-            val trips = try { Transit.plan(from.planId, to.planId, at, count = 4, maxTransfers = 4, detailed = false) } catch (_: Exception) { emptyList() }
-            val opts = trips.map { t ->
-                val f = t.first
-                LeaveCore.Option(f.line, f.isTrain, f.fromStop, f.departure, f.scheduledDeparture, t.end, f.live, f.cancelled,
-                    max(0, ((f.departure - t.start) / 60).roundToInt()), f.tripId, f.fromId)
-            }.sortedBy { it.departure }
+            // (0.23.1, power P2 and-net-L6 / and-ui-L3) now: Next leave's kept options for this way while they're good;
+            // tomorrow morning's: the evening's plan kept 2.5 hours (it barely changes); else asked, as before
+            val key = "${from.planId}>${to.planId}"
+            val dayKey = if (tomorrow) "$key@${z.toLocalDate().plusDays(1)}" else null
+            val opts = (if (dayKey != null) tomorrowKept(c, dayKey, now) else NextLeaveStore.kept(c, key, now)) ?: run {
+                val trips = try { Transit.plan(from.planId, to.planId, at, count = 4, maxTransfers = 4, detailed = false) } catch (_: Exception) { emptyList() }
+                trips.map { t ->
+                    val f = t.first
+                    LeaveCore.Option(f.line, f.isTrain, f.fromStop, f.departure, f.scheduledDeparture, t.end, f.live, f.cancelled,
+                        max(0, ((f.departure - t.start) / 60).roundToInt()), f.tripId, f.fromId)
+                }.sortedBy { it.departure }.also { if (dayKey != null && it.isNotEmpty()) keepTomorrow(c, dayKey, it, now) }
+            }
             val pick = LeaveCore.pick(opts, at, b, null)
             leave = pick?.let { LeaveCore.leaveAt(it, b) }
             arrive = pick?.arrival

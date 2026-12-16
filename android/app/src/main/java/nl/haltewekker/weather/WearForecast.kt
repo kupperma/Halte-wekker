@@ -49,11 +49,21 @@ object WearForecast {
         return (0 until n).map { i -> Hour(times[i], t[i], f[i], p[i].toInt(), r[i], w[i].toInt(), v[i], uv.getOrElse(i) { 0.0 }) }
     }
 
-    /** The hours at a place: in memory half an hour, else asked, else the kept answer (12 hours at most). */
+    /**
+     * The hours at a place: in memory or kept on the phone for an hour ((0.23.1, power P2 and-net-L6) the kept answer
+     * first: Open-Meteo's hours change little within one), else asked, else the kept answer (12 hours at most).
+     */
     suspend fun series(c: Context, p: GeoPoint): Series {
         val k = key(p)
         val now = System.currentTimeMillis() / 1000.0
-        memo[k]?.let { if (now - it.second < 1800) return Series(it.first) }
+        memo[k]?.let { if (nl.haltewekker.core.PowerKeep.fresh(now - it.second, nl.haltewekker.core.PowerKeep.FORECAST)) return Series(it.first) }
+        c.getSharedPreferences("wear", Context.MODE_PRIVATE).let { pr ->
+            val at = pr.getFloat("fc.$k.at", 0f).toDouble()
+            if (at > 0 && nl.haltewekker.core.PowerKeep.fresh(now - at, nl.haltewekker.core.PowerKeep.FORECAST)) {
+                pr.getString("fc.$k", null)?.let { try { json.decodeFromString(ser, it) } catch (_: Exception) { null } }
+                    ?.takeIf { it.isNotEmpty() }?.let { memo[k] = it to at; return Series(it) }
+            }
+        }
         val a = Net.get("https://api.open-meteo.com/v1/forecast", listOf("latitude" to String.format(Locale.ROOT, "%.2f", p.lat),
             "longitude" to String.format(Locale.ROOT, "%.2f", p.lon),
             "hourly" to "temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,uv_index",

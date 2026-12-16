@@ -461,25 +461,35 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
 
     private inline fun change(body: () -> Unit) = synchronized(lock) { body(); dirty = true }
 
+    /**
+     * The running intervals counted up to `at`. (0.23.1, power P2 measure-L11) Dirty only when some time or CPU really
+     * went on: a flush with nothing new writes nothing (`LogWrite`).
+     */
     private fun settleLocked(at: Double) {
-        watchAccrue(at)
+        var moved = watchAccrue(at)
         for ((k, v) in open.entries.toList()) {
-            if (at > v.second) { add(k, v.first, v.second, at); open[k] = v.first to at }
+            if (at > v.second) { add(k, v.first, v.second, at); open[k] = v.first to at; moved = true }
         }
-        cpuReader?.invoke()?.let { addCPU(it, at) }
-        dirty = true
+        cpuReader?.invoke()?.let { if (addCPU(it, at)) moved = true }
+        if (moved) dirty = true
     }
 
-    private fun addCPU(total: Double, at: Double) {
-        if (!total.isFinite() || total < 0) return
+    /** CPU time counted; true when any went on. */
+    private fun addCPU(total: Double, at: Double): Boolean {
+        if (!total.isFinite() || total < 0) return false
         val l = lastCPU
+        var went = false
         if (l != null && total >= l) {
             val d = total - l
-            withDay(at) { it.cpu += d }
-            saved.ride?.let { it.cpu += d }
-            saved.watch?.let { it.cpu += d }
+            if (d > 0) {
+                withDay(at) { it.cpu += d }
+                saved.ride?.let { it.cpu += d }
+                saved.watch?.let { it.cpu += d }
+                went = true
+            }
         }
         lastCPU = total
+        return went
     }
 
     private fun closeOpen(k: String, at: Double) {
@@ -521,11 +531,14 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
     /** (0.23.0) The best mode on now, from `at` (never back before what's counted already). */
     private fun watchMode(at: Double) { watchGps = bestOpen()?.let { it to max(at, watchGps?.second ?: at) } }
 
-    private fun watchAccrue(at: Double) {
-        val g = watchGps ?: return
+    /** The watch's GPS time counted up to `at`; true when any went on. */
+    private fun watchAccrue(at: Double): Boolean {
+        val g = watchGps ?: return false
         val w = saved.watch
-        if (w != null && at > g.second) { val from = max(g.second, w.start); if (at > from) w.gps[g.first] = (w.gps[g.first] ?: 0.0) + (at - from) }
+        var went = false
+        if (w != null && at > g.second) { val from = max(g.second, w.start); if (at > from) { w.gps[g.first] = (w.gps[g.first] ?: 0.0) + (at - from); went = true } }
         if (at > g.second) watchGps = g.first to at
+        return went
     }
 
     private fun withDay(at: Double, body: (BatteryDay) -> Unit) {

@@ -197,7 +197,8 @@ object SchoolAlarm {
         pruneDays(c, now)
         checkOnTheWay(c, now)
         val r = SchoolPlan.plan(_week.value, classes, cfg, offDays, now, force, _arrive.value) { be ->
-            Transit.plan(home.planId, school.planId, be, count = 6, maxTransfers = 4, arriveBy = true)
+            // (0.23.1, power P2 and-net-L20, as iOS) without the legs' shapes: half the bytes; a school trip carries none
+            Transit.plan(home.planId, school.planId, be, count = 6, maxTransfers = 4, arriveBy = true, detailed = false)
         }
         if (!_config.value.on) return
         for (op in r.ops) when (op) {
@@ -212,7 +213,9 @@ object SchoolAlarm {
         // (0.10.14, iOS 0.42.18) "Leave now" for the next school day's ride
         _week.value.firstOrNull { (it.leave ?: 0.0) > now && !it.rang(now) && it.trip != null }?.let { p -> LeaveNow.arm(c, p.day, p.trip!!) }
         MorningCheckStore.tick(c)                           // (0.21.13) the morning trip check, once, when it's time
-        nl.haltewekker.widget.NextLeaveWidget.updateAll(c)       // (its be-there time may have moved)
+        // (its be-there time may have moved) (0.23.1, power P2 and-net-L7) drawn again from its kept options: the be-there
+        // time only picks among them, so no new plan (the widget's own reload goes on)
+        nl.haltewekker.widget.NextLeaveWidget.redraw(c)
     }
 
     /** (0.10.14, iOS 0.42.18) No "Leave now" on a day whose alarm you turned off or skipped, while a ride runs, or when

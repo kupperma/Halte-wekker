@@ -319,18 +319,41 @@ object Transit {
     private fun box(c: GeoPoint, dLat: Double, dLon: Double) =
         listOf("min" to "${c.lat - dLat},${c.lon - dLon}", "max" to "${c.lat + dLat},${c.lon + dLon}")
 
-    /** The stops within about 1.3 km, nearest first (null: no answer). */
-    suspend fun nearStops(c: GeoPoint): List<NearStop>? = ask("/v1/map/stops", box(c, 0.012, 0.019))?.let { TransitParse.parseNearStops(it, c) }
+    /**
+     * The stops within about 1.3 km, nearest first (null: no answer). (0.23.1, power P2 and-net-L19) Asked around the
+     * middle of your ~150 m square and kept an hour per square (stops don't move); nearest first from where you are.
+     */
+    suspend fun nearStops(c: GeoPoint): List<NearStop>? {
+        val (cell, mid) = nl.haltewekker.core.PowerKeep.cell(c)
+        val now = Iso.now()
+        val text = nearKept[cell]?.takeIf { nl.haltewekker.core.PowerKeep.fresh(now - it.first, nl.haltewekker.core.PowerKeep.NEAR_STOPS) }?.second
+            ?: ask("/v1/map/stops", box(mid, 0.012, 0.019))?.also { if (nearKept.size > 30) nearKept.clear(); nearKept[cell] = now to it }
+            ?: return null
+        return TransitParse.parseNearStops(text, c)
+    }
+    private val nearKept = ConcurrentHashMap<String, Pair<Double, String>>()
 
     /** The setup's home stops: one per stop area or name, nearest first. */
     suspend fun stopChoices(c: GeoPoint): List<NearStop>? = ask("/v1/map/stops", box(c, 0.008, 0.012))?.let { TransitParse.stopChoices(it, c) }
 
-    /** The departure boards of stops, soonest first. */
-    suspend fun board(stopIds: List<String>, n: Int = 20): List<BoardDeparture> = withContext(Dispatchers.Default) {
+    /**
+     * The departure boards of stops, soonest first. (0.23.1, power P2 and-net-L19) A stop's board answered under `keep` s
+     * ago ([PowerKeep.BOARD]: 25 s) is handed out again: the home, the dock and FromStop share it. The ride's change board
+     * and the look after leaving a place pass 0 (asked as before). A failed ask is not kept.
+     */
+    suspend fun board(stopIds: List<String>, n: Int = 20, keep: Double = nl.haltewekker.core.PowerKeep.BOARD): List<BoardDeparture> = withContext(Dispatchers.Default) {
         stopIds.distinct().map { id ->
-            async { ask("/v6/stoptimes", listOf("stopId" to id, "n" to "$n"))?.let { TransitParse.parseStopTimes(it, id) } ?: emptyList() }
+            async {
+                val k = "$id|$n"
+                val now = Iso.now()
+                boardKept[k]?.takeIf { nl.haltewekker.core.PowerKeep.fresh(now - it.first, keep) }?.second
+                    ?: ask("/v6/stoptimes", listOf("stopId" to id, "n" to "$n"))?.let { TransitParse.parseStopTimes(it, id) }
+                        ?.also { if (boardKept.size > 60) boardKept.clear(); boardKept[k] = now to it }
+                    ?: emptyList()
+            }
         }.awaitAll().flatten().sortedBy { it.time }
     }
+    private val boardKept = ConcurrentHashMap<String, Pair<Double, List<BoardDeparture>>>()
 
     /** (0.13.1, iOS 0.46.1) At a change: the station of `stopId`'s board with next stops, the ones that get to the next leg's stop. */
     suspend fun reachBoard(stopId: String, from: Double, n: Int, toIds: List<String>, to: GeoPoint): List<nl.haltewekker.ride.ChangeChoices.Option> =

@@ -77,10 +77,16 @@ object BatteryLogStore {
     /** `body` on the bookkeeping thread, in order; a failure counts nothing. */
     private fun later(body: () -> Unit) { scope.launch(serial) { try { body() } catch (_: Throwable) {} } }
 
+    /**
+     * Something changed: written 30 s on with the app on screen, 2 minutes on with it away (`LogWrite.wait`; (0.23.1,
+     * power P2 measure-L11) was 30 s either way); a ride's or a watch's end, a worker's end and going behind the screen
+     * write at once. A write with nothing new writes nothing (`BatteryLog.flush`).
+     */
     private fun changed() {
         if (flushing || ctx == null) return
         flushing = true
-        scope.launch { try { delay(30_000); withContext(serial) { try { daily() } catch (_: Throwable) {}; log.flush(now()) } } finally { flushing = false } }
+        val wait = LogWrite.wait(front)
+        scope.launch { try { delay((wait * 1000).toLong()); withContext(serial) { try { daily() } catch (_: Throwable) {}; log.flush(now()) } } finally { flushing = false } }
     }
 
     fun flush() { if (ctx != null) later { daily(); log.flush(now()) } }
@@ -147,6 +153,8 @@ object BatteryLogStore {
         front = foreground
         log.scene(BehindRule.scene(foreground, riding || running), now())
         later { sample() }              // (0.23.0) a battery reading at each, for the drop outside rides
+        // (0.23.1, power P2) going behind the screen: written at once (the app may not run long), then 2 minutes apart
+        if (!foreground) later { log.flush(now()) }
         changed()
     }
 

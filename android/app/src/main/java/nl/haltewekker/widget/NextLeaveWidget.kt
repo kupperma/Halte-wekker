@@ -91,6 +91,16 @@ object NextLeaveStore {
         prefs(c).edit().remove("leave.opts").remove("leave.key").remove("leave.reload").apply()
     }
 
+    /**
+     * (0.23.1, power P2 and-net-L6) Next leave's kept options for `key` ("from>to") while its own reload hasn't come
+     * (null: none, another way, or due): What to wear's widget draws from them instead of asking the planner itself.
+     */
+    fun kept(c: Context, key: String, now: Double): List<LeaveCore.Option>? {
+        val p = prefs(c)
+        if (p.getString("leave.key", null) != key || now >= p.getFloat("leave.reload", 0f).toDouble() - 5) return null
+        return p.getString("leave.opts", null)?.let { try { json.decodeFromString(ser, it) } catch (_: Exception) { null } }?.takeIf { it.isNotEmpty() }
+    }
+
     /** Draws every Next leave widget now: from the kept answer while it's still good, else asked again. */
     suspend fun refresh(c: Context, force: Boolean) {
         val ids = ids(c)

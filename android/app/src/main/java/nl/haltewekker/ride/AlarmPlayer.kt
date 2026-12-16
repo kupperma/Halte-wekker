@@ -147,6 +147,13 @@ object AlarmPlayer {
         focus = null
     }
 
+    /** (0.23.1, power P2 and-ui-L11) The speech engine let go when nothing needs it; never while it rings. */
+    fun release() {
+        if (ringing) return
+        try { tts?.shutdown() } catch (_: Exception) {}
+        tts = null; ttsReady = false
+    }
+
     fun shutdown(context: Context) {
         stop(context)
         tts?.shutdown(); tts = null; ttsReady = false

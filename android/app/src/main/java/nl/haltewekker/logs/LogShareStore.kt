@@ -191,12 +191,16 @@ object LogShareStore {
 
     private val appVersion: String get() = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) Android"
 
-    /** Data Saver on a metered network, or battery saver: not now. */
-    private fun restricted(): Pair<Boolean, Boolean> {
+    /**
+     * Data Saver on a metered network, or battery saver: not now. (0.23.1, power P2 and-net-L18) And whether the network
+     * is metered (mobile data): then only now and then (`LogShareNet`). Not known: metered.
+     */
+    private fun restricted(): Triple<Boolean, Boolean, Boolean> {
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
-        val dataSaver = cm != null && cm.isActiveNetworkMetered && cm.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+        val metered = cm?.isActiveNetworkMetered ?: true
+        val dataSaver = cm != null && metered && cm.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
         val power = ctx.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
-        return dataSaver to power
+        return Triple(dataSaver, power, metered)
     }
 
     private suspend fun post(path: String, body: ByteArray): Pair<Int, String> = withContext(Dispatchers.IO) {
@@ -211,8 +215,10 @@ object LogShareStore {
         var s = state.value ?: return
         val now = now()
         val today = LogShareRules.day(now)
-        val (dataSaver, power) = restricted()
-        if (dataSaver) return
+        val (dataSaver, power, metered) = restricted()
+        // (0.23.1, power P2 and-net-L18, as docs/logs-export.md says) on Wi-Fi; on mobile data only when nothing went for
+        // 3 days or the GPS points waiting are near their cap; never with Data Saver on (`LogShareNet`)
+        if (!LogShareNet.allowed(metered, dataSaver, (s.lastSent ?: s.through)?.let { now - it }, if (fixesOn.value) queue.ready.size else 0)) return
         val waiting = fixesOn.value && queue.ready.isNotEmpty()
         if (!LogShareRules.due(s, on.value || fixesOn.value, trigger, running(), power, now, today, fixes = waiting)) return
         s = LogShareRules.tried(s, now)

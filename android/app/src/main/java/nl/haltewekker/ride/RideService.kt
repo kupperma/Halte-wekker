@@ -320,7 +320,7 @@ class RideService : Service() {
         // (0.21.3 `WatchTrace`) stopped while it watched last time (the 158 of 3 December): one line, when
         WatchTrace.endedUnseen(FieldLog.entries.filter { it.kind != nl.haltewekker.logs.FieldEntry.Kind.NET }.take(400).map { it.at to it.text })
             ?.let { FieldLog.ride(WatchTrace.unseenLine(Notifications.time(it))) }
-        AlarmPlayer.warmUp(this)
+        // (0.23.1, power P2 and-ui-L11) the speech engine only for a ride with its stop announced (`begin`, the tick)
         WakeBookStore.load(this)
         RideCacheStore.load(this, RideStore.state.value?.startedAt)
     }
@@ -444,12 +444,21 @@ class RideService : Service() {
         RideStore.state.value?.let { nl.haltewekker.logs.BatteryLogStore.rideStart(it.startedAt, it.trip.rides.size) }
         if (intervalMs == 0L) requestLocation(RideGPS.intervalMs(false))
         if (app.store.settings.value.motion) nl.haltewekker.motion.StepMotion.start(this)
+        warmSpeech()
         nl.haltewekker.travel.HabitStore.load(this)
         nl.haltewekker.travel.TravelLogStore.load(this)
         if (tick?.isActive != true) tick = scope.launch { tickLoop() }
         watchHeadphones()
         scheduleBackup()
         notifyRide(force = true)
+    }
+
+    /**
+     * (0.23.1, power P2 and-ui-L11) The speech engine for the stop's announcement: only on a ride with it on (also when
+     * it's switched on mid-ride: the tick asks again). Not ready when it rings: the alarm rings at once, unsaid.
+     */
+    private fun warmSpeech() {
+        if (nl.haltewekker.core.PowerKeep.speech(RideStore.state.value != null, app.store.settings.value.announce)) AlarmPlayer.warmUp(this)
     }
 
     // MARK: (0.10.25, iOS 0.43.4) headphones, and "Out loud this ride"
@@ -733,6 +742,7 @@ class RideService : Service() {
             val leg = s.leg
             val now = Iso.now()
             if (leg != null && !s.finished) {
+                warmSpeech()
                 homeRecheck(s)
                 exitRecheck(s)
                 if (s.vehicleTripId == null && s.phase == Phase.SLEEPING) {
@@ -1289,6 +1299,7 @@ class RideService : Service() {
         netOff()
         intervalMs = 0
         logGpsOff()
+        AlarmPlayer.release()               // (0.23.1, power P2 and-ui-L11) no ride: the speech engine goes (never while it rings)
         nl.haltewekker.logs.BatteryLogStore.rideEnd()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -1930,7 +1941,7 @@ class RideService : Service() {
         val board = if (!RideTick.boardDue(now, kept?.second, changeBoardAsked?.takeIf { it.first == next.fromId }?.second, tripEvery))
                 kept?.takeIf { now - it.second < RideTick.BOARD_KEEP }?.third.orEmpty()     // an old one counts as the failed ask
             else { changeBoardAsked = next.fromId to now
-                (try { Transit.board(listOf(next.fromId), n = 20) } catch (_: Exception) { emptyList() }).also { if (it.isNotEmpty()) changeBoard = Triple(next.fromId, now, it) } }
+                (try { Transit.board(listOf(next.fromId), n = 20, keep = 0.0) } catch (_: Exception) { emptyList() }).also { if (it.isNotEmpty()) changeBoard = Triple(next.fromId, now, it) } }
         // (travel S3a, INV-13, change-2) the next ride's departure is the core's (`frame.change`), rebuilt from this board on
         // every pass: the guide, the tab, the lock screen and friends count down to the same one
         val sent = changeBoard?.takeIf { it.first == next.fromId }
@@ -3050,7 +3061,7 @@ class RideService : Service() {
         val key = leg.fromId
         var list = otherBoard?.takeIf { it.first == key }?.second ?: emptyList()
         if (otherBoard?.first != key || now - otherBoardAt >= 60) {
-            val b = try { Transit.board(listOf(key), n = 30) } catch (_: Exception) { emptyList() }
+            val b = try { Transit.board(listOf(key), n = 30, keep = 0.0) } catch (_: Exception) { emptyList() }
             if (b.isNotEmpty()) { list = b; otherBoard = key to b; otherBoardAt = now }
         }
         val buses = try { LiveFeeds.busFixes() } catch (_: Exception) { emptyMap() }
