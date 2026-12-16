@@ -95,12 +95,12 @@
     }
   ],
 
-  "_wakes": "Background wakes: BatteryDay.wakes[reason] += 1 for each wake while the app is not on screen (one on screen is not counted). The page and day line list the reasons with a count, the most first, ties in the order below. Page: total + ': ' + 'label n' joined ' · ' ('none' with none). Day line part: 'wakes ' + total + ' (' + 'label n' joined ', ' + ')' ('wakes 0' with none). platforms: who counts it.",
+  "_wakes": "Background wakes: BatteryDay.wakes[reason] += 1 for each wake while the app is not on screen (one on screen is not counted), and (P2) only when it woke the app: not while a ride, a watch or a look already keeps it running (iOS: one more than 10 s after the app woke up; Android: while RideService runs a ride, a watch or the look after leaving a place; iOS counts launch only when no other reason explains the start). iOS never counts widget reloads: its widgets refresh in their own extension, which the app can't see. The page and day line list the reasons with a count, the most first, ties in the order below. Page: total + ': ' + 'label n' joined ' · ' ('none' with none). Day line part: 'wakes ' + total + ' (' + 'label n' joined ', ' + ')' ('wakes 0' with none). platforms: who counts it.",
   "wakeReasons": [
     { "key": "refresh", "label": "background refresh", "platforms": ["ios", "android"] },
     { "key": "calendar", "label": "calendar changes", "platforms": ["android"] },
     { "key": "friends", "label": "Friends checks", "platforms": ["android"] },
-    { "key": "widget", "label": "widget reloads", "platforms": ["ios", "android"] },
+    { "key": "widget", "label": "widget reloads", "platforms": ["android"] },
     { "key": "alarm", "label": "alarms", "platforms": ["android"] },
     { "key": "regionExit", "label": "left a place", "platforms": ["ios", "android"] },
     { "key": "regionEnter", "label": "reached a place", "platforms": ["ios", "android"] },
@@ -378,12 +378,14 @@
       "tail": " · version ?" }
   ],
 
-  "_budgets": "Ride-cost budgets (measure-L15): the numbers the ride rules give today on synthetic legs; a rule that spends more (more best GPS, more lock-screen updates, more requests) fails on both apps. trainLeg and busLeg: the worst reduced share of RideSaverTest(s)' own leg replays (`ride`, the same seeds: train 51 km at 30, 39 and 45 m/s, seeds 1...20 as seed * 31 + k, stops at 38, 24 and 12 km, wake 5000 m, rough 900; bus 19.5 km at 13 m/s, seeds 1...20, stops at 16, 12, 8 and 5 km, wake 2000 m, rough 400); the share must stay at least this high. cadence: iOS test_cadenceReplay (a 100-minute leg looked at every 5 s, from 0 to under 6000 s: stop = floor(s / 150), minute = floor(s / 240), step = ActivityCadence.distanceStep(40000 * (1 - s / 6000)), meaningful = stop or minute changed since the last send, look = step changed, near = ActivityCadence.near(6000 - s, awake: false); sends at most maxSends; within the last 300 s no gap over maxNearGap); iOS counts its LiveStale refreshes in it too (a refresh due when the cadence sent nothing at that look), under the same budget. busTripAsks: the bus leg each second from 19.5 km at 13 m/s (60 s standing at each of the stops at 16, 12, 8 and 5 km), near = RideNet.near(d / 13 + stops left * 60 + standing, d, 2000, awake: d <= 2000), an ask when RideNet.tripEvery(near) has passed since the last one (the first at once).",
+  "_budgets": "Ride-cost budgets (measure-L15): the numbers the ride rules give today on synthetic legs; a rule that spends more (more best GPS, more lock-screen updates, more requests) fails on both apps. trainLeg and busLeg: the worst reduced share of RideSaverTest(s)' own leg replays (`ride`, the same seeds: train 51 km at 30, 39 and 45 m/s, seeds 1...20 as seed * 31 + k, stops at 38, 24 and 12 km, wake 5000 m, rough 900; bus 19.5 km at 13 m/s, seeds 1...20, stops at 16, 12, 8 and 5 km, wake 2000 m, rough 400); the share must stay at least this high. cadence: iOS test_cadenceReplay (a 100-minute leg looked at every 5 s, from 0 to under 6000 s: stop = floor(s / 150), minute = floor(s / 240), step = ActivityCadence.distanceStep(40000 * (1 - s / 6000)), meaningful = stop or minute changed since the last send, look = step changed, near = ActivityCadence.near(6000 - s, awake: false); sends at most maxSends; within the last 300 s no gap over maxNearGap); iOS counts its LiveStale refreshes in it too (a refresh due when the cadence sent nothing at that look), under the same budget. busTripAsks: the bus leg each second from 19.5 km at 13 m/s (60 s standing at each of the stops at 16, 12, 8 and 5 km), near = RideNet.near(d / 13 + stops left * 60 + standing, d, 2000, awake: d <= 2000), an ask when RideNet.tripEvery(near) has passed since the last one (the first at once). (P2) watchStanding: a 45-minute watch before a trip standing still (one fix of 30 m accuracy at the same spot, speed 0, every 20 s from 0), leaving at 2700 s, looked at every 5 s from 0 to under 2700: a look runs the best GPS when GoGPS.rough(2700 - s, GoGPS.standing(the fixes up to s, s), suspect: false) is false; fullGPS = those looks × 5 s (before P2 Android ran the best all 2700 s). busWaitFeeds: the dock waiting for a bus with no live time of its own, each second from 600 s before its time to 360 s after (DueLeft.asks), departIn = its time less now, an ask of the 2 MB file when TripUpdatesPace.due(last, now, onScreen, departIn) (the first at once); counted with the screen off and on (before P2: 17 either way).",
   "budgets": {
     "trainLeg": { "minReducedShare": 0.61 },
     "busLeg": { "minReducedShare": 0.65 },
     "cadence": { "maxSends": 72, "maxNearGap": 25 },
-    "busTripAsks": { "maxAsks": 24, "maxNearAsks": 14 }
+    "busTripAsks": { "maxAsks": 24, "maxNearAsks": 14 },
+    "watchStanding": { "maxFullGPS": 750 },
+    "busWaitFeeds": { "maxScreenOff": 6, "maxScreenOn": 14 }
   },
 
   "_scrub": "Every shared line above (and each askedDay part) goes through the log scrub (LogScrub with nothing known) unchanged.",

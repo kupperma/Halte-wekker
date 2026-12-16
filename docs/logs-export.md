@@ -256,11 +256,16 @@ all with no clock times, no dates, no places, no coordinates and no ids, and thr
   finished day after the last one written (at most 3; the very first time only the latest), kept on the phone before
   it counts as written. "GPS full"
   is the best and 10 m, "cheap" 100 m. "Behind" is only time the app really runs with the screen away: a ride, a
-  watch before a trip, the look after leaving a place. The battery counts only spans between two unplugged readings;
+  watch before a trip, the look after leaving a place (iOS: while the trip's GPS is on, for a watch, a line watch or the
+  look, or a ride; or a background task, for at most 30 s each). The battery counts only spans between two unplugged readings;
   a span that ends higher than it began had a charge nobody saw and is left out ("charges skipped"); "outside rides"
   is the same for spans with no ride in them (shown from 10 minutes of them). "Big file" is OVapi's bus times for the
   whole country (`tripUpdates.pb`, about 2 MB each). "Asked" is the top 5 kinds by bytes, each with its count and size.
-  Wakes are counted only with the app off screen (Android also `clock changes`: the time or time zone set). Android's
+  Wakes are counted only with the app off screen (Android also `clock changes`: the time or time zone set), and only
+  when the wake woke the app: not while a ride or a watch already keeps it running (iOS: a wake more than 10 s after the
+  app woke up; Android, from 0.23.1: a home circle, an alarm or any other wake while RideService runs a ride, a watch or
+  the look after leaving a place), so both apps' totals mean the same. iOS counts `started in the background` only when
+  no other reason explains the start, and never counts widget reloads (its widgets refresh in their own extension). Android's
   home circles: "set" counts only sets with any circle (and how many circles those were), "fired" each time one told
   of leaving or reaching it, on screen or not. "Phone:" is the phone's own count for the app (Android
   `SystemHealthManager`, its own numbers, no permission; iOS MetricKit), what's new since it was read before (Android:
