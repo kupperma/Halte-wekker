@@ -199,7 +199,7 @@ fun HomeTravelCards(here: nl.haltewekker.core.GeoPoint?, onYear: () -> Unit) {
     val cell = here?.let { "${Math.round(it.lat * 100)},${Math.round(it.lon * 100)}" }
     LaunchedEffect(cell) { TravelNotes.refresh(c, here); year = TravelLogStore.seasonal(c) }
     var now by remember { mutableStateOf(Iso.now()) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); now = Iso.now() } }
+    nl.haltewekker.ui.WhileShown(Unit) { while (true) { now = Iso.now(); kotlinx.coroutines.delay(30_000) } }   // (0.23.1) only on screen
     val soon = works.filter { RailWorks.dayWord(it.dayStart, now).let { w -> w == "Today" || w == "Tomorrow" } }
     if (soon.isNotEmpty()) Card {
         Header("Works on your route")

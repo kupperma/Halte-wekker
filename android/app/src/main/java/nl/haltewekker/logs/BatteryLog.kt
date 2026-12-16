@@ -232,8 +232,13 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
     private var watchGps: Pair<String, Double>? = null
     /** (0.23.0) Flushes one at a time, each storing what it read (a later one never stored before an earlier one). */
     private val storing = Any()
+    /** An event changed the counts since the last write. */
     @Volatile var dirty = false
         private set
+    /** (0.23.1, power P2 `LogWrite`; review fix) Running time (GPS, on screen or behind, CPU) went on since the last write. */
+    private var ran = false
+    /** (review fix) The last write in this run (`LogWrite.due`'s `sinceWrite`). */
+    private var lastWrite: Double? = null
 
     init {
         // (a ride doesn't outlive the app: as the trip itself. (0.23.0) The battery since a ride that was on can't be
@@ -298,9 +303,12 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
         saved.ride?.let { r -> r.activityUpdates += 1; if (cause != null) r.updates[cause] = (r.updates[cause] ?: 0) + 1 }
     }
 
-    /** (0.23.0) A background wake for `reason` (`PowerReport.wakeReasons`); one while the app is on screen isn't counted. */
-    fun wake(reason: String, front: Boolean, at: Double) {
-        if (front) return
+    /**
+     * (0.23.0) A background wake for `reason` (`PowerReport.wakeReasons`); one while the app is on screen isn't counted.
+     * (0.23.1, power P2) Nor one while a ride, a watch or a look already keeps the app running (`WakeCount`).
+     */
+    fun wake(reason: String, front: Boolean, at: Double, running: Boolean = false) {
+        if (!WakeCount.counts(front, running)) return
         change { withDay(at) { d -> d.wakes[reason] = (d.wakes[reason] ?: 0) + 1 } }
     }
 
@@ -441,16 +449,25 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
     /**
      * Written now (the running intervals counted up to `at` first). (0.23.0) One flush at a time, from any thread: each
      * stores what it read before the next one reads, so an older copy never lands over a newer one.
+     *
+     * (0.23.1, power P2 measure-L11 / ios-net-L16; review fix: as iOS) Only when the shared rule says so (`LogWrite.due`,
+     * docs/power-save-vectors.json `logWrite`): `urgent` (going behind the screen, a ride's or a watch's end, a worker's
+     * end, the service's end, a clear: every flush but the one planned after a change) at once when anything changed;
+     * else an event's change [LogWrite.wait] after the last write (30 s in front, 2 minutes behind) and running time alone
+     * at most every 5 minutes. Back: the seconds until a held event is due (to try again then), else null.
      */
-    fun flush(at: Double) {
+    fun flush(at: Double, front: Boolean = true, urgent: Boolean = true): Double? {
         synchronized(storing) {
             val text = synchronized(lock) {
                 settleLocked(at)
-                if (!dirty) return
-                dirty = false
+                val since = lastWrite?.let { at - it }
+                if (!LogWrite.due(dirty, ran, since, front, urgent))
+                    return if (dirty) maxOf(1.0, LogWrite.wait(front) - maxOf(0.0, since ?: 0.0)) else null
+                dirty = false; ran = false; lastWrite = at
                 json.encodeToString(Saved.serializer(), saved)
             }
             try { store(text) } catch (_: Exception) {}
+            return null
         }
     }
 
@@ -458,25 +475,35 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
 
     private inline fun change(body: () -> Unit) = synchronized(lock) { body(); dirty = true }
 
+    /**
+     * The running intervals counted up to `at`. (0.23.1, power P2 measure-L11) Marked only when some time or CPU really
+     * went on: a flush with nothing new writes nothing; running time alone is not an event (`LogWrite`).
+     */
     private fun settleLocked(at: Double) {
-        watchAccrue(at)
+        var moved = watchAccrue(at)
         for ((k, v) in open.entries.toList()) {
-            if (at > v.second) { add(k, v.first, v.second, at); open[k] = v.first to at }
+            if (at > v.second) { add(k, v.first, v.second, at); open[k] = v.first to at; moved = true }
         }
-        cpuReader?.invoke()?.let { addCPU(it, at) }
-        dirty = true
+        cpuReader?.invoke()?.let { if (addCPU(it, at)) moved = true }
+        if (moved) ran = true
     }
 
-    private fun addCPU(total: Double, at: Double) {
-        if (!total.isFinite() || total < 0) return
+    /** CPU time counted; true when any went on. */
+    private fun addCPU(total: Double, at: Double): Boolean {
+        if (!total.isFinite() || total < 0) return false
         val l = lastCPU
+        var went = false
         if (l != null && total >= l) {
             val d = total - l
-            withDay(at) { it.cpu += d }
-            saved.ride?.let { it.cpu += d }
-            saved.watch?.let { it.cpu += d }
+            if (d > 0) {
+                withDay(at) { it.cpu += d }
+                saved.ride?.let { it.cpu += d }
+                saved.watch?.let { it.cpu += d }
+                went = true
+            }
         }
         lastCPU = total
+        return went
     }
 
     private fun closeOpen(k: String, at: Double) {
@@ -518,11 +545,14 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
     /** (0.23.0) The best mode on now, from `at` (never back before what's counted already). */
     private fun watchMode(at: Double) { watchGps = bestOpen()?.let { it to max(at, watchGps?.second ?: at) } }
 
-    private fun watchAccrue(at: Double) {
-        val g = watchGps ?: return
+    /** The watch's GPS time counted up to `at`; true when any went on. */
+    private fun watchAccrue(at: Double): Boolean {
+        val g = watchGps ?: return false
         val w = saved.watch
-        if (w != null && at > g.second) { val from = max(g.second, w.start); if (at > from) w.gps[g.first] = (w.gps[g.first] ?: 0.0) + (at - from) }
+        var went = false
+        if (w != null && at > g.second) { val from = max(g.second, w.start); if (at > from) { w.gps[g.first] = (w.gps[g.first] ?: 0.0) + (at - from); went = true } }
         if (at > g.second) watchGps = g.first to at
+        return went
     }
 
     private fun withDay(at: Double, body: (BatteryDay) -> Unit) {

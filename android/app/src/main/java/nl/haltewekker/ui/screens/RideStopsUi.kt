@@ -90,7 +90,7 @@ fun RidePickSheet(s: RideState, onClose: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var loaded by remember { mutableStateOf(false) }
     var rows by remember { mutableStateOf(emptyList<RidePick.Row>()) }
-    LaunchedEffect(Unit) {
+    nl.haltewekker.ui.WhileShown(Unit) {          // (0.23.1, power P2) only on screen; at once when back
         while (true) {
             rows = try { pickRows(context, s) } catch (_: Exception) { rows }
             loaded = true

@@ -49,7 +49,8 @@ fun TrainNoticeLines(rides: List<Ride>, yours: Boolean = true, ink: Color? = nul
     val rows by TrainNoticeStore.rows.collectAsState()
     val stops by TrainNoticeStore.stops.collectAsState()
     val codes = trains.map { TrainNoticeStore.code(c, it) }
-    LaunchedEffect(trains.joinToString { it.id }) {
+    // (0.23.1, power P2) only on screen; at once when back
+    WhileShown(trains.joinToString { it.id }) {
         while (true) {
             for (code in codes) if (code != null) TrainNoticeStore.board(code)
             delay(60_000)
@@ -93,6 +94,6 @@ fun TrainBoardNotice(d: BoardDeparture) {
     val c = LocalContext.current
     val code = try { nl.haltewekker.friends.NSCodes.get(c).railCode(d.stopId, d.stopName, null, null) } catch (_: Exception) { null } ?: return
     val rows by TrainNoticeStore.rows.collectAsState()
-    LaunchedEffect(code) { while (true) { TrainNoticeStore.board(code); delay(60_000) } }
+    WhileShown(code) { while (true) { TrainNoticeStore.board(code); delay(60_000) } }   // (0.23.1) only on screen
     TrainNoticeStore.boardLines(rows, code, d.scheduled, d.headsign).firstOrNull()?.let { TrainNoticeRow(it) }
 }

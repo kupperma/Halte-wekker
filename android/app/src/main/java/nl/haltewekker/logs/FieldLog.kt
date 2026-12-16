@@ -33,7 +33,7 @@ private object KindSerializer : KSerializer<FieldEntry.Kind> {
 
 /**
  * The last vehicle choices and ride events, newest first, kept on this phone (`files/fieldlog.json`, written at most
- * every 30 s). Holds lines, metres rounded to 10 and the last 4 characters of trip ids: never coordinates, place names
+ * every 30 s with the app on screen, every 2 minutes with it away: `LogWrite`). Holds lines, metres rounded to 10 and the last 4 characters of trip ids: never coordinates, place names
  * or query strings. Only read by "Share ride logs" (when on): it changes nothing about a ride.
  */
 object FieldLog {
@@ -66,7 +66,9 @@ object FieldLog {
             if (pending || file == null) return
             pending = true
         }
-        writer.schedule({ flush() }, 30, TimeUnit.SECONDS)
+        // (0.23.1, power P2 ios-net-L16) 30 s on with the app on screen, 2 minutes with it away (`LogWrite.wait`); a ride's
+        // end writes at once (`RideService.end`)
+        writer.schedule({ flush() }, (LogWrite.wait(BatteryLogStore.front) * 1000).toLong(), TimeUnit.MILLISECONDS)
     }
 
     fun ride(text: String) = add(FieldEntry.Kind.RIDE, text)

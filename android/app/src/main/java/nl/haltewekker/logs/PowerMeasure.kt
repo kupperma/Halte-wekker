@@ -255,7 +255,8 @@ object PowerReport {
  */
 object GpsLabel {
     fun mode(ms: Long, gps: Boolean, network: Boolean): GPSMode? {
-        if (ms == RideAccuracy.REDUCED_MS) return if (network) GPSMode.HUNDRED else if (gps) GPSMode.TEN else null
+        // (0.23.1, power P2) the watch's rough tier (`GoGPS.ROUGH_MS`) runs as the ride's: the network provider, or the chip once a minute
+        if (ms == RideAccuracy.REDUCED_MS || ms == nl.haltewekker.ride.GoGPS.ROUGH_MS) return if (network) GPSMode.HUNDRED else if (gps) GPSMode.TEN else null
         if (!gps) return if (network) GPSMode.HUNDRED else null
         return if (ms >= RideGPS.intervalMs(true)) GPSMode.TEN else GPSMode.BEST
     }
@@ -272,4 +273,13 @@ object GpsLabel {
  */
 object BehindRule {
     fun scene(front: Boolean, running: Boolean): Boolean? = if (front) true else if (running) false else null
+}
+
+/**
+ * (0.23.1, power P2, iOS 0.56.0 `BatteryLog.wake`) A background wake counts only when it woke the app: not with the app
+ * on screen, and not while a ride, a watch before a trip or the look after leaving a place already keeps it running
+ * (RideService in the foreground: a home circle or an alarm then woke nothing). So both apps' wake totals mean the same.
+ */
+object WakeCount {
+    fun counts(front: Boolean, running: Boolean): Boolean = !front && !running
 }

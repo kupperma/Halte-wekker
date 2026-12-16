@@ -581,7 +581,7 @@ fun dayWord(t: Double, now: Double): String? {
 @Composable
 fun TripDockRide(r: nl.haltewekker.ride.RideState, ringAtStop: Boolean, onOpen: () -> Unit) {
     var now by remember { mutableDoubleStateOf(Iso.now()) }
-    LaunchedEffect(Unit) { while (true) { delay(10_000); now = Iso.now() } }
+    WhileShown(Unit) { while (true) { now = Iso.now(); delay(10_000) } }   // (0.23.1) only on screen
     val leg = r.leg
     val frame by nl.haltewekker.ride.TravelHost.frame.collectAsState()
     val dock = frame.ride?.let { nl.haltewekker.ride.TravelHost.guard("dockRide") { nl.haltewekker.travelcore.Project.dockRide(it, now) } }
@@ -617,7 +617,7 @@ fun TripDockRide(r: nl.haltewekker.ride.RideState, ringAtStop: Boolean, onOpen: 
 private fun DockSongLine() {
     val m by nl.haltewekker.friends.MusicShareStore.current.collectAsState()
     var now by remember { mutableDoubleStateOf(Iso.now()) }
-    LaunchedEffect(m) { while (true) { now = Iso.now(); delay(30_000) } }
+    WhileShown(m) { while (true) { now = Iso.now(); delay(30_000) } }   // (0.23.1) only on screen
     val seen = m?.let { nl.haltewekker.core.DockSong.Seen(it.title, it.artist, it.playing, now - it.seen) }
     val shown = nl.haltewekker.core.DockSong.pick(null, seen) ?: return
     val art = nl.haltewekker.ui.friends.cover(m?.coverUrl)

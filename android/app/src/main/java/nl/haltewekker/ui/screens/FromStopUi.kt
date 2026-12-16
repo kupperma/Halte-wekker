@@ -57,7 +57,7 @@ fun FromStopFold(trip: DoorTrip, others: List<DoorTrip>, destination: String, pl
         fontWeight = if (plain) FontWeight.SemiBold else null,
         modifier = (if (plain) Modifier.heightIn(min = DS.hit) else Modifier).clickable { open = !open }.padding(vertical = if (plain) 12.dp else 4.dp))
     if (!open) return
-    LaunchedEffect(first.fromId) {
+    nl.haltewekker.ui.WhileShown(first.fromId) {      // (0.23.1, power P2) only on screen; at once when back
         while (true) {
             val b = try { Transit.board(listOf(first.fromId), n = 20) } catch (_: Exception) { emptyList() }
             if (b.isNotEmpty()) deps = b.map { d ->

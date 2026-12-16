@@ -77,10 +77,28 @@ object BatteryLogStore {
     /** `body` on the bookkeeping thread, in order; a failure counts nothing. */
     private fun later(body: () -> Unit) { scope.launch(serial) { try { body() } catch (_: Throwable) {} } }
 
+    /**
+     * Something changed: written 30 s on with the app on screen, 2 minutes on with it away (`LogWrite.wait`; (0.23.1,
+     * power P2 measure-L11) was 30 s either way); a ride's or a watch's end, a worker's end and going behind the screen
+     * write at once. A write with nothing new writes nothing (`BatteryLog.flush`).
+     */
     private fun changed() {
         if (flushing || ctx == null) return
         flushing = true
-        scope.launch { try { delay(30_000); withContext(serial) { try { daily() } catch (_: Throwable) {}; log.flush(now()) } } finally { flushing = false } }
+        scope.launch {
+            try {
+                // (review fix) the planned write asks the shared rule (`LogWrite.due`, not urgent); an event it holds (a
+                // write just before) is tried again when due
+                var wait: Double? = LogWrite.wait(front)
+                while (wait != null) {
+                    delay((wait * 1000).toLong())
+                    wait = withContext(serial) { try { daily() } catch (_: Throwable) {}; log.flush(now(), front, urgent = false) }
+                }
+            } finally {
+                flushing = false
+                if (log.dirty) changed()            // an event between the write and here: planned again
+            }
+        }
     }
 
     fun flush() { if (ctx != null) later { daily(); log.flush(now()) } }
@@ -147,6 +165,8 @@ object BatteryLogStore {
         front = foreground
         log.scene(BehindRule.scene(foreground, riding || running), now())
         later { sample() }              // (0.23.0) a battery reading at each, for the drop outside rides
+        // (0.23.1, power P2) going behind the screen: written at once (the app may not run long), then 2 minutes apart
+        if (!foreground) later { log.flush(now()) }
         changed()
     }
 
@@ -160,7 +180,7 @@ object BatteryLogStore {
 
     /**
      * (0.23.0, power P1 M4) The app woke behind the screen for `reason` (`PowerReport.wakeReasons`; one while it's on
-     * screen isn't counted). `soon`: written soon (a wake whose process may not stay long). On the calling thread only
+     * screen isn't counted; (0.23.1) nor one while a ride, a watch or a look keeps the app running: `WakeCount`). `soon`: written soon (a wake whose process may not stay long). On the calling thread only
      * the time and whether the screen is on are taken (an alarm's receiver: its ring starts right after); the count, the
      * battery reading and the write on the bookkeeping thread. Never throws.
      */
@@ -169,7 +189,8 @@ object BatteryLogStore {
             if (ctx == null) return
             val t = now()
             val f = front
-            later { log.wake(reason, f, t); sample(); if (soon) log.flush(now()) }
+            val r = running                 // (0.23.1, power P2) a ride, a watch or a look on: nothing woke the app (`WakeCount`)
+            later { log.wake(reason, f, t, r); sample(); if (soon) log.flush(now()) }
         } catch (_: Throwable) {}
     }
 

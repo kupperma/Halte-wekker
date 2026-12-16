@@ -153,8 +153,10 @@ object PlatformWatch {
                     if (a.status == 200) parseBelgian(a.text)?.let { boards[c] = it }
                     continue
                 }
-                val a = Net.get(nl.haltewekker.friends.FriendRelay.BASE + "/ns/departures", listOf("station" to c))
-                if (a.status == 200) parse(a.text)?.let { boards[c] = it }
+                // (0.23.1, power P2 and-ui-L7) NS's board shared with the train notices asked in the same pass (`NsBoardText`,
+                // kept 55 s, one ask per station at a time): a new platform can show up to 55 s later; not the wake-up
+                val a = try { nl.haltewekker.data.NsBoardText.get(c, now) } catch (_: Exception) { null }
+                if (a != null) parse(a.second)?.let { boards[c] = it }
             }
             watches = watches.map { w ->
                 val d = boards[w.code]?.let { match(it, w.num, w.planned) } ?: return@map w

@@ -211,7 +211,7 @@ fun RideTabsSection(s: RideState, now: Double, ride: RideFrame? = null, current:
     val rides = s.trip.rides
     // NS's boards for the trains still to come (as `TrainNoticeLines` asks: the background lane, at most once a minute)
     val codes = rides.mapIndexed { k, r -> if (k >= s.index && r.isTrain) TrainNoticeStore.code(context, r) else null }
-    LaunchedEffect(codes.joinToString()) {
+    nl.haltewekker.ui.WhileShown(codes.joinToString()) {     // (0.23.1, power P2) only on screen; at once when back
         while (true) {
             for (c in codes) if (c != null) TrainNoticeStore.board(c)
             delay(60_000)

@@ -88,7 +88,8 @@ class WakeService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onCreate() { super.onCreate(); Notifications.channels(this); AlarmPlayer.warmUp(this) }
+    // (0.23.1, power P2 and-ui-L11) no speech engine: the school alarm says nothing (it rings with no announcement)
+    override fun onCreate() { super.onCreate(); Notifications.channels(this) }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -148,6 +149,7 @@ class WakeService : Service() {
     override fun onDestroy() {
         main.removeCallbacks(timeout)
         if (_ringing.value != null) { AlarmPlayer.stop(this); _ringing.value = null }
+        if (nl.haltewekker.ride.RideStore.state.value == null) AlarmPlayer.release()     // (0.23.1) no engine left bound
         super.onDestroy()
     }
 }

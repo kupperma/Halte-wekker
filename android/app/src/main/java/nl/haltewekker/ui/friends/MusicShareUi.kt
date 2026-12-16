@@ -139,7 +139,7 @@ private fun MusicBars(playing: Boolean) {
     }
     val still = off || !playing
     var t by remember { mutableDoubleStateOf(0.0) }
-    if (!still) LaunchedEffect(Unit) { while (true) { t = System.currentTimeMillis() / 1000.0; delay(60) } }
+    if (!still) nl.haltewekker.ui.WhileShown(Unit) { while (true) { t = System.currentTimeMillis() / 1000.0; delay(60) } }   // (0.23.1) only on screen
     val h = if (still) MusicMeter.rest else MusicMeter.heights(t)
     Row(Modifier.height(13.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
         for (i in 0 until 5) {

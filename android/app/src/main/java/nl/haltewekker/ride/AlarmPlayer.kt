@@ -36,10 +36,14 @@ object AlarmPlayer {
 
     fun warmUp(context: Context) {
         if (tts != null) return
-        tts = TextToSpeech(context.applicationContext) { status ->
+        // (0.23.1) only this engine's answer counts: one let go (`release`) before it was ready says nothing
+        var made: TextToSpeech? = null
+        made = TextToSpeech(context.applicationContext) { status ->
+            if (tts !== made) return@TextToSpeech
             ttsReady = status == TextToSpeech.SUCCESS
             if (ttsReady) tts?.language = Locale.UK
         }
+        tts = made
     }
 
     private fun vibrator(context: Context): Vibrator? =
@@ -145,6 +149,13 @@ object AlarmPlayer {
         val am = context.getSystemService(AudioManager::class.java)
         focus?.let { am?.abandonAudioFocusRequest(it) }
         focus = null
+    }
+
+    /** (0.23.1, power P2 and-ui-L11) The speech engine let go when nothing needs it; never while it rings. */
+    fun release() {
+        if (ringing) return
+        try { tts?.shutdown() } catch (_: Exception) {}
+        tts = null; ttsReady = false
     }
 
     fun shutdown(context: Context) {
