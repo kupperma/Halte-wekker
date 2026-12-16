@@ -36,10 +36,14 @@ object AlarmPlayer {
 
     fun warmUp(context: Context) {
         if (tts != null) return
-        tts = TextToSpeech(context.applicationContext) { status ->
+        // (0.23.1) only this engine's answer counts: one let go (`release`) before it was ready says nothing
+        var made: TextToSpeech? = null
+        made = TextToSpeech(context.applicationContext) { status ->
+            if (tts !== made) return@TextToSpeech
             ttsReady = status == TextToSpeech.SUCCESS
             if (ttsReady) tts?.language = Locale.UK
         }
+        tts = made
     }
 
     private fun vibrator(context: Context): Vibrator? =

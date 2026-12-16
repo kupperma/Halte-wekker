@@ -612,7 +612,7 @@ class RideService : Service() {
         // a network fix while GPS gives good ones adds nothing
         if (loc.provider == LocationManager.NETWORK_PROVIDER && fixes.lastOrNull()?.let { now - it.t < 15 && it.accuracy in 0.0..60.0 } == true) return
         // (0.23.1, power P2 and-gps-L5) a good GPS fix: the network provider rests for 15 s
-        if (loc.provider == LocationManager.GPS_PROVIDER && RideThrift.goodGps(fix.accuracy)) heardGoodGps(fix.t)
+        if (loc.provider == LocationManager.GPS_PROVIDER && RideThrift.goodGps(fix.accuracy)) heardGoodGps(now)   // (the phone's clock, not the fix's)
         fixes.addLast(fix)
         // (A7) 4 minutes kept: the moment you left the stop and the stopping patterns look that far back
         while (fixes.isNotEmpty() && now - fixes.first().t > 240) fixes.removeFirst()
