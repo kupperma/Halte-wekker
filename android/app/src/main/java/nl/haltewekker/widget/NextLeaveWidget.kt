@@ -41,12 +41,14 @@ import kotlin.math.roundToInt
  */
 class NextLeaveWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        nl.haltewekker.logs.BatteryLogStore.wake("widget")      // (0.23.0, power P1 M4) counted only
         val p = goAsync()
         NextLeaveStore.scope.launch { try { safeRefresh(context, force = false) } finally { p.finish() } }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_TICK) {
+            nl.haltewekker.logs.BatteryLogStore.wake("widget")
             val p = goAsync()
             NextLeaveStore.scope.launch { try { safeRefresh(context, force = false) } finally { p.finish() } }
             return

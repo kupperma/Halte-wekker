@@ -484,17 +484,42 @@ class RideService : Service() {
     private fun hasLocation() = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+    // (0.23.0, power P1 M3) what the battery and data log last heard this service's GPS run as, and the providers on
+    private var gpsLabel: Pair<nl.haltewekker.logs.GPSMode?, nl.haltewekker.logs.GPSReason>? = null
+    private var gpsProviders: Pair<Boolean, Boolean>? = null
+    private var gpsProvidersAt = 0.0
+
+    /**
+     * (0.23.0, power P1 M3) The log's label of the GPS this ask of `ms` really runs (`GpsLabel`: which provider and
+     * tier) and what for (a ride or a change, the watch before a trip, the look after leaving a place); told again
+     * whenever it changes, also when the ask itself stays the same. Only the log: the GPS asked is as before.
+     */
+    private fun logGps(ms: Long, fresh: Boolean) {
+        val now = Iso.now()
+        val p = gpsProviders?.takeIf { !fresh && now - gpsProvidersAt < 60 } ?: (try {
+            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) to lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        } catch (_: Exception) { true to false }).also { gpsProviders = it; gpsProvidersAt = now }
+        val rs = RideStore.state.value
+        val label = nl.haltewekker.logs.GpsLabel.mode(ms, p.first, p.second) to
+            nl.haltewekker.logs.GpsLabel.reason(rs != null, rs?.changeLowGPS == true, watch.watching)
+        if (label == gpsLabel) return
+        gpsLabel = label
+        nl.haltewekker.logs.BatteryLogStore.gps("trip", label.first, label.second)
+    }
+
+    /** (0.23.0) The service's GPS is off: so in the log too. */
+    private fun logGpsOff() { gpsLabel = null; nl.haltewekker.logs.BatteryLogStore.gps("trip", null, null) }
+
     @SuppressLint("MissingPermission")
     private fun requestLocation(ms: Long) {
-        if (!hasLocation() || ms == intervalMs) return
+        if (!hasLocation()) return
+        logGps(ms, fresh = ms != intervalMs)
+        if (ms == intervalMs) return
         intervalMs = ms
         lm.removeUpdates(listener)
         // (0.10.9, iOS 0.42.12 `RideAccuracy`) the rough tier: the network provider every 20 s (300 m), and the fixes
         // others ask for; the GPS chip only when there's no network provider (then once a minute)
         val reduced = ms == RideAccuracy.REDUCED_MS
-        val rs = RideStore.state.value
-        nl.haltewekker.logs.BatteryLogStore.gps("trip", if (reduced) nl.haltewekker.logs.GPSMode.HUNDRED else nl.haltewekker.logs.GPSMode.BEST,
-            if (rs == null) nl.haltewekker.logs.GPSReason.FASTEST else if (rs.changeLowGPS) nl.haltewekker.logs.GPSReason.CHANGE else nl.haltewekker.logs.GPSReason.RIDE)
         val minMetres = if (reduced) RideAccuracy.REDUCED_FILTER.toFloat() else if (ms > 5000) 75f else 0f
         try {
             val network = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
@@ -1179,7 +1204,7 @@ class RideService : Service() {
         nl.haltewekker.motion.StepMotion.stop()
         try { lm.removeUpdates(listener) } catch (_: Exception) {}
         intervalMs = 0
-        nl.haltewekker.logs.BatteryLogStore.gps("trip", null, null)
+        logGpsOff()
         nl.haltewekker.logs.BatteryLogStore.rideEnd()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -1414,7 +1439,8 @@ class RideService : Service() {
         notifyLater?.cancel(); notifyLater = null
         lastNotify = now; lastPhase = s?.phase; shownSay = say; shownKey = key; shownLook = look
         Notifications.post(this, Notifications.RIDE_ID, Notifications.ride(this, s, f, now))
-        nl.haltewekker.logs.BatteryLogStore.update()
+        // (0.23.0, power P1 M6) counted with why it went: the status, the times and stops, the distance alone
+        nl.haltewekker.logs.BatteryLogStore.update(change.name.lowercase().takeIf { change != ActivityCadence.Change.NONE })
     }
 
     // MARK: (A6) what a leg leaves behind: the kept ride, the check-out reminder, the habits, money back
@@ -2998,6 +3024,8 @@ class RideService : Service() {
         lookRegion = region; lookFrom = Iso.now()
         autoLook.reset()
         regionWays = emptyMap(); regionWaysAt = null; lastRegion = null; gateToldAt = null
+        // (0.23.0, power P1 M2) the look's cost in the battery and data log, from here until it ends (or a ride starts)
+        nl.haltewekker.logs.BatteryLogStore.watchStart(nl.haltewekker.logs.PowerReport.AUTO_LOOK)
         requestLocation(3_000)
         lookJob = scope.launch {
             repeat(AutoRules.LOOKS) {
@@ -3028,6 +3056,7 @@ class RideService : Service() {
             Notifications.cancelGateAsk(this@RideService)
             if (RideStore.state.value == null) stopRide()                          // nothing found: back to watching cheaply
         }
+        lookJob?.invokeOnCompletion { nl.haltewekker.logs.BatteryLogStore.watchEnd(nl.haltewekker.logs.PowerReport.AUTO_LOOK) }
     }
 
     /**
@@ -3278,6 +3307,7 @@ class RideService : Service() {
         waitLook.reset()
         gateToldAt = null; heldLogged = null
         FieldLog.ride(line)
+        nl.haltewekker.logs.BatteryLogStore.watchStart(nl.haltewekker.logs.PowerReport.BEFORE_TRIP)    // (0.23.0, power P1 M2) its cost
         watchOff(Iso.now())                                                     // (travel S1a) the core's watch starts again too
         WaitStore._watching.value = true
         requestLocation(3_000)
@@ -3350,6 +3380,7 @@ class RideService : Service() {
         standState = StandingWith.State(); standFetched = null
         val (st, line) = WaitWatch.end(watch, why)
         line?.let { FieldLog.ride(it) }
+        nl.haltewekker.logs.BatteryLogStore.watchEnd(nl.haltewekker.logs.PowerReport.BEFORE_TRIP)
         val was = watchDest
         watch = st; watchDest = null
         watchOff(Iso.now())                 // (travel S1a) the core's watch ends with it
@@ -3889,9 +3920,10 @@ class RideService : Service() {
 
     override fun onDestroy() {
         if (watch.watching) { FieldLog.ride(WaitStart.offLine("the service ended")); WaitStore.ended() }
+        nl.haltewekker.logs.BatteryLogStore.watchEnd(nl.haltewekker.logs.PowerReport.BEFORE_TRIP)
         scope.cancel()
         try { lm.removeUpdates(listener) } catch (_: Exception) {}
-        nl.haltewekker.logs.BatteryLogStore.gps("trip", null, null)
+        logGpsOff()
         nl.haltewekker.logs.BatteryLogStore.flush()
         if (RideStore.state.value == null && nl.haltewekker.school.WakeService.ringing.value == null) AlarmPlayer.shutdown(this)
         super.onDestroy()

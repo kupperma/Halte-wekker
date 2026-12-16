@@ -160,7 +160,8 @@ class LeaveReceiver : BroadcastReceiver() {
         if (intent.action != LeaveNow.ACTION && !morning) return
         val r = goAsync()
         scope.launch {
-            try { if (morning) MorningCheckStore.tick(context.applicationContext) else LeaveNow.fire(context.applicationContext) } finally { r.finish() }
+            try { if (morning) MorningCheckStore.tick(context.applicationContext) else LeaveNow.fire(context.applicationContext) }
+            finally { nl.haltewekker.logs.BatteryLogStore.wake("alarm"); nl.haltewekker.logs.BatteryLogStore.flushNow(); r.finish() }     // (0.23.0, power P1 M4) counted after, only
         }
     }
 

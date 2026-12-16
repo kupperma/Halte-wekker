@@ -184,4 +184,62 @@ class RideSaverTest {
         assertFalse(ChangeWait.nearDeparture(listOf(now - 700), now))
         assertFalse(ChangeWait.nearDeparture(emptyList(), now))
     }
+
+    // MARK: (0.23.0, power P1, measure-L15) budgets: a rule that spends more best GPS, lock-screen updates or requests fails
+
+    private val budgets: JsonObject by lazy {
+        val f = listOf("../../docs/power-vectors.json", "../docs/power-vectors.json", "docs/power-vectors.json").map(::File).first { it.exists() }
+        Json.parseToJsonElement(f.readText()).jsonObject["budgets"]!!.jsonObject
+    }
+    private fun budget(k: String, f: String) = budgets[k]!!.jsonObject.d(f)!!
+
+    /** The train and bus legs above, their worst reduced share kept at least as high as now (so their best GPS no longer). */
+    @Test fun legBudgets() {
+        var train = 1.0
+        for ((k, speed) in listOf(30.0, 39.0, 45.0).withIndex()) for (seed in 1..20)
+            train = minOf(train, ride(51_000.0, speed, true, 5000.0, listOf(38_000.0, 24_000.0, 12_000.0), (seed * 31 + k).toLong(), 900.0).first)
+        var bus = 1.0
+        for (seed in 1..20) bus = minOf(bus, ride(19_500.0, 13.0, false, 2000.0, listOf(16_000.0, 12_000.0, 8000.0, 5000.0), seed.toLong(), 400.0).first)
+        assertTrue("train $train", train >= budget("trainLeg", "minReducedShare"))
+        assertTrue("bus $bus", bus >= budget("busLeg", "minReducedShare"))
+    }
+
+    /** (iOS `test_cadenceReplay`, which Android lacked) A 100-minute leg: the ride notification's posts, and none of the last 5 minutes more than 25 s apart. */
+    @Test fun cadenceBudget() {
+        var sent = 0; var last = -1000.0; var shownStop = 0; var shownMinute = 0; var shownStep = 0; var nearGapMax = 0.0
+        val legEnd = 100 * 60.0
+        var s = 0.0
+        while (s < legEnd) {
+            val stop = (s / 150).toInt(); val minute = (s / 240).toInt(); val step = ActivityCadence.distanceStep(40_000 * (1 - s / legEnd))
+            val c = ActivityCadence.change(false, stop != shownStop || minute != shownMinute, step != shownStep)
+            val near = ActivityCadence.near(legEnd - s, false)
+            if (ActivityCadence.send(c, near, s - last)) {
+                if (near && last > legEnd - 300) nearGapMax = maxOf(nearGapMax, s - last)
+                sent += 1; last = s; shownStop = stop; shownMinute = minute; shownStep = step
+            }
+            s += 5
+        }
+        assertTrue("sent $sent", sent <= budget("cadence", "maxSends"))
+        assertTrue("near gap $nearGapMax", nearGapMax <= budget("cadence", "maxNearGap"))
+        assertTrue(sent > 0)
+    }
+
+    /** The bus leg's own trip-time asks (`RideNet`): every 2 minutes far from the stop, 45 s near it. */
+    @Test fun tripAskBudget() {
+        var d = 19_500.0; var t = 0.0; var standing = 0.0
+        val stops = ArrayDeque(listOf(16_000.0, 12_000.0, 8000.0, 5000.0))
+        var asks = 0; var nearAsks = 0; var lastAsk = Double.NEGATIVE_INFINITY
+        while (d > 0) {
+            val near = RideNet.near(d / 13.0 + stops.size * 60 + standing, d, 2000.0, d <= 2000.0)
+            if (t - lastAsk >= RideNet.tripEvery(near)) { asks++; lastAsk = t; if (near) nearAsks++ }
+            if (standing > 0) standing -= 1 else {
+                d = maxOf(0.0, d - 13.0)
+                if (stops.isNotEmpty() && d <= stops.first()) { stops.removeFirst(); standing = 60.0 }
+            }
+            t += 1
+        }
+        assertTrue("asks $asks", asks <= budget("busTripAsks", "maxAsks"))
+        assertTrue("near asks $nearAsks", nearAsks <= budget("busTripAsks", "maxNearAsks"))
+        assertTrue(nearAsks > 0)
+    }
 }

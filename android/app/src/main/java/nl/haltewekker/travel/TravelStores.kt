@@ -336,8 +336,11 @@ object TravelNotes {
 /** Posts the note TravelNotes set for later (works the evening before, the last way home). */
 class TravelNotesReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val title = intent.getStringExtra("title") ?: return
-        val body = intent.getStringExtra("body") ?: return
-        Notifications.news(context, intent.getStringExtra("tag") ?: "travel", title, body)
+        // (0.23.0, power P1 M4) the wake counted after it (counting never throws)
+        try {
+            val title = intent.getStringExtra("title") ?: return
+            val body = intent.getStringExtra("body") ?: return
+            Notifications.news(context, intent.getStringExtra("tag") ?: "travel", title, body)
+        } finally { nl.haltewekker.logs.BatteryLogStore.wake("alarm", soon = true) }
     }
 }

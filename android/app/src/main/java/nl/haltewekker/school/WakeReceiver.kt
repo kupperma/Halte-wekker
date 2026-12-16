@@ -10,6 +10,11 @@ import nl.haltewekker.core.Iso
 class WakeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != WakeAlarm.ACTION_FIRE) return
+        // (0.23.0, power P1 M4) the wake counted after all of it (counting never throws)
+        try { fire(context, intent) } finally { nl.haltewekker.logs.BatteryLogStore.wake("alarm", soon = true) }
+    }
+
+    private fun fire(context: Context, intent: Intent) {
         val day = intent.getStringExtra(WakeAlarm.EXTRA_DAY) ?: return
         SchoolAlarm.load(context)
         if (day != WakeAlarm.TEST_DAY) {

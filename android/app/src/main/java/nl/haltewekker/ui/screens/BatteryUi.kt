@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import nl.haltewekker.logs.BatteryDay
 import nl.haltewekker.logs.BatteryLogStore
 import nl.haltewekker.logs.BatteryReport
+import nl.haltewekker.logs.PowerReport
 import nl.haltewekker.ui.Card
 import nl.haltewekker.ui.Header
 import nl.haltewekker.ui.QuietButton
@@ -40,6 +41,10 @@ import nl.haltewekker.ui.theme.DS
  * (iOS 0.20.7 `BatteryDataScreen`) Settings › Battery & data: what the app itself cost today (GPS, network, CPU, time
  * behind the screen), the mobile data of today and this week, what it asked for, and the last rides, each with its
  * best GPS against the rough tiers. From the app's own counts (`BatteryLog`). No places, no coordinates.
+ *
+ * (0.23.0, power P1 "measure first") Also: each kind it asked for with its size and how often (an hour today, a day this
+ * week), the background wakes by reason, each watch's cost, the ride notification's updates by cause, the battery
+ * outside rides and the phone's own count. Rows as the rest of the page (title and value, a detail under).
  */
 @Composable
 fun BatteryDataCards() {
@@ -54,11 +59,13 @@ fun BatteryDataCards() {
     val today = saved.days.lastOrNull { it.day == key } ?: BatteryDay(key)
     val mobile = BatteryReport.mobile(saved.days, now) { log.dayKey(it) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); again++ } }
+    LaunchedEffect("meters") { BatteryLogStore.meters(); again++ }     // (0.23.0) the phone's own count, read now
 
     Card {
         Header("What the app used today")
         Text(batteryLine(today), color = DS.t.text, fontWeight = FontWeight.SemiBold)
-        Text("On screen ${BatteryReport.duration(today.foreground)} · behind the screen during rides ${BatteryReport.duration(today.background)}",
+        outsideLine(today)?.let { Text(it, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
+        Text("On screen ${BatteryReport.duration(today.foreground)} · behind the screen during rides and watches ${BatteryReport.duration(today.background)}",
             color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
         BatteryReport.bars(today).forEach { b ->
             HorizontalDivider(color = DS.t.divider)
@@ -84,10 +91,41 @@ fun BatteryDataCards() {
         Text(if (mobile.measured || today.requests == 0) "The bytes the app sent and received over the mobile network, headers included."
             else "Not measured yet: the sizes of what came back are shown instead.", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
     }
-    val kinds = BatteryReport.kinds(today)
-    if (kinds.isNotEmpty()) Card {
+    // (0.23.0, power P1 M1) each kind with its size and how often; OVapi's bus times (the one big file) its own row
+    val week = saved.days.mapNotNull { d -> daysAgo(d.day, key)?.let { it to d.net } }
+    val asked = PowerReport.asked(today.net, week, (now - log.dayStart(now)) / 3600)
+    if (asked.isNotEmpty()) Card {
         Header("What it asked for today")
-        kinds.forEach { k -> ValueRow(k.kind.label.replaceFirstChar { it.uppercase() }, "${BatteryReport.mb(k.bytes)} · ${k.requests}×") }
+        asked.forEach { a -> DetailRow(a.kind.label.replaceFirstChar { it.uppercase() }, a.value, a.detail) }
+        Text("Each: the size of one. An hour: since midnight. A day: the days of this week kept here.",
+            color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+    }
+    // (0.23.0, power P1 M4) why the app woke with its screen away
+    Card {
+        Header("Background wakes today")
+        val wakes = PowerReport.wakeReasons.mapNotNull { r -> today.wakes[r.key]?.takeIf { it > 0 }?.let { r.label to it } }.sortedByDescending { it.second }
+        if (wakes.isEmpty()) Text("None yet today.", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+        wakes.forEach { (label, n) -> ValueRow(label.replaceFirstChar { it.uppercase() }, "$n×") }
+        if (today.starts > 0 || today.circleSets > 0 || today.circleFires > 0) HorizontalDivider(color = DS.t.divider)
+        if (today.starts > 0) ValueRow("App starts", "${today.starts}×")
+        if (today.circleSets > 0) ValueRow("Home circles set", "${today.circleSets}× · ${today.circles} circles")
+        if (today.circleFires > 0) ValueRow("Home circles fired", "${today.circleFires}×")
+        Text("Each time the app woke with its screen away: a widget, a background refresh, an alarm, leaving or reaching a place, a restart, a clock change. Home circles fired: also with the app on screen.",
+            color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+    }
+    // (0.23.0, power P1 M2) what each watch cost: before a trip, the auto-start look after leaving a place
+    Card {
+        Header("Watching")
+        saved.watch?.let { Text("A watch on now: ${PowerReport.watchLabel(it.kind)}", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
+        if (saved.watches.isEmpty()) Text("No watches yet.", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+        saved.watches.reversed().take(8).forEach { w ->
+            Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+                Text(PowerReport.watchRow(w), color = DS.t.text, style = MaterialTheme.typography.bodySmall)
+                Text(PowerReport.watchDetail(w), color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Text("Before a trip: Fastest trip watching for your ride. Auto-start look: the look for your ride after you leave a place. Full GPS: the best and 10 m; cheap: the network location (100 m).",
+            color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
     }
     Card {
         Header("Last rides")
@@ -97,15 +135,27 @@ fun BatteryDataCards() {
             Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
                 Text(BatteryReport.rideLine(r), color = DS.t.text, style = MaterialTheme.typography.bodySmall)
                 BatteryReport.gpsSplit(r)?.let { Text(it, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall) }
+                // (0.23.0, power P1 M6) the ride notification's updates by cause, and the charge counter's mAh
+                Text(PowerReport.updatesPage(r) + (r.mAh?.let { " · $it mAh" } ?: ""), color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
             }
         }
         Text("Reduced: the rough location of a long ride far from the stop with the vehicle confirmed, and of a wait at a change. The best GPS comes back near the stop, on any doubt, and before the alarm.",
             color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
     }
+    // (0.23.0, power P1 M7) what Android itself counted for the app
+    Card {
+        Header("The phone’s own count today")
+        val os = PowerReport.osKeys.mapNotNull { k -> today.os[k.key]?.let { k to it } }
+        if (os.isEmpty()) Text("Nothing read yet today.", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+        os.forEach { (k, v) -> ValueRow(k.label.replaceFirstChar { it.uppercase() }, osValue(k, v)) }
+        Text("What Android itself counted for the app, read when a ride starts and ends, when a day starts and on this page.",
+            color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+    }
     Card {
         QuietButton(if (copied) "Copied: paste it in the chat" else "Copy as text") {
             val n = System.currentTimeMillis() / 1000.0
-            val t = BatteryReport.text(log.snapshot(n), n, { log.dayKey(it) })
+            val longRides = try { (c.applicationContext as nl.haltewekker.App).store.settings.value.roughGPSOnLongRides } catch (_: Exception) { null }
+            val t = BatteryReport.text(log.snapshot(n), n, { log.dayKey(it) }, longRides = longRides)
             c.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Battery & data", t))
             copied = true
         }
@@ -121,6 +171,37 @@ fun BatteryDataCards() {
 private fun batteryLine(d: BatteryDay): String {
     if (d.unplugged < 60) return "Battery: not enough time unplugged yet today"
     return "Battery −${Math.round(d.drop)}% while unplugged" + (BatteryReport.perHour(d)?.let { " · $it" } ?: "")
+}
+
+/** (0.23.0, power P1 M5) The battery outside rides, and the charges left out (the battery went up with nobody seeing it). */
+private fun outsideLine(d: BatteryDay): String? {
+    val parts = ArrayList<String>()
+    PowerReport.offPerHour(d)?.let { parts.add("Outside rides $it") }
+    if (d.skipped > 0) parts.add(if (d.skipped == 1) "a charge the app didn’t see is left out" else "${d.skipped} charges the app didn’t see are left out")
+    if (parts.isEmpty()) return null
+    return parts.joinToString(" · ").replaceFirstChar { it.uppercase() }
+}
+
+private fun daysAgo(day: String, today: String): Int? = try {
+    java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(day), java.time.LocalDate.parse(today)).toInt()
+} catch (_: Exception) { null }
+
+private fun osValue(k: PowerReport.OsKey, v: Double): String = when (k.unit) {
+    PowerReport.OsUnit.SECONDS -> BatteryReport.duration(v)
+    PowerReport.OsUnit.COUNT -> "${Math.round(v)}×"
+    PowerReport.OsUnit.BYTES -> BatteryReport.mb(v.toInt())
+}
+
+/** A row as the bars': its title and value, the detail under. */
+@Composable
+private fun DetailRow(title: String, value: String, detail: String) {
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = DS.t.text, modifier = Modifier.weight(1f))
+            Text(value, color = DS.t.text, fontWeight = FontWeight.SemiBold)
+        }
+        Text(detail, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 @Composable

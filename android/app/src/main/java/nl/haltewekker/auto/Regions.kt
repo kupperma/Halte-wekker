@@ -79,6 +79,7 @@ object Regions {
             try { lm.addProximityAlert(r.lat, r.lon, r.radius.toFloat(), -1, p); set.add(r) } catch (_: Exception) {}
         }
         app.store.putString(KEY, json.encodeToString(ListSerializer(Stored.serializer()), set.map { Stored(it.id, it.lat, it.lon, it.radius, it.entry, it.exit) }))
+        nl.haltewekker.logs.BatteryLogStore.circles(set.size)        // (0.23.0, power P1 M8) how often they're set again (none set: not counted), counted only
     }
 }
 
@@ -88,7 +89,12 @@ class RegionReceiver : BroadcastReceiver() {
         if (intent.action != Regions.ACTION) return
         val id = intent.data?.schemeSpecificPart ?: return
         val entering = intent.getBooleanExtra(LocationManager.KEY_PROXIMITY_ENTERING, false)
-        AutoStart.onRegion(context, id, entering)
+        // (0.23.0, power P1 M4 M8) the home circles' fires counted after it: each one, and as a wake with the screen away
+        // (counting never throws)
+        try { AutoStart.onRegion(context, id, entering) } finally {
+            nl.haltewekker.logs.BatteryLogStore.circleFired()
+            nl.haltewekker.logs.BatteryLogStore.wake(if (entering) "regionEnter" else "regionExit", soon = true)
+        }
     }
 }
 
