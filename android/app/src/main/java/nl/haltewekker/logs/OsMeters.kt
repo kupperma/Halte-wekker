@@ -33,26 +33,43 @@ object OsMeters {
         if (s == null) emptyMap() else reading(raw(s))
     } catch (_: Throwable) { emptyMap() }
 
-    private fun raw(s: HealthStats): Map<String, Double> {
+    /**
+     * One meter from Android's own keys (their sum), and what to divide that by for milliseconds (a time) or nothing to
+     * divide (a count, bytes). Android keeps each time in milliseconds except the mobile radio's: its own writer
+     * (`HealthStatsBatteryStatsWriter`) passes that one on in microseconds.
+     */
+    internal class Source(val key: String, val per: Double, vararg val ids: Int)
+
+    internal val sources = listOf(
+        Source("gps", 1.0, UidHealthStats.TIMER_GPS_SENSOR),
+        Source("radio", 1000.0, UidHealthStats.TIMER_MOBILE_RADIO_ACTIVE),
+        Source("cpu", 1.0, UidHealthStats.MEASUREMENT_USER_CPU_TIME_MS, UidHealthStats.MEASUREMENT_SYSTEM_CPU_TIME_MS),
+        Source("audio", 1.0, UidHealthStats.TIMER_AUDIO),
+        Source("background", 1.0, UidHealthStats.TIMER_PROCESS_STATE_BACKGROUND_MS),
+        Source("fgService", 1.0, UidHealthStats.TIMER_PROCESS_STATE_FOREGROUND_SERVICE_MS),
+        Source("cellular", 1.0, UidHealthStats.MEASUREMENT_MOBILE_RX_BYTES, UidHealthStats.MEASUREMENT_MOBILE_TX_BYTES),
+    )
+
+    /** The raw readings (`reading`'s input: milliseconds for a time) from `one`, Android's value of one key (null: not given). */
+    internal fun rawOf(one: (Int) -> Double?): Map<String, Double> {
         val out = HashMap<String, Double>()
-        fun one(key: Int): Double? = try {
-            when {
-                s.hasTimer(key) -> s.getTimerTime(key).toDouble()
-                s.hasMeasurement(key) -> s.getMeasurement(key).toDouble()
-                else -> null
-            }
-        } catch (_: Throwable) { null }
-        fun put(k: String, vararg keys: Int) {
-            val vs = keys.toList().mapNotNull { one(it) }
-            if (vs.isNotEmpty()) out[k] = vs.sum()
+        for (src in sources) {
+            val vs = src.ids.toList().mapNotNull { one(it) }
+            if (vs.isNotEmpty()) out[src.key] = vs.sum() / src.per
         }
-        put("gps", UidHealthStats.TIMER_GPS_SENSOR)
-        put("radio", UidHealthStats.TIMER_MOBILE_RADIO_ACTIVE)
-        put("cpu", UidHealthStats.MEASUREMENT_USER_CPU_TIME_MS, UidHealthStats.MEASUREMENT_SYSTEM_CPU_TIME_MS)
-        put("audio", UidHealthStats.TIMER_AUDIO)
-        put("background", UidHealthStats.TIMER_PROCESS_STATE_BACKGROUND_MS)
-        put("fgService", UidHealthStats.TIMER_PROCESS_STATE_FOREGROUND_SERVICE_MS)
-        put("cellular", UidHealthStats.MEASUREMENT_MOBILE_RX_BYTES, UidHealthStats.MEASUREMENT_MOBILE_TX_BYTES)
+        return out
+    }
+
+    private fun raw(s: HealthStats): Map<String, Double> {
+        val out = HashMap(rawOf { key ->
+            try {
+                when {
+                    s.hasTimer(key) -> s.getTimerTime(key).toDouble()
+                    s.hasMeasurement(key) -> s.getMeasurement(key).toDouble()
+                    else -> null
+                }
+            } catch (_: Throwable) { null }
+        })
         try {
             if (s.hasTimers(UidHealthStats.TIMERS_WAKELOCKS_PARTIAL))
                 out["wakelock"] = s.getTimers(UidHealthStats.TIMERS_WAKELOCKS_PARTIAL).values.sumOf { it.time }.toDouble()

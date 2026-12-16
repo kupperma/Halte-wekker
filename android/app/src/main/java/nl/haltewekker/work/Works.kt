@@ -114,7 +114,9 @@ class BootReceiver : BroadcastReceiver() {
                 Regions.update(context)
                 Works.update(context)
                 if (SchoolAlarm.config.value.on) Works.soon(context)
-                nl.haltewekker.logs.BatteryLogStore.wake("boot", soon = true)        // (0.23.0, power P1 M4) counted after, only
+                // (0.23.0, power P1 M4) counted after, only: a restart or an update, or a clock or time zone change
+                val restart = intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
+                nl.haltewekker.logs.BatteryLogStore.wake(if (restart) "boot" else "clock", soon = true)
             }
         }
     }

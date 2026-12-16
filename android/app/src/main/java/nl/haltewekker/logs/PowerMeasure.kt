@@ -21,7 +21,7 @@ object PowerReport {
         Label("refresh", "background refresh"), Label("calendar", "calendar changes"), Label("friends", "Friends checks"),
         Label("widget", "widget reloads"), Label("alarm", "alarms"), Label("regionExit", "left a place"),
         Label("regionEnter", "reached a place"), Label("backstop", "ride backstop"), Label("boot", "restart or update"),
-        Label("launch", "started in the background"),
+        Label("clock", "clock changes"), Label("launch", "started in the background"),
     )
 
     /** The watches the log keeps a cost for. */
@@ -70,6 +70,20 @@ object PowerReport {
                     "${size(n.shown / n.requests)} each · ${d1(n.requests / max(1.0, hoursToday))} an hour · ${d1(perDay)} a day this week (${size(bytesDay)})")
             }
     }
+
+    /**
+     * The day line's part of what it asked for: the kinds with requests, the most bytes first (then by key), at most
+     * `ASKED_DAY` of them ("asked: OVapi bus times (whole country) 12× 24 MB, plans 28× 2.3 MB, Friends 40× 96 KB"); ""
+     * with none.
+     */
+    fun askedDay(net: Map<String, NetCount>): String {
+        val l = net.mapNotNull { (k, v) -> CostKind.byKey(k)?.takeIf { v.requests > 0 }?.let { it to v } }
+            .sortedWith(compareByDescending<Pair<CostKind, NetCount>> { it.second.shown }.thenBy { it.first.key })
+            .take(ASKED_DAY)
+        if (l.isEmpty()) return ""
+        return "asked: " + l.joinToString(", ") { (k, n) -> "${k.label} ${n.requests}× ${size(n.shown)}" }
+    }
+    const val ASKED_DAY = 5
 
     // MARK: background wakes (M4)
 
@@ -152,13 +166,19 @@ object PowerReport {
 
     // MARK: the phone's own meters (M7)
 
-    /** What's new since the reading before, per key (a key read for the first time, or lower than before: starts over). */
+    /**
+     * (Android) What's new since the reading before, per key. The first reading is the base (nothing new). Android counts
+     * since it last reset its counts (when the phone is unplugged after a charge), and leaves a meter out until it is used
+     * after that: a key not in the reading before counts its whole reading, and a reading with any key lower than before
+     * comes after such a reset, so then each key counts its whole reading.
+     */
     fun osDelta(before: Map<String, Double>?, now: Map<String, Double>): Map<String, Double> {
         val b = before ?: return emptyMap()
+        val ok = now.filterValues { it.isFinite() && it >= 0 }
+        val reset = ok.any { (k, v) -> b[k]?.let { p -> p.isFinite() && v < p } == true }
         val out = HashMap<String, Double>()
-        for ((k, v) in now) {
-            val p = b[k] ?: continue
-            if (!v.isFinite() || !p.isFinite()) continue
+        for ((k, v) in ok) {
+            val p = b[k]?.takeIf { it.isFinite() && !reset } ?: 0.0
             if (v > p) out[k] = v - p
         }
         return out
@@ -210,6 +230,7 @@ object PowerReport {
         }
         out.append(" · ${BatteryReport.mb(d.bytes)} in ${d.requests} requests (${d.bursts} radio wakes) · mobile ${BatteryReport.mb(d.mobile)}")
         d.net[CostKind.TRIP_UPDATES.key]?.takeIf { it.requests > 0 }?.let { out.append(" · big file ${it.requests}× ${BatteryReport.mb(it.shown)}") }
+        askedDay(d.net).takeIf { it.isNotEmpty() }?.let { out.append(" · $it") }
         out.append(" · CPU ${dur(d.cpu)} · on screen ${dur(d.foreground)} · behind ${dur(d.background)}")
         out.append(" · ${d.checks} checks · ${d.activityUpdates} lock-screen updates")
         out.append(if (d.unplugged >= 60) " · battery ${dayDrop(d.drop)} over ${dur(d.unplugged)} unplugged" else " · battery not seen")
@@ -217,7 +238,8 @@ object PowerReport {
         if (d.skipped > 0) out.append(" · charges skipped ${d.skipped}")
         out.append(" · ${wakesDay(d.wakes)}")
         if (d.starts > 0) out.append(" · app starts ${d.starts}")
-        if (d.circleSets > 0) out.append(" · home circles set ${d.circleSets}×")
+        if (d.circleSets > 0) out.append(" · home circles set ${d.circleSets}× (${d.circles} circles)")
+        if (d.circleFires > 0) out.append(" · home circles fired ${d.circleFires}×")
         osLine(d.os).takeIf { it.isNotEmpty() }?.let { out.append(" · $it") }
         out.append(" · long rides saver ${if (longRides) "on" else "off"}")
         out.append(" · version ${d.apps.ifEmpty { null }?.joinToString(", ") ?: "?"}")

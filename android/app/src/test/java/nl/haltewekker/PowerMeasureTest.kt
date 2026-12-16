@@ -199,21 +199,64 @@ class PowerMeasureTest {
         for (c in list("os")) assertEquals(c.s("name"), c.s("line"), PowerReport.osLine(nums(c.o("os"))))
     }
 
-    /** Readings are cumulative: the first is a baseline, what's new counts, a lower one (a reset) starts over. */
+    /**
+     * Readings are cumulative since Android last reset them: the first is a base, what's new counts, a key new since the
+     * reading before counts whole, and a reading with any key lower than before (a reset, unplugged after a charge)
+     * counts each key whole: the use since the reset isn't lost.
+     */
     @Test fun phoneMeterDeltas() {
         assertEquals(emptyMap<String, Double>(), PowerReport.osDelta(null, mapOf("gps" to 100.0)))
-        assertEquals(mapOf("gps" to 50.0), PowerReport.osDelta(mapOf("gps" to 100.0, "cpu" to 10.0), mapOf("gps" to 150.0, "cpu" to 5.0, "jobs" to 2.0)))
+        assertEquals(mapOf("gps" to 50.0, "jobs" to 2.0), PowerReport.osDelta(mapOf("gps" to 100.0, "cpu" to 10.0), mapOf("gps" to 150.0, "cpu" to 10.0, "jobs" to 2.0)))
+        // a reset: gps reads lower, so cpu (higher than before by chance) counts whole too
+        assertEquals(mapOf("gps" to 20.0, "cpu" to 41.0), PowerReport.osDelta(mapOf("gps" to 400.0, "cpu" to 40.0), mapOf("gps" to 20.0, "cpu" to 41.0)))
+        assertEquals(emptyMap<String, Double>(), PowerReport.osDelta(mapOf("gps" to 10.0), mapOf("gps" to Double.NaN)))
         val l = BatteryLog({ null }, { }, zone)
         l.os(mapOf("gps" to 100.0, "cpu" to 10.0), base)
         l.rideStart(base + 10)
         l.os(mapOf("gps" to 400.0, "cpu" to 40.0), base + 600)
         val r = l.rideEnd(base + 600)!!
-        l.os(mapOf("gps" to 20.0, "cpu" to 41.0), base + 1200)       // the gps reading reset (a charge): starts over
-        l.os(mapOf("gps" to 80.0, "cpu" to 42.0), base + 1800)
+        l.os(mapOf("gps" to 20.0, "cpu" to 5.0), base + 1200)        // reset (the morning unplug): 20 and 5 since it
+        l.os(mapOf("gps" to 80.0, "cpu" to 7.0), base + 1800)
         val d = l.snapshot(base + 1900).days.last()
         assertEquals(mapOf("gps" to 300.0, "cpu" to 30.0), r.os.toMap())
-        assertEquals(360.0, d.os["gps"]!!, 1e-9)
-        assertEquals(32.0, d.os["cpu"]!!, 1e-9)
+        assertEquals(300.0 + 20 + 60, d.os["gps"]!!, 1e-9)
+        assertEquals(30.0 + 5 + 2, d.os["cpu"]!!, 1e-9)
+    }
+
+    /**
+     * The first reading of a day goes to the day before when the reading before was then and that day has counts, also
+     * in a new run of the app (the time of the last reading is kept with the log); else to the day of the reading.
+     */
+    @Test fun phoneMetersAtANewDay() {
+        val box = Box()
+        val evening = base + 20 * 3600                                    // 21:00 on the first day
+        val morning = base + 30 * 3600                                    // 07:00 on the next
+        val l = BatteryLog({ box.data }, { box.data = it }, zone)
+        l.os(mapOf("gps" to 100.0), evening - 600)
+        l.os(mapOf("gps" to 160.0), evening)
+        l.flush(evening + 1)
+        val next = BatteryLog({ box.data }, { box.data = it }, zone)      // a new run of the app
+        next.os(mapOf("gps" to 400.0), morning)
+        next.os(mapOf("gps" to 450.0), morning + 600)
+        val days = next.snapshot(morning + 700).days
+        assertEquals(listOf(60.0 + 240.0, 50.0), days.map { it.os["gps"] ?: 0.0 })
+        // the reading before two days back: today's
+        val far = BatteryLog({ null }, { }, zone)
+        far.os(mapOf("gps" to 100.0), base)
+        far.os(mapOf("gps" to 300.0), base + 2 * 86_400)
+        val fd = far.snapshot(base + 2 * 86_400 + 1).days
+        assertEquals(listOf(200.0), fd.map { it.os["gps"] ?: 0.0 })
+        // the day before with nothing counted (no day kept): today's
+        val box2 = Box()
+        val a = BatteryLog({ box2.data }, { box2.data = it }, zone)
+        a.os(mapOf("gps" to 100.0), evening)                              // the first reading: a base, no day kept
+        a.flush(evening + 1)
+        val b = BatteryLog({ box2.data }, { box2.data = it }, zone)
+        b.os(mapOf("gps" to 130.0), morning)
+        val bd = b.snapshot(morning + 1).days
+        assertEquals(1, bd.size)
+        assertEquals(30.0, bd[0].os["gps"]!!, 1e-9)
+        assertEquals(b.dayKey(morning), bd[0].day)
     }
 
     @Test fun dayLinesDue() {
@@ -234,6 +277,7 @@ class PowerMeasureTest {
         d.activityUpdates = o.i("activityUpdates") ?: 0; d.checks = o.i("checks") ?: 0
         d.drop = o.d("drop") ?: 0.0; d.unplugged = o.d("unplugged") ?: 0.0; d.offDrop = o.d("offDrop") ?: 0.0; d.offUnplugged = o.d("offUnplugged") ?: 0.0
         d.skipped = o.i("skipped") ?: 0; d.starts = o.i("starts") ?: 0; d.circleSets = o.i("circleSets") ?: 0
+        d.circles = o.i("circles") ?: 0; d.circleFires = o.i("circleFires") ?: 0
         d.wakes.putAll(ints(o.o("wakes"))); d.os.putAll(nums(o.o("os")))
         (o["apps"] as? JsonArray)?.forEach { d.apps.add((it as JsonPrimitive).content) }
         return d
@@ -243,6 +287,10 @@ class PowerMeasureTest {
         assertEquals(list("gpsReasons").map { it.s("key") to it.s("label") }, GPSReason.entries.map { it.key to it.label })
         for (c in list("day")) assertEquals(c.s("name"), c.s("line"), PowerReport.dayLine(day(c.o("day")), c.i("ago")!!, c.b("longRides")!!))
         assertEquals("today", PowerReport.agoWords(0))
+    }
+
+    @Test fun askedDayPart() {
+        for (c in list("askedDay")) assertEquals(c.s("name"), c.s("part"), PowerReport.askedDay(net(c.o("net"))))
     }
 
     /** The log writes each finished day's line once, at the first flush of a new day (none written yet: only the latest). */
@@ -264,6 +312,26 @@ class PowerMeasureTest {
         val next = again.dayLinesDue(d3 + 10, false)
         assertEquals(1, next.size)
         assertTrue(next[0].contains("1 requests"))
+    }
+
+    /** Due day lines aren't marked written until they're kept (in the field log, on the phone): a run that ends first writes them next time. */
+    @Test fun dayLinesMarkedOnlyOnceKept() {
+        val box = Box()
+        val l = BatteryLog({ box.data }, { box.data = it }, zone, app = "0.23.0 (111)")
+        l.request(CostKind.PLAN, 1000, base)
+        val next = base + 86_400
+        val due = l.dayLinesPending(next, true)
+        assertEquals(1, due.lines.size)
+        assertEquals(l.dayKey(base), due.through)
+        l.flush(next + 1)
+        // the run ended before the lines were kept: the next run still has them due
+        val again = BatteryLog({ box.data }, { box.data = it }, zone, app = "0.23.0 (111)")
+        val due2 = again.dayLinesPending(next + 60, true)
+        assertEquals(due.lines, due2.lines)
+        again.dayLinesKept(due2.through!!)
+        assertTrue(again.dayLinesPending(next + 120, true).lines.isEmpty())
+        again.dayLinesKept("2000-01-01")                                    // never back
+        assertTrue(again.dayLinesPending(next + 180, true).lines.isEmpty())
     }
 
     @Test fun rideTail() {
@@ -296,24 +364,79 @@ class PowerMeasureTest {
 
     @Test fun sharedLinesSurviveTheScrub() {
         val lines = (v["scrub"] as JsonArray).map { (it as JsonPrimitive).content } +
-            list("watches").map { it.s("line")!! } + list("watchLog").map { it.s("line")!! } + list("day").map { it.s("line")!! }
+            list("watches").map { it.s("line")!! } + list("watchLog").map { it.s("line")!! } + list("day").map { it.s("line")!! } +
+            list("askedDay").mapNotNull { it.s("part")?.takeIf { p -> p.isNotEmpty() } }
         assertTrue(lines.size >= 10)
         for (l in lines) assertEquals(l, l, LogScrub.line(l, LogScrubKnown()))
         // and the log's own lines are scrubbed as any: a place the phone knows goes
         val d = day(list("day")[0].o("day"))
         val line = PowerReport.dayLine(d, 1, true)
-        assertEquals(line, LogScrub.line(line, LogScrubKnown(homes = listOf("Elmstraat"))))
+        assertEquals(line, LogScrub.line(line, LogScrubKnown(homes = listOf("Kerkstraat 12"))))
         for (w in listOf("lat ", "lon ", "lat:", "lon:", "[coord]", "[id]", "[link]")) assertFalse(w, line.contains(w))
     }
 
+    /** Starts; the home circles set again (a set with none, as with no background location, isn't counted); their fires. */
     @Test fun startsAndCircles() {
         val l = BatteryLog({ null }, { }, zone)
         l.start(base); l.start(base + 60)
-        l.circles(6, base + 61); l.circles(5, base + 120)
+        l.circles(6, base + 61); l.circles(5, base + 120); l.circles(0, base + 130)
+        l.circleFired(base + 140); l.circleFired(base + 150)
         val d = l.snapshot(base + 200).days.last()
         assertEquals(2, d.starts)
         assertEquals(2, d.circleSets)
         assertEquals(11, d.circles)
+        assertEquals(2, d.circleFires)
+        assertTrue(PowerReport.dayLine(d, 0, true).contains(" · home circles set 2× (11 circles) · home circles fired 2× · "))
+        val none = BatteryLog({ null }, { }, zone)
+        none.circles(0, base)
+        assertFalse(PowerReport.dayLine(none.snapshot(base + 1).days.lastOrNull() ?: BatteryDay("x"), 0, true).contains("home circles"))
+    }
+
+    /**
+     * The battery's last reading is kept with the log: a span between two runs of the app counts (outside rides too);
+     * one across a ride that was on when the app ended doesn't.
+     */
+    @Test fun batteryAcrossRuns() {
+        val box = Box()
+        val a = BatteryLog({ box.data }, { box.data = it }, zone)
+        a.battery(0.90, true, base)
+        a.flush(base + 1)
+        val b = BatteryLog({ box.data }, { box.data = it }, zone)
+        b.battery(0.87, true, base + 3 * 3600)
+        val d = b.snapshot(base + 3 * 3600 + 1).days.last()
+        assertEquals(3.0, d.drop, 1e-6); assertEquals(3.0 * 3600, d.unplugged, 1e-6)
+        assertEquals(3.0, d.offDrop, 1e-6); assertEquals(3.0 * 3600, d.offUnplugged, 1e-6)
+        // a ride ended, then the app: the span after its end is outside rides
+        b.rideStart(base + 4 * 3600); b.battery(0.86, true, base + 4 * 3600)
+        b.battery(0.84, true, base + 5 * 3600); b.rideEnd(base + 5 * 3600)
+        b.flush(base + 5 * 3600 + 1)
+        val c = BatteryLog({ box.data }, { box.data = it }, zone)
+        c.battery(0.83, true, base + 6 * 3600)
+        val cd = c.snapshot(base + 6 * 3600 + 1).days.last()
+        assertEquals(3.0 + 1 + 2 + 1, cd.drop, 1e-6)
+        assertEquals(3.0 + 1, cd.offDrop, 1e-6)                        // (the spans read with the ride on are the day's only)
+        // a ride on when the app ended: the span after isn't counted
+        c.rideStart(base + 7 * 3600); c.battery(0.80, true, base + 7 * 3600)
+        c.flush(base + 7 * 3600 + 1)
+        val e = BatteryLog({ box.data }, { box.data = it }, zone)
+        e.battery(0.70, true, base + 9 * 3600)
+        val ed = e.snapshot(base + 9 * 3600 + 1).days.last()
+        assertEquals(cd.drop + 3, ed.drop, 1e-6)                         // 0.83 → 0.80 counted before; 0.80 → 0.70 not
+        assertEquals(cd.offDrop, ed.offDrop, 1e-6)
+    }
+
+    /** Flushes from two threads at once: each stores whole, and the last one stored is the newest copy. */
+    @Test fun flushesOneAtATime() {
+        val stored = java.util.Collections.synchronizedList(ArrayList<String>())
+        val inStore = java.util.concurrent.atomic.AtomicInteger(0)
+        var overlap = false
+        val l = BatteryLog({ null }, { t -> if (inStore.incrementAndGet() > 1) overlap = true; Thread.sleep(2); stored.add(t); inStore.decrementAndGet() }, zone)
+        val threads = (0 until 4).map { k -> Thread { repeat(25) { i -> l.check(base + k * 100 + i); l.flush(base + k * 100 + i) } } }
+        threads.forEach { it.start() }; threads.forEach { it.join() }
+        assertFalse(overlap)
+        val last = kotlinx.serialization.json.Json.parseToJsonElement(stored.last()).jsonObject
+        val checks = last["days"]!!.jsonArray.sumOf { (it.jsonObject["checks"] as? JsonPrimitive)?.content?.toInt() ?: 0 }
+        assertEquals(100, checks)
     }
 
     // MARK: Android only
@@ -367,6 +490,19 @@ class PowerMeasureTest {
         val again = BatteryLog({ box.data }, { box.data = it }, zone).snapshot(base + 63)
         assertEquals(1, again.watches.size)
         assertEquals(mapOf("widget" to 1), again.days.last().wakes.toMap())
+    }
+
+    /** Android's own keys to the raw readings: the mobile radio's time comes in microseconds, every other time in milliseconds. */
+    @Test fun osMetersRawUnits() {
+        val given = mapOf(android.os.health.UidHealthStats.TIMER_MOBILE_RADIO_ACTIVE to 1_800_000_000.0,      // 30 min in µs
+            android.os.health.UidHealthStats.TIMER_GPS_SENSOR to 900_000.0,                                  // 15 min in ms
+            android.os.health.UidHealthStats.MEASUREMENT_USER_CPU_TIME_MS to 1_000.0,
+            android.os.health.UidHealthStats.MEASUREMENT_SYSTEM_CPU_TIME_MS to 500.0,
+            android.os.health.UidHealthStats.MEASUREMENT_MOBILE_RX_BYTES to 3_000.0,
+            android.os.health.UidHealthStats.MEASUREMENT_MOBILE_TX_BYTES to 1_000.0)
+        val r = nl.haltewekker.logs.OsMeters.reading(nl.haltewekker.logs.OsMeters.rawOf { given[it] })
+        assertEquals(mapOf("radio" to 1800.0, "gps" to 900.0, "cpu" to 1.5, "cellular" to 4000.0), r.toMap())
+        assertEquals("phone: GPS 15 min, mobile radio 30 min, CPU 2 s, mobile data 0.0 MB", PowerReport.osLine(r))
     }
 
     /** The phone's raw meters (milliseconds for a time) as the log keeps them: seconds, counts, bytes; nothing else. */

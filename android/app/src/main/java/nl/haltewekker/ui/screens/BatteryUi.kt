@@ -106,10 +106,11 @@ fun BatteryDataCards() {
         val wakes = PowerReport.wakeReasons.mapNotNull { r -> today.wakes[r.key]?.takeIf { it > 0 }?.let { r.label to it } }.sortedByDescending { it.second }
         if (wakes.isEmpty()) Text("None yet today.", color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
         wakes.forEach { (label, n) -> ValueRow(label.replaceFirstChar { it.uppercase() }, "$n×") }
-        if (today.starts > 0 || today.circleSets > 0) HorizontalDivider(color = DS.t.divider)
+        if (today.starts > 0 || today.circleSets > 0 || today.circleFires > 0) HorizontalDivider(color = DS.t.divider)
         if (today.starts > 0) ValueRow("App starts", "${today.starts}×")
         if (today.circleSets > 0) ValueRow("Home circles set", "${today.circleSets}× · ${today.circles} circles")
-        Text("Each time the app woke with its screen away: a widget, a background refresh, an alarm, leaving or reaching a place, a restart.",
+        if (today.circleFires > 0) ValueRow("Home circles fired", "${today.circleFires}×")
+        Text("Each time the app woke with its screen away: a widget, a background refresh, an alarm, leaving or reaching a place, a restart, a clock change. Home circles fired: also with the app on screen.",
             color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
     }
     // (0.23.0, power P1 M2) what each watch cost: before a trip, the auto-start look after leaving a place

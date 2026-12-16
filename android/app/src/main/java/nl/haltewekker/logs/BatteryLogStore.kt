@@ -43,7 +43,8 @@ object BatteryLogStore {
     @Volatile var front = false
         private set
     /** (0.23.0) The ride, watch and meter bookkeeping, one at a time and in order, off the main thread (the phone's meters can be slow). */
-    private val serial = Executors.newSingleThreadExecutor { r -> Thread(r, "batterylog").apply { isDaemon = true } }.asCoroutineDispatcher()
+    private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "batterylog").apply { isDaemon = true } }
+    private val serial = exec.asCoroutineDispatcher()
     /** (0.23.0) The watch on now (`PowerReport.watchKinds`), as the hooks said. */
     @Volatile private var watchKind: String? = null
     /** (0.23.0) The day the phone's meters were last read. */
@@ -66,8 +67,10 @@ object BatteryLogStore {
         if (ctx != null) return
         ctx = c.applicationContext
         log.cpu(android.os.Process.getElapsedCpuTime() / 1000.0, now())
-        log.start(now())
-        later { daily() }
+        // (0.23.0) the start counted off this thread; the phone's meters and the day lines only at the first flush,
+        // 30 s on (not while an alarm that started the app begins to ring)
+        val t = now()
+        later { log.start(t) }
         changed()
     }
 
@@ -82,27 +85,36 @@ object BatteryLogStore {
 
     fun flush() { if (ctx != null) later { daily(); log.flush(now()) } }
 
-    /** (0.23.0) Written now, on this thread (a worker's end: its process may go soon after). */
-    fun flushNow() { if (ctx != null) try { log.flush(now()) } catch (_: Throwable) {} }
+    /**
+     * (0.23.0) Written now (a worker's end: its process may go soon after): after what the bookkeeping thread has queued
+     * (the wake counted at the worker's start), back once written or after 3 s. Not on the main thread.
+     */
+    fun flushNow() {
+        if (ctx == null) return
+        try { exec.submit { try { log.flush(now()) } catch (_: Throwable) {} }.get(3, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Throwable) {}
+    }
 
     /**
-     * (0.23.0, power P1 M5 M7) Once a day: the phone's meters read (what's new since the reading before counted to the
-     * day that ended, about), and then the day lines of the finished days into the field log (once it's read from the
-     * phone).
+     * (0.23.0, power P1 M5 M7) Once a day (and once in each run of the app): the phone's meters read (what's new since
+     * the reading before goes to the day that ended when that reading was then: `BatteryLog.os`), and then the day lines
+     * of the finished days into the field log (once it's read from the phone), written to the phone before the log marks
+     * them written.
      */
     private fun daily() {
         val c = ctx ?: return
         val t = now()
         val today = log.dayKey(t)
         if (osDay != today) {
-            // (to the day that ended only when the app ran then: else what's new spans more days, and counts today)
-            val y = log.dayStart(t) - 1
-            meters(c, if (osDay != null && log.hasDay(y)) y else t)
+            meters(c, t)
             osDay = today
         }
         if (!FieldLog.ready) return
         val longRides = try { (c as nl.haltewekker.App).store.settings.value.roughGPSOnLongRides } catch (_: Throwable) { return }
-        for (line in log.dayLinesDue(t, longRides)) FieldLog.ride(line)
+        val due = log.dayLinesPending(t, longRides)
+        if (due.lines.isEmpty()) return
+        for (line in due.lines) FieldLog.ride(line)
+        FieldLog.flushNow()
+        due.through?.let { log.dayLinesKept(it) }
     }
 
     /** (0.23.0) The phone's own meters now, counted to the day of `at` (and the ride on). On the bookkeeping thread only. */
@@ -148,19 +160,24 @@ object BatteryLogStore {
 
     /**
      * (0.23.0, power P1 M4) The app woke behind the screen for `reason` (`PowerReport.wakeReasons`; one while it's on
-     * screen isn't counted). `soon`: written soon (a wake whose process may not stay long). Never throws.
+     * screen isn't counted). `soon`: written soon (a wake whose process may not stay long). On the calling thread only
+     * the time and whether the screen is on are taken (an alarm's receiver: its ring starts right after); the count, the
+     * battery reading and the write on the bookkeeping thread. Never throws.
      */
     fun wake(reason: String, soon: Boolean = false) {
         try {
             if (ctx == null) return
-            log.wake(reason, front, now())
-            later { sample() }
-            if (soon) flush() else changed()
+            val t = now()
+            val f = front
+            later { log.wake(reason, f, t); sample(); if (soon) log.flush(now()) }
         } catch (_: Throwable) {}
     }
 
-    /** (0.23.0, power P1 M8) The home circles were set again: `n` of them. */
-    fun circles(n: Int) { try { if (ctx == null) return; log.circles(n, now()); changed() } catch (_: Throwable) {} }
+    /** (0.23.0, power P1 M8) The home circles were set again: `n` of them (none: not counted). */
+    fun circles(n: Int) { try { if (ctx == null) return; val t = now(); later { log.circles(n, t); changed() } } catch (_: Throwable) {} }
+
+    /** (0.23.0, power P1 M8) A home circle told of leaving or reaching it (on screen or not). */
+    fun circleFired() { try { if (ctx == null) return; val t = now(); later { log.circleFired(t); changed() } } catch (_: Throwable) {} }
 
     /**
      * (0.23.0, power P1 M2) A watch began: `kind` (`PowerReport.watchKinds`). Its cost goes into the field log when it

@@ -248,22 +248,29 @@ all with no clock times, no dates, no places, no coordinates and no ids, and thr
 (numbers with one decimal at most):
 
 - `day · yesterday · GPS full 1 h 10 · cheap 20 min · why: rides 1 h 10, Fastest trip 20 min · 24 MB in 120 requests
-  (30 radio wakes) · mobile 3.0 MB · big file 10× 20 MB · CPU 6 min · on screen 47 min · behind 2 h 00 · 12 checks ·
-  30 lock-screen updates · battery −8% over 6 h 00 unplugged · outside rides 1.0 %/h · charges skipped 1 · wakes 14
-  (widget reloads 8, background refresh 4, left a place 2) · app starts 3 · home circles set 2× · phone: GPS 1 h 10,
-  mobile radio 30 min, CPU 7 min · long rides saver on · version 0.23.0 (111)`: at the first write of a new day, one
-  line for each finished day after the last one written (at most 3; the very first time only the latest). "GPS full"
+  (30 radio wakes) · mobile 3.0 MB · big file 10× 20 MB · asked: OVapi bus times (whole country) 10× 20 MB, plans 110×
+  4.0 MB · CPU 6 min · on screen 47 min · behind 2 h 00 · 12 checks · 30 lock-screen updates · battery −8% over 6 h 00
+  unplugged · outside rides 1.0 %/h · charges skipped 1 · wakes 14 (widget reloads 8, background refresh 4, left a
+  place 2) · app starts 3 · home circles set 2× (12 circles) · home circles fired 5× · phone: GPS 1 h 10, mobile radio
+  30 min, CPU 7 min · long rides saver on · version 0.23.0 (111)`: at the first write of a new day, one line for each
+  finished day after the last one written (at most 3; the very first time only the latest), kept on the phone before
+  it counts as written. "GPS full"
   is the best and 10 m, "cheap" 100 m. "Behind" is only time the app really runs with the screen away: a ride, a
   watch before a trip, the look after leaving a place. The battery counts only spans between two unplugged readings;
   a span that ends higher than it began had a charge nobody saw and is left out ("charges skipped"); "outside rides"
   is the same for spans with no ride in them (shown from 10 minutes of them). "Big file" is OVapi's bus times for the
-  whole country (`tripUpdates.pb`, about 2 MB each). Wakes are counted only with the app off screen. "Phone:" is the
-  phone's own count for the app (Android `SystemHealthManager`, its own numbers, no permission; iOS MetricKit),
-  what's new since it was read before.
+  whole country (`tripUpdates.pb`, about 2 MB each). "Asked" is the top 5 kinds by bytes, each with its count and size.
+  Wakes are counted only with the app off screen (Android also `clock changes`: the time or time zone set). Android's
+  home circles: "set" counts only sets with any circle (and how many circles those were), "fired" each time one told
+  of leaving or reaching it, on screen or not. "Phone:" is the phone's own count for the app (Android
+  `SystemHealthManager`, its own numbers, no permission; iOS MetricKit), what's new since it was read before (Android:
+  after the phone reset its count at a charge, the whole reading); the first reading of a day goes to the day before
+  when the reading before was then.
 - `watch cost · before a trip · 34 min · full GPS 20 min · cheap 14 min · 12 requests (3 radio wakes) · 20 MB ·
   mobile 59 KB · big file 10× 20 MB · CPU 40 s · −2% · version 0.23.0 (111)`: when a watch ends (Fastest trip's
   watching; `auto-start look`, the look after leaving a place; iOS also `line watch`), or a ride starts from it.
-  `charging` instead of the drop when the phone was plugged in.
+  `charging` instead of the drop when the phone was plugged in. Its GPS counts once per moment, in the best mode on
+  then (the home screen's GPS beside a watch's counts once).
 - The ride's `cost · …` line ends with ` · updates 0.5/min (status 2, times and stops 8) · 85 mAh · phone: GPS 15 min ·
   version 0.23.0 (111)`: its lock-screen updates (Android: the ride notification) by cause (`status`: the phase or
   what it says; `times and stops`: the arrival minute, the next stop, the delay, the vehicle; `distance only`;

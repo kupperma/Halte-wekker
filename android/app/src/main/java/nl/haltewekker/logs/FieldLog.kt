@@ -82,6 +82,12 @@ object FieldLog {
         } catch (_: Exception) {}
     }
 
+    /**
+     * (0.23.0) Written now, by its own writer (in turn with its timed writes), back once done or after 5 s. For lines
+     * that must be on the phone before something else is marked done (the battery log's day lines). Not on the main thread.
+     */
+    fun flushNow() { try { writer.submit { flush() }.get(5, TimeUnit.SECONDS) } catch (_: Throwable) {} }
+
     fun clear() { synchronized(lock) { list.clear() }; flush() }
 }
 
