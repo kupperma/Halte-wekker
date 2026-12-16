@@ -73,6 +73,37 @@ object CalLinkRules {
         else -> null
     }
 
+    /**
+     * (0.23.1, power P2 ios-net-L12, iOS `CalLinkRules.Validators`; second review) The validators the link's server gave
+     * last time, kept per link: sent back with the next fetch (`If-None-Match` / `If-Modified-Since`), so an unchanged
+     * calendar costs a header, not the whole file.
+     */
+    @kotlinx.serialization.Serializable
+    data class Validators(val etag: String? = null, val lastModified: String? = null)
+
+    /** The headers for a fetch: the kept validators when the text they belong to is on the phone, else none (all of it). */
+    fun conditional(v: Validators?, haveText: Boolean): Map<String, String> {
+        if (!haveText || v == null) return emptyMap()
+        val h = LinkedHashMap<String, String>()
+        v.etag?.takeIf { it.isNotEmpty() }?.let { h["If-None-Match"] = it }
+        v.lastModified?.takeIf { it.isNotEmpty() }?.let { h["If-Modified-Since"] = it }
+        return h
+    }
+
+    /** The validators an answer brings (null: none, so nothing to send next time). */
+    fun validators(etag: String?, lastModified: String?): Validators? {
+        val e = etag?.takeIf { it.isNotEmpty() }; val m = lastModified?.takeIf { it.isNotEmpty() }
+        return if (e == null && m == null) null else Validators(e, m)
+    }
+
+    /** 304: the calendar didn't change since the text on the phone (only when validators were sent). */
+    fun unchanged(status: Int?, sent: Boolean): Boolean = sent && status == 304
+
+    /** The validators kept after a fetch: only when the text they belong to is on the phone (written, or the same as the
+     *  text there). A text that couldn't be written keeps none, so the next check asks for all of it again; else every
+     *  later check would get a 304 and the phone would keep the old classes (the school alarm's) for good. */
+    fun keep(v: Validators?, saved: Boolean): Validators? = if (saved) v else null
+
     /** The error's words for its row (the row adds "Try again"). */
     fun message(code: String): String = when (code) {
         "offline" -> "Couldn't load this link. Check your connection."

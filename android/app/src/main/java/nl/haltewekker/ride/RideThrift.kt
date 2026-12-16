@@ -64,6 +64,18 @@ object RideThrift {
      */
     fun netQuiet(gpsMs: Long): Double = maxOf(NET_QUIET, gpsMs / 1000.0 + 10.0)
 
+    /**
+     * (second review) The network backup's wait: seconds until it is asked again (0: now), or null: no wait (not a backup,
+     * on already, or no good GPS fix yet). Every look at the network starts it when the network rests (`RideService.applyNet`),
+     * so a change of pace right after a good fix (which drops the old wait) never leaves it off until the next tick: it
+     * comes back `quiet` s after the last good fix, as the guard says.
+     */
+    fun netWait(backup: Boolean, on: Boolean, goodAge: Double?, quiet: Double): Double? {
+        if (!backup || on) return null
+        val a = goodAge?.takeIf { it.isFinite() } ?: return null
+        return maxOf(0.0, quiet - a)
+    }
+
     /** A GPS fix that makes the network's fixes useless for the next 15 s. */
     fun goodGps(accuracy: Double): Boolean = accuracy.isFinite() && accuracy >= 0 && accuracy <= NET_GOOD
 

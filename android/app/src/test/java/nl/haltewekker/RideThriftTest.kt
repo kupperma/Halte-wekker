@@ -6,6 +6,7 @@ import nl.haltewekker.ride.DeadReckon
 import nl.haltewekker.ride.RideThrift
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -81,6 +82,46 @@ class RideThriftTest {
         val sites = lines.indices.filter { lines[it].contains("removeUpdates(listener)") }
         assertTrue(sites.size >= 4)
         for (i in sites) assertTrue("line ${i + 1}", lines.subList(i, minOf(lines.size, i + 3)).any { it.contains("netOff()") })
+    }
+
+    /**
+     * (second review) The network off as the GPS's backup always has its wait: a change of pace right after a good fix
+     * (which drops the old wait) never leaves it off past `quiet` s after that fix. A small run of the service's backup:
+     * a good fix, a pace change a second later, then no GPS (a train, a tunnel); the network is back at 15 s, not at the
+     * next tick.
+     */
+    @Test fun networkBackupKeepsItsWait() {
+        for (q in listOf(RideThrift.NET_QUIET, 35.0)) for (age in listOf(0.0, 1.0, 10.0, q - 0.5)) {
+            assertFalse(RideThrift.networkWanted(gps = true, goodAge = age, near = false, quiet = q))
+            assertEquals("$age", q - age, RideThrift.netWait(backup = true, on = false, goodAge = age, quiet = q)!!, 1e-9)
+        }
+        assertEquals(0.0, RideThrift.netWait(true, false, 40.0, RideThrift.NET_QUIET)!!, 0.0)
+        assertNull("on already", RideThrift.netWait(true, true, 2.0, RideThrift.NET_QUIET))
+        assertNull("not a backup (rough tiers, the watch's rough)", RideThrift.netWait(false, false, 2.0, RideThrift.NET_QUIET))
+        assertNull("no good fix yet: on anyway", RideThrift.netWait(true, false, null, RideThrift.NET_QUIET))
+        // the run: the service's applyNet with a wait it starts whenever netWait says, and a pace change that drops it
+        var on = true; var waitUntil: Double? = null
+        val good = 100.0
+        fun apply(now: Double) {
+            on = RideThrift.networkWanted(true, now - good, near = false)
+            RideThrift.netWait(true, on, now - good, RideThrift.NET_QUIET)?.let { if (waitUntil == null) waitUntil = now + it }
+        }
+        apply(good)                                     // the good fix: off, the wait starts
+        assertFalse(on)
+        waitUntil = null; on = false; apply(good + 1)   // a change of pace a second later: netOff drops the wait, applyNet again
+        var t = good + 1
+        var backAt: Double? = null
+        while (t < good + 60 && backAt == null) {
+            if (waitUntil?.let { t >= it } == true) { waitUntil = null; apply(t); if (on) backAt = t }
+            t += 0.25
+        }
+        assertEquals(good + RideThrift.NET_QUIET, backAt!!, 0.25)
+        // the service: applyNet starts it (not only a good fix), and the wait asks applyNet again
+        val ride = SourceScan.code(java.io.File(nl.haltewekker.travelcore.TravelFiles.root, "android/app/src/main/java/nl/haltewekker/ride/RideService.kt").readText())
+        val applyNet = ride.substringAfter("private fun applyNet(now: Double)").substringBefore("private fun ")
+        assertTrue(applyNet.contains("RideThrift.netWait(netBackup, netOn,") && applyNet.contains("startNetWait()"))
+        val wait = ride.substringAfter("private fun startNetWait()").substringBefore("private fun ")
+        assertTrue(wait.contains("applyNet(Iso.now())"))
     }
 
     /** Near the stop (or awake), the network is never off: the wake's fixes come exactly as before. */

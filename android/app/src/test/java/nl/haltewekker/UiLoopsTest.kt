@@ -7,34 +7,134 @@ import org.junit.Test
 import java.io.File
 
 /**
- * (0.23.1, power P2 and-net-L11 / and-ui-L6) No screen loop runs behind the screen: every `while (true)` in the screens
- * (`ui/`) sits in a `WhileShown` (or a `repeatOnLifecycle(STARTED)`), which stops with the app behind and starts again
- * at once when it is back. Two keep going behind on purpose, and only those: the dock's look (`DockFeed.send`, the core
- * dock's only clock for a docked trip that isn't watched) and the planned dock's clock (`TripDockStore.due`, which starts
- * its watch 20 minutes before you leave; not a `while (true)`).
+ * (0.23.1, power P2 and-net-L11 / and-ui-L6) No screen loop runs behind the screen: every waiting loop in the screens
+ * (`ui/`: a `while` whose body waits with `delay(`, and any `while (true)` or `while (isActive)`) runs inside a
+ * `WhileShown` (or a `repeatOnLifecycle(STARTED)`), which stops with the app behind and starts again at once when it is
+ * back. (Second review) The block a loop runs in is found by counting braces out from the loop (not the nearest opener
+ * written before it), and a loop in a `launch` into another scope (`scope.launch {`) counts as behind: only a bare
+ * `launch {` (a child of the block's own scope) goes on outward. Kept going behind on purpose, and only those
+ * ([ALLOWED]): the dock's look (`DockFeed.send`, the core dock's only clock for a docked trip that isn't watched), the
+ * planned dock's clock (`TripDockStore.due`, which starts its watch 20 minutes before you leave) and the map's wait of at
+ * most 2 s for its size. Not checked: a refresh written as a function that calls itself after a delay (none in `ui/`).
  */
 class UiLoopsTest {
     private val ui = File(TravelFiles.root, "android/app/src/main/java/nl/haltewekker/ui")
-    private val openers = listOf("LaunchedEffect(", "WhileShown(", "repeatOnLifecycle(")
 
-    /** Each loop's file and line, with the effect it runs in (the last opener before it). */
-    private fun loops(): List<Triple<String, Int, String>> = ui.walkTopDown().filter { it.name.endsWith(".kt") }.flatMap { f ->
+    /** A loop: its file, line, its own text (condition and body) and the block it runs in. */
+    data class Loop(val file: String, val line: Int, val text: String, val runsIn: String)
+
+    /** The loops that keep going behind on purpose: file and a piece of the loop's own text. */
+    private val allowedLoops = listOf(
+        "TripDockUi.kt" to "DockFeed.send(",
+        "MainActivity.kt" to "TripDockStore.due(",
+        "screens/NearbyScreen.kt" to "waited < 40",
+    )
+
+    private val shownOpeners = setOf("WhileShown", "repeatOnLifecycle")
+    private val behindOpeners = setOf("LaunchedEffect", "DisposableEffect", "LifecycleResumeEffect", "produceState", "SideEffect")
+
+    /** The index of the bracket that closes the one opened at `open` (`(`/`)` or `{`/`}`), in code with no strings or comments. */
+    private fun close(code: String, open: Int): Int {
+        val o = code[open]; val c = if (o == '(') ')' else '}'
+        var depth = 0
+        for (i in open until code.length) {
+            if (code[i] == o) depth++ else if (code[i] == c) { depth--; if (depth == 0) return i }
+        }
+        return code.length - 1
+    }
+
+    /** The callee written just before the `{` at `brace`: `LaunchedEffect`, `nl.haltewekker.ui.WhileShown`, `scope.launch`,
+     *  `if`…; with whether it is a function's own declaration (`fun Name(…) {`), where the search stops. */
+    private fun head(code: String, brace: Int): Pair<String, Boolean> {
+        var i = brace - 1
+        while (i >= 0 && code[i].isWhitespace()) i--
+        if (i >= 0 && code[i] == ')') {                   // skip the call's arguments back to their `(`
+            var depth = 0
+            while (i >= 0) {
+                if (code[i] == ')') depth++ else if (code[i] == '(') { depth--; if (depth == 0) break }
+                i--
+            }
+            i--
+            while (i >= 0 && code[i].isWhitespace()) i--
+        }
+        if (i >= 0 && code[i] == '>') return "->" to false     // a lambda's parameters (`{ a -> …`): not a head
+        val end = i + 1
+        while (i >= 0 && (code[i].isLetterOrDigit() || code[i] == '_' || code[i] == '.' || code[i] == '?')) i--
+        val name = code.substring(i + 1, end)
+        var j = i
+        while (j >= 0 && code[j].isWhitespace()) j--
+        val k = j
+        while (j >= 0 && code[j].isLetter()) j--
+        val before = code.substring(j + 1, k + 1)
+        return name to (before == "fun")
+    }
+
+    /** Where a loop at `at` runs: the first enclosing block that decides it, counting braces outward. */
+    private fun runsIn(code: String, at: Int): String {
+        var depth = 0
+        var i = at - 1
+        while (i >= 0) {
+            val ch = code[i]
+            if (ch == '}') depth++
+            else if (ch == '{') {
+                if (depth > 0) depth-- else {
+                    val (name, isFun) = head(code, i)
+                    if (isFun) return "none"
+                    val last = name.substringAfterLast('.')
+                    if (last in shownOpeners) return "shown"
+                    if (last in behindOpeners) return "behind:$last"
+                    if ((last == "launch" || last == "async") && name != last) return "behind:$name"   // into another scope
+                }
+            }
+            i--
+        }
+        return "none"
+    }
+
+    private val waiting = Regex("""\bwhile\s*\(""")
+    private val forever = Regex("""^\(\s*(true|isActive|coroutineContext\.isActive|currentCoroutineContext\(\)\.isActive)\s*\)""")
+
+    /** Every waiting loop in the screens, with the block it runs in. */
+    private fun loops(): List<Loop> = ui.walkTopDown().filter { it.name.endsWith(".kt") }.flatMap { f ->
         val code = SourceScan.code(f.readText())
-        Regex("""while \(true\)""").findAll(code).map { m ->
-            val before = code.substring(0, m.range.first)
-            val opener = openers.maxByOrNull { before.lastIndexOf(it) }!!.takeIf { before.lastIndexOf(it) >= 0 } ?: "none"
-            Triple(f.relativeTo(ui).path, before.count { it == '\n' } + 1, opener)
+        waiting.findAll(code).mapNotNull { m ->
+            val condOpen = code.indexOf('(', m.range.first)
+            val condClose = close(code, condOpen)
+            var b = condClose + 1
+            while (b < code.length && code[b].isWhitespace()) b++
+            val body = if (b < code.length && code[b] == '{') code.substring(b, close(code, b) + 1)
+                       else code.substring(b, code.indexOf('\n', b).let { if (it < 0) code.length else it })
+            val cond = code.substring(condOpen, condClose + 1)
+            if (!forever.containsMatchIn(cond) && !body.contains("delay(")) null
+            else Loop(f.relativeTo(ui).path, code.substring(0, m.range.first).count { it == '\n' } + 1, cond + body, runsIn(code, m.range.first))
         }.toList()
     }.toList()
 
     @Test fun noScreenLoopRunsBehind() {
         val all = loops()
-        assertTrue("found the screens' loops", all.size >= 15)
-        val behind = all.filter { it.third == "LaunchedEffect(" }
-        // the dock's look only (TripDockBar: `DockFeed.send` every 15 s)
-        assertEquals(behind.toString(), 1, behind.size)
-        val f = File(ui, behind[0].first).readLines()[behind[0].second - 1]
-        assertTrue(f, f.contains("DockFeed.send"))
+        assertTrue("found the screens' loops: ${all.size}", all.size >= 20)
+        val allowed = all.filter { l -> allowedLoops.any { (f, piece) -> l.file == f && l.text.contains(piece) } }
+        // each allowed one is there, once, and runs behind as it should
+        assertEquals(allowed.joinToString("\n"), allowedLoops.size, allowed.size)
+        assertTrue(allowed.joinToString("\n"), allowed.all { it.runsIn.startsWith("behind") })
+        val wrong = (all - allowed.toSet()).filter { it.runsIn != "shown" }
+        assertTrue("loops that run behind the screen:\n" + wrong.joinToString("\n") { "${it.file}:${it.line} runs in ${it.runsIn}" }, wrong.isEmpty())
+    }
+
+    /** The search itself: a loop after a closed `WhileShown` block, in another scope's `launch`, or in a plain effect, is behind. */
+    @Test fun findsTheBlockALoopRunsIn() {
+        fun one(src: String): String {
+            val code = SourceScan.code(src)
+            return runsIn(code, waiting.find(code)!!.range.first)
+        }
+        assertEquals("shown", one("fun A() { WhileShown(Unit) { while (true) { delay(1) } } }"))
+        assertEquals("shown", one("fun A() { WhileShown(k) { launch { while (true) { delay(1) } } } }"))
+        assertEquals("shown", one("fun A() { LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(STARTED) { while (true) { delay(1) } } } }"))
+        assertEquals("behind:LaunchedEffect", one("fun A() { WhileShown(Unit) { tick() }\n LaunchedEffect(Unit) { while (true) { delay(1) } } }"))
+        assertEquals("behind:scope.launch", one("fun A() { WhileShown(Unit) { scope.launch { while (true) { delay(1) } } } }"))
+        assertEquals("behind:LaunchedEffect", one("fun A() { LaunchedEffect(Unit) { if (x) { while (isActive) { delay(1) } } } }"))
+        assertEquals("none", one("fun A() { while (true) { delay(1) } }"))
+        assertEquals("shown", one("fun A() { WhileShown(Unit) { list.forEach { x -> while (x.go) { delay(1) } } } }"))
     }
 
     /** The planned dock's clock stays a plain effect (it starts the watch with the app behind). */

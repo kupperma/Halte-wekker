@@ -576,12 +576,25 @@ class RideService : Service() {
     @SuppressLint("MissingPermission")
     private fun applyNet(now: Double) {
         val want = netBackup && RideThrift.networkWanted(netGps, goodGpsAt?.let { now - it }, netNear(now), netQuiet)
-        if (want == netOn) return
-        try {
+        if (want != netOn) try {
             if (want) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, netMs, netMetres, netListener, Looper.getMainLooper())
             else lm.removeUpdates(netListener)
             netOn = want
         } catch (_: Exception) {}
+        // (second review) resting for a recent good GPS fix: the wait that asks it again (`RideThrift.netWait`), also after
+        // a change of pace dropped the last one (`netOff`)
+        if (RideThrift.netWait(netBackup, netOn, goodGpsAt?.let { now - it }, netQuiet) != null) startNetWait()
+    }
+
+    /** The network backup's one wait: asked again once `netQuiet` s pass without a good GPS fix (no loop of looks). */
+    private fun startNetWait() {
+        if (netJob?.isActive == true) return
+        netJob = scope.launch {
+            while (isActive) {
+                val wait = (goodGpsAt ?: break) + netQuiet - Iso.now()
+                if (wait > 0) delay((wait * 1000).toLong() + 250) else { applyNet(Iso.now()); break }
+            }
+        }
     }
 
     private fun netOff() {
@@ -598,17 +611,10 @@ class RideService : Service() {
         return RideNet.near(cur.legArrival?.let { it - now }, cur.distance, wake, cur.phase != Phase.SLEEPING)
     }
 
-    /** A good GPS fix: the network off, and asked again once 15 s pass without another (one wait, no loop of looks). */
+    /** A good GPS fix: the network off, and asked again once 15 s pass without another (`applyNet` starts the wait). */
     private fun heardGoodGps(t: Double) {
         goodGpsAt = t
         applyNet(Iso.now())
-        if (!netBackup || netJob?.isActive == true) return
-        netJob = scope.launch {
-            while (isActive) {
-                val wait = (goodGpsAt ?: break) + netQuiet - Iso.now()
-                if (wait > 0) delay((wait * 1000).toLong() + 250) else { applyNet(Iso.now()); break }
-            }
-        }
     }
 
     private fun onLocation(loc: Location) {

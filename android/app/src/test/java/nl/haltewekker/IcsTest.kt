@@ -101,4 +101,34 @@ class IcsTest {
         assertEquals(listOf("a@example.org", "student@example.com", "My calendar"), g.map { it.account })
         assertEquals(listOf("Birthdays", "School"), g[1].calendars.map { it.name })
     }
+
+    /**
+     * (0.23.1, power P2 ios-net-L12, second review; iOS PowerSaveTests.test_calendarConditionalFetch, the same cases) A
+     * calendar link is asked "changed?" with the validators its server gave, only while their text is on the phone; a
+     * 304 is "unchanged" only when they were sent. The validators are kept only with their text saved, so a 304 can never
+     * leave the school alarm on old classes.
+     */
+    @Test fun calendarConditionalFetch() {
+        val v = CalLinkRules.validators("\"abc\"", "Mon, 01 Jan 2001 00:00:00 GMT")
+        assertEquals(mapOf("If-None-Match" to "\"abc\"", "If-Modified-Since" to "Mon, 01 Jan 2001 00:00:00 GMT"), CalLinkRules.conditional(v, haveText = true))
+        assertEquals(emptyMap<String, String>(), CalLinkRules.conditional(v, haveText = false))      // no text on the phone: all of it
+        assertEquals(emptyMap<String, String>(), CalLinkRules.conditional(null, haveText = true))
+        assertEquals(null, CalLinkRules.validators(null, ""))
+        assertEquals(CalLinkRules.Validators("w", null), CalLinkRules.validators("w", null))
+        assertTrue(CalLinkRules.unchanged(304, sent = true))
+        assertTrue(!CalLinkRules.unchanged(304, sent = false))         // never asked: not "unchanged"
+        assertTrue(!CalLinkRules.unchanged(200, sent = true))
+        assertEquals("server", CalLinkRules.error(304, false))          // a stray 304 stays an error, as before
+        assertEquals(v, CalLinkRules.keep(v, saved = true))
+        assertEquals(null, CalLinkRules.keep(v, saved = false))
+        assertEquals(emptyMap<String, String>(), CalLinkRules.conditional(CalLinkRules.keep(v, saved = false), haveText = true))
+        // the store: the old text's validators are dropped (on disk at once) before a new text is written, and kept only after
+        val store = SourceScan.code(File(nl.haltewekker.travelcore.TravelFiles.root, "android/app/src/main/java/nl/haltewekker/school/CalLinkStore.kt").readText())
+        val refresh = store.substringAfter("suspend fun refresh(").substringBefore("// MARK")
+        val drop = refresh.indexOf("setValidators(c, l.id, null, now = true)")
+        val write = refresh.indexOf("f.writeText(text)")
+        val keep = refresh.indexOf("CalLinkRules.keep(got.validators")
+        assertTrue(drop in 0 until write && write < keep)
+        assertTrue(refresh.contains("CalLinkRules.conditional(validators(c)[l.id], haveText)"))
+    }
 }

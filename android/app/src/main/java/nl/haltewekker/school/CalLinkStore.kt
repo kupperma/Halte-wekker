@@ -9,6 +9,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import nl.haltewekker.core.Iso
 import nl.haltewekker.friends.FriendSecrets
@@ -83,21 +85,24 @@ object CalLinkStore {
         save(c)
     }
 
-    /** The answer to one fetch: the text, or what went wrong. */
-    private data class Got(val text: String?, val error: String?)
+    /** The answer to one fetch: the text, or what went wrong; `unchanged`: 304, the text on the phone still holds. */
+    private data class Got(val text: String?, val error: String?, val unchanged: Boolean = false, val validators: CalLinkRules.Validators? = null)
 
-    private suspend fun fetch(url: String): Got = withContext(Dispatchers.IO) {
+    private suspend fun fetch(url: String, headers: Map<String, String> = emptyMap()): Got = withContext(Dispatchers.IO) {
         val req = try {
-            Request.Builder().url(url).header("Accept", "text/calendar, text/plain;q=0.8, */*;q=0.5").header("User-Agent", "Haltewekker").build()
+            Request.Builder().url(url).header("Accept", "text/calendar, text/plain;q=0.8, */*;q=0.5").header("User-Agent", "Haltewekker")
+                .apply { for ((k, v) in headers) header(k, v) }.build()
         } catch (_: Exception) { return@withContext Got(null, "notCalendar") }
         try {
             client.newCall(req).execute().use { r ->
+                // (0.23.1, power P2 ios-net-L12) nothing new since the text on the phone: a header, not the file
+                if (CalLinkRules.unchanged(r.code, sent = headers.isNotEmpty())) return@use Got(null, null, unchanged = true)
                 if (!r.isSuccessful) return@use Got(null, CalLinkRules.error(r.code, false))
                 val body = r.body ?: return@use Got(null, CalLinkRules.error(r.code, false))
                 val bytes = body.byteStream().use { read(it) } ?: return@use Got(null, "tooBig")
                 val text = bytes.toString(Charsets.UTF_8)
                 val err = CalLinkRules.error(r.code, text.contains("BEGIN:VCALENDAR", ignoreCase = true))
-                if (err != null) Got(null, err) else Got(text, null)
+                if (err != null) Got(null, err) else Got(text, null, validators = CalLinkRules.validators(r.header("ETag"), r.header("Last-Modified")))
             }
         } catch (_: Exception) { Got(null, "offline") }
     }
@@ -135,6 +140,7 @@ object CalLinkStore {
                 FriendSecrets.set(c, secret(id), url.toByteArray(Charsets.UTF_8))
                 file(c, id).writeText(text)
             }
+            setValidators(c, id, CalLinkRules.keep(got.validators, saved = true))     // (written above: a failed write throws)
             val link = CalLink(id, CalLinkRules.name(cal.name, url), now, now, now, null, cal.events.size)
             synchronized(parsed) { parsed.remove(id) }
             _links.value = _links.value + link
@@ -148,6 +154,7 @@ object CalLinkStore {
         _links.value = _links.value.filterNot { it.id == id }
         save(c)
         FriendSecrets.set(c, secret(id), null)
+        setValidators(c, id, null)
         file(c, id).delete()
         synchronized(parsed) { parsed.remove(id) }
     }
@@ -168,22 +175,55 @@ object CalLinkStore {
                 if (url == null) { update(c, l.id) { it.copy(lastTry = now, error = "gone") }; continue }
                 _loading.value = _loading.value + l.id
                 try {
-                    val got = fetch(url)
+                    // (0.23.1, power P2 ios-net-L12, as iOS) the validators back to the server while their text is on
+                    // the phone: unchanged (304), the text there still holds, as after a fetch of the same text
+                    val haveText = withContext(Dispatchers.IO) { file(c, l.id).exists() }
+                    val got = fetch(url, CalLinkRules.conditional(validators(c)[l.id], haveText))
+                    if (got.unchanged) { update(c, l.id) { it.copy(lastTry = now, lastOK = now, error = null) }; continue }
                     val text = got.text
                     if (text == null) { update(c, l.id) { it.copy(lastTry = now, error = got.error) }; continue }
                     val cal = withContext(Dispatchers.Default) { Ics.parse(text) }
                     val f = file(c, l.id)
                     val old = withContext(Dispatchers.IO) { if (f.exists()) f.readText() else null }
                     if (old != text) {
+                        // the old text's validators go first (kept on disk at once), so a stop half-way never pairs
+                        // them with the new text: the next check then asks for all of it
+                        setValidators(c, l.id, null, now = true)
                         withContext(Dispatchers.IO) { f.writeText(text) }
                         synchronized(parsed) { parsed.remove(l.id) }
                         changed = true
                     }
+                    // (second review, iOS `keep`) the validators only once their text is on the phone (a failed write throws)
+                    setValidators(c, l.id, CalLinkRules.keep(got.validators, saved = true))
                     update(c, l.id) { it.copy(lastTry = now, lastOK = now, error = null, events = cal.events.size, name = CalLinkRules.name(cal.name, url)) }
                 } finally { _loading.value = _loading.value - l.id }
             }
         }
         return changed
+    }
+
+    // MARK: validators (0.23.1, power P2 ios-net-L12)
+
+    private const val VALIDATORS = "validators"
+    private var validatorsKept: Map<String, CalLinkRules.Validators>? = null
+    private val validatorsSer = MapSerializer(String.serializer(), CalLinkRules.Validators.serializer())
+
+    /** Per link, what its server said last (ETag / Last-Modified); on the phone only, dropped with the link. */
+    private fun validators(c: Context): Map<String, CalLinkRules.Validators> = validatorsKept ?: (try {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(VALIDATORS, null)?.let {
+            json.decodeFromString(validatorsSer, it)
+        }
+    } catch (_: Exception) { null } ?: emptyMap()).also { validatorsKept = it }
+
+    /** `now`: written to disk before it returns (the old text's validators dropped before a new text is written). */
+    private fun setValidators(c: Context, id: String, v: CalLinkRules.Validators?, now: Boolean = false) {
+        val all = validators(c)
+        if (all[id] == v) return
+        val next = if (v == null) all - id else all + (id to v)
+        validatorsKept = next
+        val e = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(VALIDATORS,
+            json.encodeToString(validatorsSer, next))
+        if (now) e.commit() else e.apply()
     }
 
     /** The links' events between `from` and `to` (seconds), each repeat on its own, from the last text fetched. */

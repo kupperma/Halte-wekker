@@ -195,7 +195,8 @@ fun WalkScreen(t: WalkTarget, onClose: () -> Unit) {
     // the route: once a fix is in (tried again every 5 s until one comes), and again from where you are when off it
     // for 10 s (`WalkRoute` asks at most every 20 s); its own effects, so a new fix never cancels a request on its way
     var rerouteFrom by remember { mutableStateOf<GeoPoint?>(null) }
-    LaunchedEffect(Unit) {
+    // (0.23.1, power P2 second review) the tries only while on screen (the walk's GPS is too); at once back
+    nl.haltewekker.ui.WhileShown(Unit) {
         while (route == null) {
             here?.let { l ->
                 val r = WalkRoute.fetch(GeoPoint(l.latitude, l.longitude), t.to)
