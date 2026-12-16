@@ -202,6 +202,17 @@ class RideService : Service() {
     private var etaAt = 0.0
 
     private val listener = LocationListener { onLocation(it) }
+    // (0.23.1, power P2 and-gps-L5) the network provider beside the best GPS, as its backup only (`RideThrift.networkWanted`):
+    // a listener of its own, whether it's asked now, may be asked (the best tier with a network provider), its pace and
+    // filter, whether the GPS chip is asked, the last GPS fix of 60 m or better, and the wait for 15 s without one
+    private val netListener = LocationListener { onLocation(it) }
+    private var netOn = false
+    private var netBackup = false
+    private var netMs = 10_000L
+    private var netMetres = 0f
+    private var netGps = false
+    private var goodGpsAt: Double? = null
+    private var netJob: Job? = null
     private var lookJob: Job? = null
     private var lookRegion: String? = null
     private var lookFrom = 0.0
@@ -514,9 +525,10 @@ class RideService : Service() {
     private fun requestLocation(ms: Long) {
         if (!hasLocation()) return
         logGps(ms, fresh = ms != intervalMs)
-        if (ms == intervalMs) return
+        if (ms == intervalMs) { applyNet(Iso.now()); return }
         intervalMs = ms
         lm.removeUpdates(listener)
+        netOff()
         // (0.10.9, iOS 0.42.12 `RideAccuracy`) the rough tier: the network provider every 20 s (300 m), and the fixes
         // others ask for; the GPS chip only when there's no network provider (then once a minute)
         val reduced = ms == RideAccuracy.REDUCED_MS
@@ -526,12 +538,60 @@ class RideService : Service() {
         val minMetres = if (reduced) RideAccuracy.REDUCED_FILTER.toFloat() else if (rough) GoGPS.FILTER.toFloat() else if (ms > 5000) 75f else 0f
         try {
             val network = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
-            if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER) && (!(reduced || rough) || !network))
+            val gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER)
+            if (gps && (!(reduced || rough) || !network))
                 lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, ms, minMetres, listener, Looper.getMainLooper())
-            if (network)
-                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, if (reduced) 20_000L else if (rough) GoGPS.NETWORK_MS else maxOf(ms, 10_000L), minMetres, listener, Looper.getMainLooper())
+            if (network && (reduced || rough))
+                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, if (reduced) 20_000L else GoGPS.NETWORK_MS, minMetres, listener, Looper.getMainLooper())
             if (reduced || rough) lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 10_000L, 0f, listener, Looper.getMainLooper())
+            // (0.23.1, power P2 and-gps-L5) the best tier: the network provider as the GPS's backup (`applyNet`)
+            netBackup = network && !(reduced || rough)
+            netMs = maxOf(ms, 10_000L); netMetres = minMetres; netGps = gps
         } catch (_: Exception) {}
+        applyNet(Iso.now())
+    }
+
+    /**
+     * (0.23.1, power P2 and-gps-L5) The network provider beside the best GPS as it should be now (`RideThrift.networkWanted`):
+     * near the stop, without the GPS chip, before the first GPS fix of 60 m or better and 15 s after the last one, as
+     * before (every 10 s); else off (its fixes would be dropped: `onLocation`).
+     */
+    @SuppressLint("MissingPermission")
+    private fun applyNet(now: Double) {
+        val want = netBackup && RideThrift.networkWanted(netGps, goodGpsAt?.let { now - it }, netNear(now))
+        if (want == netOn) return
+        try {
+            if (want) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, netMs, netMetres, netListener, Looper.getMainLooper())
+            else lm.removeUpdates(netListener)
+            netOn = want
+        } catch (_: Exception) {}
+    }
+
+    private fun netOff() {
+        netJob?.cancel(); netJob = null
+        if (netOn) try { lm.removeUpdates(netListener) } catch (_: Exception) {}
+        netOn = false; netBackup = false
+    }
+
+    /** Near the stop by the ride's own rule (`RideNet.near`, the time rule's reach within it), or awake: the network as before. */
+    private fun netNear(now: Double): Boolean {
+        val cur = RideStore.state.value ?: return false
+        val leg = cur.leg ?: return true
+        val wake = WakeRule.gpsWakeMetres(cur.wakeMetres, WakeBookStore.effective(app.store.settings.value.wake), leg.isTrain)
+        return RideNet.near(cur.legArrival?.let { it - now }, cur.distance, wake, cur.phase != Phase.SLEEPING)
+    }
+
+    /** A good GPS fix: the network off, and asked again once 15 s pass without another (one wait, no loop of looks). */
+    private fun heardGoodGps(t: Double) {
+        goodGpsAt = t
+        applyNet(Iso.now())
+        if (!netBackup || netJob?.isActive == true) return
+        netJob = scope.launch {
+            while (isActive) {
+                val wait = (goodGpsAt ?: break) + RideThrift.NET_QUIET - Iso.now()
+                if (wait > 0) delay((wait * 1000).toLong() + 250) else { applyNet(Iso.now()); break }
+            }
+        }
     }
 
     private fun onLocation(loc: Location) {
@@ -542,6 +602,8 @@ class RideService : Service() {
             if (loc.hasBearing()) loc.bearing.toDouble() else -1.0)
         // a network fix while GPS gives good ones adds nothing
         if (loc.provider == LocationManager.NETWORK_PROVIDER && fixes.lastOrNull()?.let { now - it.t < 15 && it.accuracy in 0.0..60.0 } == true) return
+        // (0.23.1, power P2 and-gps-L5) a good GPS fix: the network provider rests for 15 s
+        if (loc.provider == LocationManager.GPS_PROVIDER && RideThrift.goodGps(fix.accuracy)) heardGoodGps(fix.t)
         fixes.addLast(fix)
         // (A7) 4 minutes kept: the moment you left the stop and the stopping patterns look that far back
         while (fixes.isNotEmpty() && now - fixes.first().t > 240) fixes.removeFirst()
@@ -627,6 +689,7 @@ class RideService : Service() {
      */
     private fun gpsTier(now: Double) {
         val cur = RideStore.state.value ?: return
+        if (!RideThrift.ownGps(cur.finished)) return        // (0.23.1, power P2 and-gps-L9) after the last stop: none (`gpsFinished`)
         val leg = cur.leg ?: return
         val to = leg.to ?: return
         val fix = fixes.lastOrNull() ?: return
@@ -676,7 +739,8 @@ class RideService : Service() {
                     // (A6, iOS 0.33) walking (the step detector) under 43 km/h isn't a vehicle, whatever the fixes say
                     val moving = nl.haltewekker.motion.MotionRules.movingLikeVehicle(OnBoardRules.movingByTrack(fixes.toList(), now),
                         if (app.store.settings.value.motion) nl.haltewekker.motion.StepMotion.now(now) else null, fixes.lastOrNull()?.speed?.takeIf { it >= 0 })
-                    if (moving || fixes.size >= 3) {
+                    // (0.23.1, power P2 miss-L1, iOS `guard speed > 2.5`) no search while your good fixes say you stand
+                    if (RideThrift.looks(moving, fixes.size, fixes.toList(), now)) {
                         val mine = fixes.toList()
                         val real = app.store.settings.value.realPositions
                         val dep = nl.haltewekker.match.DepartMatch.usable(departure, now)
@@ -1130,6 +1194,7 @@ class RideService : Service() {
             sendTravel()                                    // (travel S1b) the next leg, asleep, once its backup is set (S1b review)
         } else {
             RideStore.update(this) { it.copy(phase = Phase.FINISHED) }
+            gpsFinished()                                   // (0.23.1, power P2 and-gps-L9) no GPS of its own for the last 90 s
             // (A4) a trip from Home to School (or back) on your own board, for the leaderboard with friends
             RideStore.state.value?.let { nl.haltewekker.friends.ScoreLog.finished(this, it, now); delayClaim(it) }
             cancelBackup()
@@ -1137,6 +1202,21 @@ class RideService : Service() {
             sendTravel()                                    // (travel S1b) a phase change, after the backup is off (S1b review)
         }
         notifyRide(force = true)
+    }
+
+    /**
+     * (0.23.1, power P2 and-gps-L9, iOS `GPSPolicy` .finished -> .off) After the last stop: the trip's GPS off, only the
+     * fixes others ask for (the passive provider), until the ride ends 90 s later. No alarm is due; the arrival fix stays.
+     */
+    @SuppressLint("MissingPermission")
+    private fun gpsFinished() {
+        stopReckon()
+        try { lm.removeUpdates(listener) } catch (_: Exception) {}
+        netOff()
+        intervalMs = RideThrift.FINISHED_MS
+        logGpsOff()
+        if (hasLocation()) try { lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 10_000L, 0f, listener, Looper.getMainLooper()) } catch (_: Exception) {}
+        FieldLog.ride("gps · after the last stop: off (only fixes others ask for)")
     }
 
     private fun onIt() {
@@ -1206,6 +1286,7 @@ class RideService : Service() {
         stopReckon()
         nl.haltewekker.motion.StepMotion.stop()
         try { lm.removeUpdates(listener) } catch (_: Exception) {}
+        netOff()
         intervalMs = 0
         logGpsOff()
         nl.haltewekker.logs.BatteryLogStore.rideEnd()
@@ -1693,6 +1774,12 @@ class RideService : Service() {
         val s = RideStore.state.value ?: run { stopReckon(); return }
         val leg = s.leg ?: return
         if (s.vehicleTripId == null || !(s.phase == Phase.SLEEPING || s.phase == Phase.AWAKE)) { stopReckon(); return }
+        // (0.23.1, power P2 and-gps-L8) no place-guessing on the cheap GPS tiers (far from the stop, ended by time on the
+        // tick); the loop goes on, so the next step after the best is back guesses again from your last good fix
+        if (!RideThrift.reckons(s.roughGPS, s.reducedGPS, s.changeLowGPS)) {
+            if (reckonFrom != null || s.reckoning) { reckonFrom = null; RideStore.update(this) { it.copy(reckoning = false) } }
+            return
+        }
         val now = Iso.now()
         val g = lastGood ?: return
         val route = wakeRoute.takeIf { it.size >= 2 } ?: listOfNotNull(leg.from, leg.to).takeIf { it.size == 2 } ?: return
@@ -3037,7 +3124,11 @@ class RideService : Service() {
                 val now = Iso.now()
                 val mine = fixes.toList()
                 val real = app.store.settings.value.realPositions
-                val f = withContext(Dispatchers.Default) { try { autoLook.look(mine, null, now, real) } catch (_: Exception) { null } }
+                // (0.23.1, power P2 miss-L1) no search while your good fixes say you stand or walk slowly (nothing found then)
+                val moving = nl.haltewekker.motion.MotionRules.movingLikeVehicle(OnBoardRules.movingByTrack(mine, now),
+                    if (app.store.settings.value.motion) nl.haltewekker.motion.StepMotion.now(now) else null, mine.lastOrNull()?.speed?.takeIf { it >= 0 })
+                val f = if (!RideThrift.looks(moving, mine.size, mine, now)) null
+                    else withContext(Dispatchers.Default) { try { autoLook.look(mine, null, now, real) } catch (_: Exception) { null } }
                 if (RideStore.state.value != null) return@launch
                 // (travel S2a, SPEC 4.6) the region's rule (the same best in two looks in a row, `AutoRules.mayStart`) is
                 // the start gate's `ready` for its own pick (`pick`, the find); the trip starts only on its `startRide`
