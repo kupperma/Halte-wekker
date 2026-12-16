@@ -48,6 +48,9 @@ enum GPSReason: String, Codable, CaseIterable, Sendable {
 /// What a request was for.
 enum CostKind: String, Codable, CaseIterable, Sendable {
     case plan, trip, stoptimes, mapTrips, mapStops, geocode, ovapi, nsVehicles, relay, spotify, weather, directions, other
+    // (0.56.0, power P1) the whole country's trip times (about 2 MB) on their own row, no longer under "OVapi positions";
+    // and what was "other": Friends, the live link, music, calendar links, shared logs
+    case tripUpdates, friends, liveLink, music, calendar, logs
 
     var label: String {
         switch self {
@@ -64,24 +67,40 @@ enum CostKind: String, Codable, CaseIterable, Sendable {
         case .weather: return "weather"
         case .directions: return "walking routes"
         case .other: return "other"
+        case .tripUpdates: return "OVapi bus times (whole country)"
+        case .friends: return "Friends"
+        case .liveLink: return "live link"
+        case .music: return "music"
+        case .calendar: return "calendar links"
+        case .logs: return "shared logs"
         }
     }
 
     /// The kind of a request by its address: the host for the feeds and services, else the path (a Transitous path as
-    /// the field log names it, "/v5/plan", or a whole URL's path, "/api/v5/plan").
+    /// the field log names it, "/v5/plan", or a whole URL's path, "/api/v5/plan"). (0.56.0) In the order of
+    /// docs/power-vectors.json `_costKindOf`, the same on Android.
     static func of(path: String, host: String? = nil) -> CostKind {
         let h = (host ?? "").lowercased(), p = path.lowercased()
         if h.contains("spotify") { return .spotify }
         if h.contains("open-meteo") { return .weather }
+        if h.contains("itunes.apple.com") || p.hasPrefix("/music/") { return .music }
+        if p.hasSuffix("tripupdates.pb") { return .tripUpdates }
         if h.contains("ovapi") || p.hasSuffix("vehiclepositions.pb") { return .ovapi }
         if p.contains("/ns/vehicles") { return .nsVehicles }
+        if p.hasPrefix("/f/") || p == "/add" { return .friends }
+        if p == "/live/v1/road" { return .relay }
+        if p.hasPrefix("/live/") { return .liveLink }
+        if p.hasPrefix("/logs/") { return .logs }
         if p.contains("/map/trips") { return .mapTrips }
         if p.contains("/map/stops") { return .mapStops }
         if p.contains("/plan") { return .plan }
         if p.contains("stoptimes") { return .stoptimes }
         if p.contains("geocode") { return .geocode }
         if p.contains("/v5/trip") || p.hasSuffix("/trip") { return .trip }
-        if p.hasPrefix("/ns/") || p.contains("/ns/") || p.hasPrefix("/watch") || p.hasPrefix("/push") { return .relay }
+        if h.contains("osrm") || p.contains("/route/v1/foot") { return .directions }
+        if p.hasPrefix("/ns/") || p.contains("/ns/") || p.hasPrefix("/watch") || p.hasPrefix("/push") || p.hasPrefix("/be/")
+            || p.hasPrefix("/rail/") { return .relay }
+        if p.hasSuffix(".ics") { return .calendar }
         return .other
     }
 }
@@ -113,6 +132,16 @@ struct BatteryDay: Codable, Equatable, Sendable {
     var checks = 0                                   // matcher looks
     var drop: Double = 0                             // battery percent lost while unplugged
     var unplugged: Double = 0                        // seconds those drops were measured over
+    // (0.56.0, power P1, docs/power-vectors.json) the honest battery: outside rides, and the spans an unseen charge spoiled
+    var offDrop: Double = 0
+    var offUnplugged: Double = 0
+    var skipped = 0
+    var wakes: [String: Int] = [:]                   // background wakes by reason (`WakeReason`)
+    var starts = 0                                   // (Android) the app's process started
+    var circleSets = 0                               // (Android) the home circles set again
+    var os: [String: Double] = [:]                   // the phone's own meters, new that day (`PowerReport.osKeys`)
+    var apps: [String] = []                          // the app versions that counted that day
+    var suspended: Double = 0                        // (iOS) seconds behind the screen asleep (`background`: running)
 
     init(day: String) { self.day = day }
 
@@ -123,6 +152,34 @@ struct BatteryDay: Codable, Equatable, Sendable {
     var bytes: Int { net.values.map(\.shown).reduce(0, +) }
     var mobile: Int { net.values.map(\.mobile).reduce(0, +) }
     var measured: Bool { net.values.contains { $0.measured > 0 } }
+}
+
+extension BatteryDay {
+    /// (0.56.0) Read leniently: a day saved by an older version (without the new counts) still loads.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        day = try c.decode(String.self, forKey: .day)
+        gps = try c.decodeIfPresent([String: Double].self, forKey: .gps) ?? [:]
+        net = try c.decodeIfPresent([String: NetCount].self, forKey: .net) ?? [:]
+        bursts = try c.decodeIfPresent(Int.self, forKey: .bursts) ?? 0
+        burstSeconds = try c.decodeIfPresent(Double.self, forKey: .burstSeconds) ?? 0
+        cpu = try c.decodeIfPresent(Double.self, forKey: .cpu) ?? 0
+        foreground = try c.decodeIfPresent(Double.self, forKey: .foreground) ?? 0
+        background = try c.decodeIfPresent(Double.self, forKey: .background) ?? 0
+        activityUpdates = try c.decodeIfPresent(Int.self, forKey: .activityUpdates) ?? 0
+        checks = try c.decodeIfPresent(Int.self, forKey: .checks) ?? 0
+        drop = try c.decodeIfPresent(Double.self, forKey: .drop) ?? 0
+        unplugged = try c.decodeIfPresent(Double.self, forKey: .unplugged) ?? 0
+        offDrop = try c.decodeIfPresent(Double.self, forKey: .offDrop) ?? 0
+        offUnplugged = try c.decodeIfPresent(Double.self, forKey: .offUnplugged) ?? 0
+        skipped = try c.decodeIfPresent(Int.self, forKey: .skipped) ?? 0
+        wakes = try c.decodeIfPresent([String: Int].self, forKey: .wakes) ?? [:]
+        starts = try c.decodeIfPresent(Int.self, forKey: .starts) ?? 0
+        circleSets = try c.decodeIfPresent(Int.self, forKey: .circleSets) ?? 0
+        os = try c.decodeIfPresent([String: Double].self, forKey: .os) ?? [:]
+        apps = try c.decodeIfPresent([String].self, forKey: .apps) ?? []
+        suspended = try c.decodeIfPresent(Double.self, forKey: .suspended) ?? 0
+    }
 }
 
 /// One ride, from its start to its end: what it cost.
@@ -141,6 +198,11 @@ struct RideCost: Codable, Equatable, Sendable {
     var checks = 0
     var activityUpdates = 0
     var cpu: Double = 0
+    // (0.56.0, power P1) the Live Activity's updates by cause, the phone's own meters, the app version it ran on
+    // (optional, so a ride saved by an older version still loads)
+    var updates: [String: Int]?
+    var os: [String: Double]?
+    var app: String?
 
     init(start: Date, batteryStart: Double? = nil, unplugged: Bool = true) {
         self.start = start
@@ -159,9 +221,15 @@ struct RideCost: Codable, Equatable, Sendable {
 /// The log: today's and the last 13 days' counts, the last 30 rides, the ride on now. Thread-safe; written at most
 /// every `every` seconds while something changed (and by `flush`, which the field log's flush calls too).
 final class BatteryLog: @unchecked Sendable {
-    static let shared = BatteryLog(file: BatteryLog.appFile)
+    static let shared: BatteryLog = {
+        let l = BatteryLog(file: BatteryLog.appFile)
+        l.app = BatteryLog.appVersion
+        return l
+    }()
     static let keepDays = 14
     static let keepRides = 30
+    /// (0.56.0) The last this many watches are kept, as the rides.
+    static let keepWatches = 30
     /// A request this long after the one before wakes the radio again (it stays up some 10 s after a transfer).
     static let burstGap: TimeInterval = 12
     static let tail: TimeInterval = 10
@@ -173,14 +241,41 @@ final class BatteryLog: @unchecked Sendable {
         return dir.appendingPathComponent("batterylog.json")
     }
 
+    /// (0.56.0) "0.56.0 (238)": the version and build that count, so days, rides and watches compare by version.
+    static var appVersion: String {
+        let i = Bundle.main.infoDictionary
+        let v = i?["CFBundleShortVersionString"] as? String ?? "?"
+        guard let b = i?["CFBundleVersion"] as? String else { return v }
+        return "\(v) (\(b))"
+    }
+
     struct Saved: Codable, Equatable {
         var days: [BatteryDay] = []                  // oldest first
         var rides: [RideCost] = []                   // oldest first
         var ride: RideCost?                          // the one on now
+        // (0.56.0, power P1) the last 30 watches and the one on now; the last day whose day line went
+        var watches: [WatchCost] = []
+        var watch: WatchCost?
+        var dayLines: String?
+
+        init() {}
+
+        /// Read leniently: what an older version saved (without watches) still loads.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            days = try c.decodeIfPresent([BatteryDay].self, forKey: .days) ?? []
+            rides = try c.decodeIfPresent([RideCost].self, forKey: .rides) ?? []
+            ride = try c.decodeIfPresent(RideCost.self, forKey: .ride)
+            watches = try c.decodeIfPresent([WatchCost].self, forKey: .watches) ?? []
+            watch = try c.decodeIfPresent(WatchCost.self, forKey: .watch)
+            dayLines = try c.decodeIfPresent(String.self, forKey: .dayLines)
+        }
     }
 
     /// CPU time of the process so far (seconds), read at each settle (set by the app; nil in tests).
     var cpuReader: (@Sendable () -> Double?)?
+    /// (0.56.0) The app version that counts ("0.56.0 (238)"), kept with each day, ride and watch ("" in tests unless set).
+    var app = ""
 
     private let load: () -> Data?
     private let store: (Data) -> Void
@@ -196,6 +291,10 @@ final class BatteryLog: @unchecked Sendable {
     private var dirty = false
     private var pending = false
     private let dayFormat: DateFormatter
+    // (0.56.0, power P1)
+    private var lastRideEnd: Date?
+    private var front: Bool?                         // in front (true), behind (false), not told yet (nil)
+    private var keepers: Set<String> = []            // what keeps the app running behind the screen ("task")
 
     convenience init(file: URL, every: TimeInterval = 30, calendar: Calendar = .current) {
         self.init(load: { try? Data(contentsOf: file) }, store: { try? $0.write(to: file, options: .atomic) }, every: every, calendar: calendar)
@@ -214,36 +313,59 @@ final class BatteryLog: @unchecked Sendable {
         dayFormat = f
         if let d = load(), let s = try? JSONDecoder().decode(Saved.self, from: d) { saved = s } else { saved = Saved() }
         saved.ride = nil                             // (a ride doesn't outlive the app: as the trip itself)
+        saved.watch = nil                            // (nor a watch)
     }
 
     func dayKey(_ d: Date) -> String { dayFormat.string(from: d) }
 
     // MARK: counting
 
-    /// GPS on `channel` ("trip", "home") now runs in `mode` for `reason` (nil: off).
+    /// GPS on `channel` ("trip", "home") now runs in `mode` for `reason` (nil: off). (0.56.0) The trip's GPS keeps the
+    /// app running behind the screen (it follows you with the phone locked).
     func gps(_ channel: String, mode: GPSMode?, reason: GPSReason?, at: Date = Date()) {
-        change { closeOpen("gps:" + channel, at: at); if let mode, let reason { open["gps:" + channel] = (mode.rawValue + "|" + reason.rawValue, at) } }
+        change {
+            closeOpen("gps:" + channel, at: at)
+            if let mode, let reason { open["gps:" + channel] = (mode.rawValue + "|" + reason.rawValue, at) }
+            if channel == "trip" { restage(at) }
+        }
     }
 
-    /// The app is now in front (or behind).
+    /// The app is now in front (or behind). (0.56.0) Behind, the time counts as running only while the trip's GPS is
+    /// on, a ride is on (its keep-alive sound) or a background task runs (`keep`); else as asleep.
     func scene(foreground: Bool, at: Date = Date()) {
-        change { closeOpen("scene", at: at); open["scene"] = (foreground ? "fg" : "bg", at) }
+        change { front = foreground; restage(at) }
+    }
+
+    /// (0.56.0) Something that keeps the app running behind the screen started (`on`) or ended: "task" for iOS's
+    /// background refresh. The trip's GPS and a ride count by themselves.
+    func keep(_ why: String, _ on: Bool, at: Date = Date()) {
+        change {
+            if on { keepers.insert(why) } else { keepers.remove(why) }
+            restage(at)
+        }
     }
 
     /// A request was answered (or failed after sending): `body` bytes came back.
     func request(_ kind: CostKind, body: Int, at: Date = Date()) {
         change {
+            var wake = true
             withDay(at) { d in
                 d.net[kind.rawValue, default: NetCount()].requests += 1
                 d.net[kind.rawValue, default: NetCount()].body += max(0, body)
                 if let l = lastNet, at.timeIntervalSince(l) >= 0, at.timeIntervalSince(l) <= Self.burstGap {
                     d.burstSeconds += at.timeIntervalSince(l)
+                    wake = false
                 } else {
                     d.bursts += 1; d.burstSeconds += Self.tail
                 }
             }
             lastNet = at
             saved.ride?.body += max(0, body)
+            if saved.watch != nil {
+                if wake { saved.watch?.bursts += 1 }
+                saved.watch?.net[kind.rawValue, default: NetCount()].requests += 1
+                saved.watch?.net[kind.rawValue, default: NetCount()].body += max(0, body)
+            }
         }
     }
 
@@ -259,6 +381,11 @@ final class BatteryLog: @unchecked Sendable {
             saved.ride?.wire += b
             saved.ride?.measured += 1
             if mobile { saved.ride?.mobile += b }
+            if saved.watch != nil {
+                saved.watch?.net[kind.rawValue, default: NetCount()].wire += b
+                saved.watch?.net[kind.rawValue, default: NetCount()].measured += 1
+                if mobile { saved.watch?.net[kind.rawValue, default: NetCount()].mobile += b }
+            }
         }
     }
 
@@ -267,8 +394,31 @@ final class BatteryLog: @unchecked Sendable {
         change { addCPU(total, at: at) }
     }
 
-    func activityUpdate(at: Date = Date()) {
-        change { withDay(at) { $0.activityUpdates += 1 }; saved.ride?.activityUpdates += 1 }
+    /// A Live Activity update went. (0.56.0) `cause`: why (`ActivityCause`), counted with the ride.
+    func activityUpdate(at: Date = Date(), cause: ActivityCause? = nil) {
+        change {
+            withDay(at) { $0.activityUpdates += 1 }
+            saved.ride?.activityUpdates += 1
+            if let cause, var r = saved.ride {
+                r.updates = r.updates ?? [:]
+                r.updates?[cause.rawValue, default: 0] += 1
+                saved.ride = r
+            }
+        }
+    }
+
+    /// (0.56.0) A background wake for `reason`; one while the app is on screen isn't counted.
+    func wake(_ reason: WakeReason, front: Bool, at: Date = Date()) {
+        guard !front else { return }
+        change { withDay(at) { $0.wakes[reason.rawValue, default: 0] += 1 } }
+    }
+
+    /// (0.56.0, iOS) The phone's own meters for a stretch (MetricKit's daily payload: already what's new in it), counted
+    /// to the day of `at` (when it came), as Android counts what's new since its reading before.
+    func os(added: [String: Double], at: Date = Date()) {
+        let good = added.filter { $0.value.isFinite && $0.value >= 0 }
+        guard !good.isEmpty else { return }
+        change { withDay(at) { d in for (k, v) in good { d.os[k, default: 0] += v } } }
     }
 
     func check(at: Date = Date()) {
@@ -276,27 +426,42 @@ final class BatteryLog: @unchecked Sendable {
     }
 
     /// The battery level now (0…1; below 0: not known) and whether it's unplugged. A drop between two readings that were
-    /// both unplugged counts.
+    /// both unplugged counts. (0.56.0, docs/power-vectors.json `battery`) One that ends higher than it began had a charge
+    /// nobody saw, and is skipped; one with no ride in it counts outside rides too.
     func battery(level: Double, unplugged: Bool, at: Date = Date()) {
         guard level.isFinite, level >= 0 else { return }
         change {
             if let l = lastBattery, l.unplugged, unplugged, at > l.at {
-                let drop = max(0, l.level - level) * 100
-                let span = at.timeIntervalSince(l.at)
-                withDay(at) { d in d.drop += drop; d.unplugged += span }
+                if level > l.level + 1e-9 {
+                    withDay(at) { $0.skipped += 1 }
+                } else {
+                    let drop = max(0, l.level - level) * 100
+                    let span = at.timeIntervalSince(l.at)
+                    let off = saved.ride == nil && (lastRideEnd.map { $0 <= l.at } ?? true)
+                    withDay(at) { d in
+                        d.drop += drop; d.unplugged += span
+                        if off { d.offDrop += drop; d.offUnplugged += span }
+                    }
+                }
             }
             lastBattery = (level, unplugged, at)
-            if !unplugged { saved.ride?.unplugged = false }
+            if !unplugged { saved.ride?.unplugged = false; saved.watch?.unplugged = false }
         }
     }
 
-    /// A ride started (one already on ends first, there).
-    func rideStart(at: Date = Date(), battery: Double? = nil, unplugged: Bool = true) {
+    /// A ride started (one already on ends first, there). (0.56.0) A watch on ends there too: that watch, else nil.
+    @discardableResult
+    func rideStart(at: Date = Date(), battery: Double? = nil, unplugged: Bool = true) -> WatchCost? {
+        var ended: WatchCost?
         change {
             settleLocked(at: at)
+            if saved.watch != nil { ended = watchEndLocked(at: at, battery: battery, unplugged: unplugged) }
             if saved.ride != nil { endLocked(at: at, battery: battery, unplugged: unplugged, legs: nil) }
             saved.ride = RideCost(start: at, batteryStart: battery.flatMap { $0 >= 0 ? $0 : nil }, unplugged: unplugged)
+            saved.ride?.app = app.isEmpty ? nil : app
+            restage(at)
         }
+        return ended
     }
 
     /// The ride ended: its costs, kept with the last 30 (nil: no ride was on).
@@ -306,8 +471,51 @@ final class BatteryLog: @unchecked Sendable {
         change {
             settleLocked(at: at)
             out = endLocked(at: at, battery: battery, unplugged: unplugged, legs: legs)
+            restage(at)
         }
         return out
+    }
+
+    /// (0.56.0) A watch began (`WatchKind`); one on ends first, there (that one, else nil).
+    @discardableResult
+    func watchStart(_ kind: WatchKind, at: Date = Date(), battery: Double? = nil, unplugged: Bool = true) -> WatchCost? {
+        var ended: WatchCost?
+        change {
+            settleLocked(at: at)
+            if saved.watch != nil { ended = watchEndLocked(at: at, battery: battery, unplugged: unplugged) }
+            saved.watch = WatchCost(kind: kind.rawValue, start: at, batteryStart: battery.flatMap { $0 >= 0 ? $0 : nil },
+                                    unplugged: unplugged, app: app.isEmpty ? nil : app)
+        }
+        return ended
+    }
+
+    /// (0.56.0) The watch on ended (only one of `kind`, when given): its costs, kept with the last 30 (nil: none on).
+    @discardableResult
+    func watchEnd(at: Date = Date(), battery: Double? = nil, unplugged: Bool = true, kind: WatchKind? = nil) -> WatchCost? {
+        var out: WatchCost?
+        change {
+            guard let w = saved.watch, kind == nil || w.kind == kind?.rawValue else { return }
+            settleLocked(at: at)
+            out = watchEndLocked(at: at, battery: battery, unplugged: unplugged)
+        }
+        return out
+    }
+
+    /// (0.56.0, docs/power-vectors.json `dayDue`) The day lines due at `at` (the first flush of a new day): one for each
+    /// finished day after the last one written, at most 3; marked written.
+    func dayLinesDue(at: Date = Date(), longRides: Bool) -> [String] {
+        var lines: [String] = []
+        change {
+            let today = dayKey(at)
+            let due = PowerReport.dayDue(saved.days.map(\.day), through: saved.dayLines, today: today)
+            guard let last = due.last else { return }
+            settleLocked(at: at)
+            lines = due.compactMap { k in
+                saved.days.last { $0.day == k }.map { PowerReport.dayLine($0, ago: PowerReport.ago(k, today: today), longRides: longRides) }
+            }
+            saved.dayLines = last
+        }
+        return lines
     }
 
     /// Everything so far, the running intervals counted up to `at`.
@@ -321,17 +529,18 @@ final class BatteryLog: @unchecked Sendable {
         lock.lock()
         saved = Saved()
         lastNet = nil
+        lastRideEnd = nil
         dirty = true
         lock.unlock()
     }
 
-    /// Written now (the running intervals counted up to now first).
-    func flush() {
+    /// Written now (the running intervals counted up to `at` first).
+    func flush(at now: Date = Date()) {
         writing.lock()
         defer { writing.unlock() }
         lock.lock()
         pending = false
-        settleLocked(at: Date())
+        settleLocked(at: now)
         guard dirty else { lock.unlock(); return }
         dirty = false
         let copy = saved
@@ -369,6 +578,7 @@ final class BatteryLog: @unchecked Sendable {
             let d = total - l
             withDay(at) { $0.cpu += d }
             saved.ride?.cpu += d
+            saved.watch?.cpu += d
         }
         lastCPU = total
     }
@@ -376,6 +586,16 @@ final class BatteryLog: @unchecked Sendable {
     private func closeOpen(_ k: String, at: Date) {
         if let v = open[k], at > v.since { add(k, v.bucket, from: v.since, to: at) }
         open[k] = nil
+    }
+
+    /// (0.56.0) The scene's interval again: running behind the screen while the trip's GPS is on, a ride is on or a
+    /// background task runs; else asleep.
+    private func restage(_ at: Date) {
+        let running = !keepers.isEmpty || open["gps:trip"] != nil || saved.ride != nil
+        let b = BehindRule.bucket(foreground: front, running: running)
+        if open["scene"]?.bucket == b { return }
+        closeOpen("scene", at: at)
+        if let b { open["scene"] = (b, at) }
     }
 
     /// An interval's seconds, each day's part to that day.
@@ -386,11 +606,18 @@ final class BatteryLog: @unchecked Sendable {
             let b = min(to, next > a ? next : to)
             let s = b.timeIntervalSince(a)
             if channel == "scene" {
-                withDay(a) { d in if bucket == "fg" { d.foreground += s } else { d.background += s } }
+                withDay(a) { d in
+                    switch bucket {
+                    case BehindRule.front: d.foreground += s
+                    case BehindRule.asleep: d.suspended += s
+                    default: d.background += s
+                    }
+                }
             } else {
                 withDay(a) { $0.gps[bucket, default: 0] += s }
-                if let mode = bucket.split(separator: "|").first, saved.ride.map({ a >= $0.start }) ?? false {
-                    saved.ride?.gps[String(mode), default: 0] += s
+                if let mode = bucket.split(separator: "|").first {
+                    if saved.ride.map({ a >= $0.start }) ?? false { saved.ride?.gps[String(mode), default: 0] += s }
+                    if saved.watch.map({ a >= $0.start }) ?? false { saved.watch?.gps[String(mode), default: 0] += s }
                 }
             }
             a = b
@@ -400,19 +627,33 @@ final class BatteryLog: @unchecked Sendable {
     private func withDay(_ at: Date, _ body: (inout BatteryDay) -> Void) {
         let k = dayKey(at)
         if let i = saved.days.lastIndex(where: { $0.day == k }) {
+            if !app.isEmpty, !saved.days[i].apps.contains(app) { saved.days[i].apps.append(app) }
             body(&saved.days[i])
             return
         }
         var d = BatteryDay(day: k)
+        if !app.isEmpty { d.apps = [app] }
         body(&d)
         saved.days.append(d)
         saved.days.sort { $0.day < $1.day }
         if saved.days.count > Self.keepDays { saved.days.removeFirst(saved.days.count - Self.keepDays) }
     }
 
+    private func watchEndLocked(at: Date, battery: Double?, unplugged: Bool) -> WatchCost? {
+        guard var w = saved.watch else { return nil }
+        w.end = at
+        if let b = battery, b >= 0 { w.batteryEnd = b }
+        if !unplugged { w.unplugged = false }
+        saved.watch = nil
+        saved.watches.append(w)
+        if saved.watches.count > Self.keepWatches { saved.watches.removeFirst(saved.watches.count - Self.keepWatches) }
+        return w
+    }
+
     @discardableResult
     private func endLocked(at: Date, battery: Double?, unplugged: Bool, legs: Int?) -> RideCost? {
         guard var r = saved.ride else { return nil }
+        lastRideEnd = at
         r.end = at
         if let b = battery, b >= 0 { r.batteryEnd = b }
         if !unplugged { r.unplugged = false }
@@ -468,7 +709,8 @@ enum BatteryReport {
             Bar(title: "Network", value: mb(d.bytes), detail: "\(d.requests) requests · \(d.bursts) radio wakes" + (kinds.isEmpty ? "" : "\n" + kinds)
                 + (d.measured ? "" : "\n(body sizes: real bytes not measured)"), fraction: f(netW)),
             Bar(title: "CPU", value: duration(d.cpu), detail: "\(d.checks) matcher checks · \(d.activityUpdates) Live Activity updates", fraction: f(cpuW)),
-            Bar(title: "Background", value: duration(d.background), detail: "on screen \(duration(d.foreground))", fraction: f(bgW)),
+            Bar(title: "Background", value: duration(d.background), detail: "on screen \(duration(d.foreground))"
+                + (d.suspended > 0 ? " · asleep \(duration(d.suspended))" : ""), fraction: f(bgW)),
         ]
     }
 
@@ -535,11 +777,12 @@ enum BatteryReport {
             + (r.measured > 0 ? "" : " (body size)")
     }
 
-    /// The field log's line at a ride's end: the ride line, then its checks and Live Activity updates.
+    /// The field log's line at a ride's end: the ride line, then its checks and Live Activity updates. (0.56.0) Then
+    /// its updates by cause and the version it ran on (`PowerReport.rideTail`).
     static func fieldLine(_ r: RideCost, timeZone: TimeZone = .current) -> String {
         "cost · " + String(rideLine(r, timeZone: timeZone).dropFirst("Ride ".count))
             + (r.mobile > 0 ? " · mobile \(mb(r.mobile))" : "") + " · \(r.checks) checks · \(r.activityUpdates) LA updates · CPU \(duration(r.cpu))"
-            + reducedShare(r)
+            + reducedShare(r) + PowerReport.rideTail(r)
     }
 
     /// " · GPS reduced 75%" (0.42.12), for the field log's ride line; "" with GPS off.
@@ -550,8 +793,9 @@ enum BatteryReport {
         return " · GPS reduced \(Int((reduced / (best + reduced) * 100).rounded()))%"
     }
 
-    /// Everything as text, for "Copy as text".
-    static func text(_ s: BatteryLog.Saved, today: Date, calendar: Calendar, key: (Date) -> String, timeZone: TimeZone = .current) -> String {
+    /// Everything as text, for "Copy as text". (0.56.0) With `longRides`, each day's day line; and the watches.
+    static func text(_ s: BatteryLog.Saved, today: Date, calendar: Calendar, key: (Date) -> String, timeZone: TimeZone = .current,
+                     longRides: Bool? = nil) -> String {
         var out: [String] = []
         let m = mobile(s.days, today: today, calendar: calendar, key: key)
         out.append("Battery & data · mobile today \(mb(m.today)) · this week \(mb(m.week))\(m.measured ? "" : " (not measured)")")
@@ -561,8 +805,10 @@ enum BatteryReport {
                        + " · \(d.checks) checks · \(d.activityUpdates) LA" + (perHour(d).map { " · \($0) unplugged" } ?? ""))
             let k = kinds(d).map { "\($0.kind.label) \(mb($0.bytes))/\($0.requests)" }
             if !k.isEmpty { out.append("  " + k.joined(separator: " · ")) }
+            if let longRides { out.append("  " + PowerReport.dayLine(d, ago: PowerReport.ago(d.day, today: key(today)), longRides: longRides)) }
         }
-        for r in s.rides.reversed() { out.append(rideLine(r, timeZone: timeZone) + reducedShare(r)) }
+        for w in s.watches.reversed() { out.append(PowerReport.watchLine(w)) }
+        for r in s.rides.reversed() { out.append(rideLine(r, timeZone: timeZone) + reducedShare(r) + PowerReport.rideTail(r)) }
         return out.joined(separator: "\n")
     }
 }

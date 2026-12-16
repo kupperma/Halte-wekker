@@ -248,7 +248,8 @@ final class RideSaverTests: XCTestCase {
         r.gps = ["best": 25 * 60, "hundredMetres": 60 * 60, "tenMetres": 15 * 60]
         XCTAssertEqual(BatteryReport.gpsSplit(r), "GPS best 25 min · reduced 1 h 15 (75%)")
         XCTAssertEqual(BatteryReport.reducedShare(r), " · GPS reduced 75%")
-        XCTAssertTrue(BatteryReport.fieldLine(r, timeZone: TimeZone(identifier: "UTC")!).hasSuffix(" · GPS reduced 75%"))
+        // (0.56.0) the line goes on with the version (`PowerReport.rideTail`)
+        XCTAssertTrue(BatteryReport.fieldLine(r, timeZone: TimeZone(identifier: "UTC")!).hasSuffix(" · GPS reduced 75% · version ?"))
     }
 
     /// The list at a change behind the screen: 5 ways from just before you got there, or 10 minutes back on a long wait.
@@ -318,6 +319,82 @@ final class RideSaverTests: XCTestCase {
         XCTAssertEqual(ActivityCadence.distanceStep(1950), 19)
         XCTAssertEqual(ActivityCadence.distanceStep(2400), 24)
         XCTAssertEqual(ActivityCadence.distanceStep(nil), -1)
+    }
+
+    // MARK: (0.56.0, power P1, measure-L15) budgets: a rule that spends more best GPS, lock-screen updates or requests fails
+
+    /// docs/power-vectors.json `budgets` (Android checks the same numbers).
+    private func budget(_ k: String, _ f: String) throws -> Double {
+        let url = Bundle(for: Self.self).url(forResource: "power-vectors", withExtension: "json")
+            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../docs/power-vectors.json")
+        let all = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let b = try XCTUnwrap((all["budgets"] as? [String: Any])?[k] as? [String: Any], k)
+        return try XCTUnwrap(num(b[f]), f)
+    }
+
+    /// The train and bus legs above: their worst reduced share kept at least as high as now (so their best GPS no longer).
+    func test_legBudgets() throws {
+        var train = 1.0
+        for (k, speed) in [30.0, 39.0, 45.0].enumerated() {
+            for seed in 1...20 {
+                let leg = Leg(metres: 51_000, speed: speed, isTrain: true, wake: 5000, stops: [38_000, 24_000, 12_000])
+                let o = ride(leg, seed: UInt64(seed * 31 + k), roughAccuracy: 900)
+                train = min(train, o.reducedSeconds / o.totalSeconds)
+            }
+        }
+        var bus = 1.0
+        for seed in 1...20 {
+            let leg = Leg(metres: 19_500, speed: 13, isTrain: false, wake: 2000, stops: [16_000, 12_000, 8000, 5000])
+            let o = ride(leg, seed: UInt64(seed), roughAccuracy: 400)
+            bus = min(bus, o.reducedSeconds / o.totalSeconds)
+        }
+        XCTAssertGreaterThanOrEqual(train, try budget("trainLeg", "minReducedShare"), "train \(train)")
+        XCTAssertGreaterThanOrEqual(bus, try budget("busLeg", "minReducedShare"), "bus \(bus)")
+    }
+
+    /// `test_cadenceReplay`'s 100-minute leg as the trip sends it: the cadence, and the stale-date refresh (`LiveStale`)
+    /// when the cadence sends nothing (`ActivityCause.of`, the trip's own decision); together under the budget, and none
+    /// of the last 5 minutes more than 25 s apart.
+    func test_cadenceBudget() throws {
+        var sent = 0, stale = 0
+        var last = -1000.0
+        var shownStop = 0, shownMinute = 0, shownStep = 0
+        var nearGapMax = 0.0
+        let legEnd = 100 * 60.0
+        for s in stride(from: 0.0, to: legEnd, by: 5) {
+            let stop = Int(s / 150), minute = Int(s / 240), step = ActivityCadence.distanceStep(40_000 * (1 - s / legEnd))
+            let c = ActivityCadence.change(say: false, meaningful: stop != shownStop || minute != shownMinute, look: step != shownStep)
+            let near = ActivityCadence.near(secondsToStop: legEnd - s, awake: false)
+            let refresh = LiveStale.refreshDue(sinceLast: s - last, secondsToStop: legEnd - s)
+            guard let cause = ActivityCause.of(c, near: near, sinceLast: s - last, refreshDue: refresh) else { continue }
+            if cause == .stale { stale += 1 }
+            if near, last > legEnd - 300 { nearGapMax = max(nearGapMax, s - last) }
+            sent += 1; last = s; shownStop = stop; shownMinute = minute; shownStep = step
+        }
+        XCTAssertLessThanOrEqual(Double(sent), try budget("cadence", "maxSends"), "sent \(sent), \(stale) of them kept fresh")
+        XCTAssertLessThanOrEqual(nearGapMax, try budget("cadence", "maxNearGap"))
+        XCTAssertGreaterThan(sent, 0)
+    }
+
+    /// The bus leg's own trip-time asks (`RideNet`): every 2 minutes far from the stop, 45 s near it.
+    func test_tripAskBudget() throws {
+        var d = 19_500.0, t = 0.0, standing = 0.0
+        var stops = [16_000.0, 12_000, 8000, 5000]
+        var asks = 0, nearAsks = 0
+        var lastAsk = -Double.infinity
+        while d > 0 {
+            let near = RideNet.near(secondsToStop: d / 13 + Double(stops.count) * 60 + standing, metresToStop: d, wakeMetres: 2000,
+                                    awake: d <= 2000)
+            if t - lastAsk >= RideNet.tripEvery(near: near) { asks += 1; lastAsk = t; if near { nearAsks += 1 } }
+            if standing > 0 { standing -= 1 } else {
+                d = max(0, d - 13)
+                if let first = stops.first, d <= first { stops.removeFirst(); standing = 60 }
+            }
+            t += 1
+        }
+        XCTAssertLessThanOrEqual(Double(asks), try budget("busTripAsks", "maxAsks"), "asks \(asks)")
+        XCTAssertLessThanOrEqual(Double(nearAsks), try budget("busTripAsks", "maxNearAsks"), "near asks \(nearAsks)")
+        XCTAssertGreaterThan(nearAsks, 0)
     }
 
     /// A board look: the planned bus and another of its line near you, long-distance coaches far "off their path" or on
