@@ -1,0 +1,893 @@
+{
+ "verdicts": [
+  {
+   "id": "ios-gps-L1",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Confirmed: Thrift.swift GoGPS.coarse needs standing && leaveIn > farLead (12*60); TripManager.motionChanged starts `guard phase != .idle` so Motion never re-tiers Fastest trip; goCoarseNow forces best on VehicleSpeed.suspect. About 9 GNSS-min per docked trip, so medium, not high. Ship the Motion hook with it."
+  },
+  {
+   "id": "ios-gps-L2",
+   "real": true,
+   "saving": "high",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: Go.swift openToLook -> open(docked:false) leaves dockedTrip nil; GoWatch.current returns `best` when docked.trip is nil, so TC.Watch never says left. GoStore has no background observer (only UNUserNotificationCenter uses NotificationCenter there). WatchKeep.step(.close) runs only when the sheet closes. Up to GoStore.maxHours=3 h of best/10 m GPS per incident."
+  },
+  {
+   "id": "ios-gps-L3",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Confirmed: Thrift.swift GoPace.autoStop returns false when movedMetres >= movedEnough(300) or now < deadline; Go.stopIfMissed goes through TC.Watch (docs/travel/tc-watch-vectors.json). Same rule as and-gps-L2 (Android travelcore/Watch.kt stopsBy): build it once in the shared core."
+  },
+  {
+   "id": "ios-gps-L4",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: TripManager.leftRegion sets watchLeft and calls applyGPS before `await Motion.shared.refresh()`, then runs 10 looks (firstRegionLook / regionLookUsual 35 s). GPSPolicy.plan gives regionLook .best(25). matchByJudging returns [] below 2.5 m/s, so a walking exit buys nothing. autoStart defaults to true (TripManager:155) but needs Always."
+  },
+  {
+   "id": "ios-gps-L5",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: GPSPolicy.plan lineWatch .coarse(30) (hundredMetres); LineWatch.check keeps a watch with `w.tripId = nil; w.status = \"No more for now\"` until maxHours 3. Line watch is niche, and 100 m already avoids the GNSS, so a 3 km tier saves little. Part (b), ending dead watches after 30 min, is the more useful half."
+  },
+  {
+   "id": "ios-gps-L6",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: TripManager.waitLowNow needs `Motion.shared.usable`; changeLowNow needs phase == .transfer. Only trips started by hand before boarding wait at a first stop (Go and region starts begin on board). iOS already skips network while standing (matchByJudging speed guard), so only the GNSS is saved. Low."
+  },
+  {
+   "id": "ios-gps-L7",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Plausible. GPSPolicy.plan idle+going gives .best(10); the GNSS stays on at 10 m accuracy, so only the fix rate drops. Agree low."
+  },
+  {
+   "id": "ios-gps-L8",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: Near.swift follow sets kNearestTenMeters/15 m; locate() calls requestLocation with no `following` check (90 s gate only). Foreground only, so the screen dominates. NearMe's 10 m follow is how the home notices a bus (comment at Near.swift:37), so keep best on any Motion vehicle kick."
+  },
+  {
+   "id": "ios-gps-L9",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: FriendExtrasStore.position reads only trip?.lastFix and oneShot; askPosition is gated to applicationState == .active and `every`. waitDue runs from due(now:) at FriendStore sync cadence, only while myWait is set, so it is a rare case."
+  },
+  {
+   "id": "ios-gps-L10",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: WidgetLocator.run uses good(manager.location, maxAge: 10*60), else requestLocation (8 s), then accepts 30 min. StopWidget timeline sets `if a.near { reload = min(reload, now+15 min) }`. WidgetKit's daily reload budget already caps this. Same item as ios-net-L13 and ios-ui-L3: merge them."
+  },
+  {
+   "id": "ios-gps-L11",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Partly done: GoStore.board and startByHand call close(.start) themselves (Go.swift:2028/2082). Region, Siri and notification starts rely only on Screens.swift .onChange(of: trip.phase) to close it. setGo(false) happens only in GoStore.stopWatching. Whether onChange runs in the background is unverified. A cheap safety net."
+  },
+  {
+   "id": "ios-gps-L12",
+   "real": false,
+   "saving": "none",
+   "risk_level": "high",
+   "already_done": false,
+   "note": "Correctly rejected, not a lever. TripManager.init keeps pausesLocationUpdatesAutomatically=false; significant-change or visit delivery lags by minutes and would break wake-at-stop and boarding detection. Keep it out of the plan."
+  },
+  {
+   "id": "ios-gps-L13",
+   "real": true,
+   "saving": "low",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Agree it is not recommended. GPSPolicy.plan .riding gives `rideFar ? .ten(75) : .best(25)`; RideGPS.far already covers confirmed far rides. Short legs are where the wake decision lives, and the gain is small."
+  },
+  {
+   "id": "ios-net-L1",
+   "real": true,
+   "saving": "high",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: TripUpdatesStore.fetchIfDue sends a plain URLRequest (User-Agent only, no validators) every TripUpdates.every=60 s and logs it as BatteryLog .ovapi. The feed is rebuilt often, so 304s will be rare; the gain is the 180 s pace behind the screen. Keep `arrivals` (alarm input, kept.fresh) unchanged. Android has the same 60 s dock ask (DockFreshLoop.fedDue) with no lever: see miss-L4."
+  },
+  {
+   "id": "ios-net-L2",
+   "real": true,
+   "saving": "high",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Confirmed: whole-country feed per ask (TripUpdatesStore; Android TripUpdatesFeed.fetchIfDue). The relay (relay/worker.js) already proxies NS, so the pattern exists. Effort is closer to L (relay route, two clients, fallback, privacy text). Same item as and-net-L12."
+  },
+  {
+   "id": "ios-net-L3",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Confirmed: Diagnostics.swift Watchdog.start's detached thread does main.async plus Thread.sleep(1) before the `|| self.paused { continue }` check; setPaused only flips the flag. Same item as ios-ui-L1."
+  },
+  {
+   "id": "ios-net-L4",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: startReckon is a Timer(DeadReckon.every) with no tolerance; reckonStep returns unless DeadReckon.needed. updateBeat `want` ignores sharingTrip, and LiveBeat.tick has `guard running, sharing else { return false }`. Ride fixes wake the CPU often anyway, so low. Same item as ios-ui-L6."
+  },
+  {
+   "id": "ios-net-L5",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: NowPlaying.restart has its own loop (RideTick.musicGap 5/15/30); MusicShareStore.loopLastfm sleeps lookEveryLastfm=15. Both are opt-in (NowPlaying.source defaults to .off, MusicShareStore.on false), so the population saving is low. lookEveryLastfm is in docs/music-vectors.json, so changing the constant is shared. Same item as ios-ui-L7."
+  },
+  {
+   "id": "ios-net-L6",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: FriendTravelShare.evaluate puts when TravelAge.due(55 s), then fetchTravel. It already runs on the ride's net tick, inside the radio burst the tick makes anyway, so it saves requests, not radio wakes."
+  },
+  {
+   "id": "ios-net-L7",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Confirmed: School.scheduleBackground guard `school.on || TravelNotes.wantsBackground`; wantsBackground = works ?? true || lastHome ?? true; earliestBeginDate now+50 min; backgroundRefresh resubmits first. (a) and (b) are low risk; (c) touches school re-planning. iOS decides the real wake rate, so measure first (measure-L4). Same item as ios-ui-L11 and measure-L13."
+  },
+  {
+   "id": "ios-net-L8",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: four `.task(id: trip.direction)` loops; everyHalfMinute reads the captured @Environment scene, which is likely stale in the task (PlanResultsView keys its task by scene for this reason). Risk is not 'none': loop 2 runs HomeActions.autoGo and loop 3 runs SchoolAlarm.refresh, so gating stops any auto-open of Fastest trip behind the screen. onChange(of: scene) still runs autoGo on return."
+  },
+  {
+   "id": "ios-net-L9",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Plausible: HomeMap loops are gated on visible && active (foreground only), and each runs on its own clock. With the screen on, the display dominates; radio-tail alignment gives a modest gain."
+  },
+  {
+   "id": "ios-net-L10",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: Transit.tripsFrom uses planAll(from: \"\\(lat),\\(lon)\") and PlanMemo.key uses the string as given. Overstated: standing with a 10 m distanceFilter often brings no new fix, so `here` repeats and already hits the memo inside the same minute."
+  },
+  {
+   "id": "ios-net-L11",
+   "real": true,
+   "saving": "low",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Confirmed: VehiclePick.followsFocus returns true via shows(g), which skips g.active; LiveBus.run has no applicationState gate (Transit.liveTrip every 30 s, 1 s loop). Same item as ios-ui-L2."
+  },
+  {
+   "id": "ios-net-L12",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: relay/worker.js /ns/vehicles answers with only `Cache-Control: max-age=20` and no ETag; CalLinkStore uses session.data(from:) with no validators. The worker ETag also helps Android's LiveFeeds.trainFixes."
+  },
+  {
+   "id": "ios-net-L13",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: LeaveWidget reload is now+12 min (10 when failed) with no night rule. WidgetKit's budget caps the real count. Same item as ios-gps-L10 and ios-ui-L3."
+  },
+  {
+   "id": "ios-net-L14",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: isLowPowerModeEnabled appears only in RealPositionsStore, LiveVehicles, LogShareStore and TripManager; no isConstrained, isExpensive or power-state observer in ios/. Saves only for LPM or Low Data users. Keep it off alarm inputs (TripUpdatesStore.arrivals, ride ETA)."
+  },
+  {
+   "id": "ios-net-L15",
+   "real": true,
+   "saving": "low",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Plausible. Net.swift splits lanes on purpose so urgent requests never queue. Low gain; measure latency first."
+  },
+  {
+   "id": "ios-net-L16",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: FieldLog.add schedules flush after `every` (30 s), and flush encodes the whole list. Overlaps measure-L11; do them together."
+  },
+  {
+   "id": "ios-net-L17",
+   "real": true,
+   "saving": "none",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Confirmed gap: TripUpdatesStore logs `BatteryLog.shared.request(.ovapi, ...)`, so 2 MB feeds hide under 'OVapi positions'. Saves nothing itself; it enables measuring ios-net-L1/L2. Overlaps measure-L4/L7."
+  },
+  {
+   "id": "ios-ui-L1",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Duplicate of ios-net-L3 (Diagnostics.swift Watchdog.start). Confirmed."
+  },
+  {
+   "id": "ios-ui-L2",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: LiveBus.run (1 s loop, liveTrip 30 s, no gate); VehiclePick.followsFocus; Screens.swift RideLoopKey loop calls loadUpcoming every 20 s, which loadUpcoming throttles to 60 s anyway. Caveat: beatStep calls loadUpcoming only while sharing (LiveBeat.tick), so behind the screen while standing on coarse GPS the view loop may be the only refresh. Keep detection on fixes and detectTask. Overlaps ios-net-L8/L11."
+  },
+  {
+   "id": "ios-ui-L3",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed (LeaveWidget, StopWidget, WearWidget timelines), but WidgetKit's daily reload budget already caps what really runs on iOS, so the saving is low there. The shared rule is the Android win (and-net-L5, and-ui-L1/L2). Merge with ios-gps-L10 and ios-net-L13."
+  },
+  {
+   "id": "ios-ui-L4",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: Go.swift GoMap TimelineView(.periodic by 1) wraps the Map with .animation(.linear(1), value: tl.date); LiveBus.swift:140 does the same around map and info. Foreground and display only."
+  },
+  {
+   "id": "ios-ui-L5",
+   "real": true,
+   "saving": "low",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Confirmed: DockWait.swift:324/332 repeatForever, HereLineView:82, DesignParts:191 symbolEffect, MusicShareViews:69 (0.05 s), Components:177 (0.14 s), RideNew:314 (2 s). Foreground only; needs design sign-off."
+  },
+  {
+   "id": "ios-ui-L6",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Duplicate of ios-net-L4 (TripManager startReckon/updateBeat). Agree: no timer tolerance on reckon."
+  },
+  {
+   "id": "ios-ui-L7",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Duplicate of ios-net-L5. NowPlaying.appleNow decodes artwork at 240x240 on every look; MusicShareStore.follow already uses MPMusicPlayerController notifications. Opt-in only."
+  },
+  {
+   "id": "ios-ui-L8",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Plausible: ActivityCadence 60/20/180 s plus LiveStale refreshes already limit updates. Changing the classification touches docs/battery-vectors.json cadence on both platforms."
+  },
+  {
+   "id": "ios-ui-L9",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: HomeMap.swift:707 TimelineView(by: tick ? 2 : 3600) wraps all Map content. Foreground only."
+  },
+  {
+   "id": "ios-ui-L10",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "high",
+   "already_done": false,
+   "note": "Confirmed: AlarmSound.startTrip plays a looped silent AVAudioPlayer (.playback, mixWithOthers) for the whole trip. The saving is unmeasured. Restarting audio from the background can fail and silence the in-app alarm. Ship only the measurement part (an audio channel in BatteryLog); not for the first wave."
+  },
+  {
+   "id": "ios-ui-L11",
+   "real": true,
+   "saving": "low",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Duplicate of ios-net-L7(b) and measure-L13 (School.swift scheduleBackground, a fixed 50 min). Keep the guard of the alarm minus 3 h."
+  },
+  {
+   "id": "and-gps-L1",
+   "real": true,
+   "saving": "high",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: RideService.startWatch calls requestLocation(3_000) and watchLook asks 1 s or 3 s, nothing else. No GoGPS on Android (grep finds none). TripDock.canDock(maxHours=3.0) leads to an immediate WaitStore.watch from TripDockStore and PlanScreen. Ports a rule iOS ships (Thrift.swift GoGPS). Add vectors when porting."
+  },
+  {
+   "id": "and-gps-L2",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Confirmed: travelcore/Watch.kt stopsBy returns false when !(movedMax < MOVED_ENOUGH=300); WaitWatch.autoStop only checks MAX_HOURS=3 and THERE=400 m. Same shared-core change as ios-gps-L3."
+  },
+  {
+   "id": "and-gps-L3",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: no giveUp or endIfNoRide anywhere in android/; iOS has Power.swift TransferPolicy.giveUp and TripManager.endIfNoRide. Rare per user, but an abandoned change otherwise runs RideService indefinitely."
+  },
+  {
+   "id": "and-gps-L4",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Confirmed: RideService.stopAlarm sets Phase.AWAKE when settings.ringAtStop (Profile default true), and there is no max-duration rule in RideService. A rare event that costs a lot. It is a new rule for both platforms: never end a leg you are riding with poor GPS."
+  },
+  {
+   "id": "and-gps-L5",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: requestLocation asks NETWORK_PROVIDER at maxOf(ms, 10_000) alongside GPS; onLocation drops network fixes when a GPS fix is under 15 s old and within 60 m. On phones with no network provider nothing changes, so the saving depends on the device."
+  },
+  {
+   "id": "and-gps-L6",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Confirmed: gpsTier atChange needs `cur.index > (cur.firstLeg ?: 0)`; tickLoop calls look.look when `moving || fixes.size >= 3` every 15 s. OnBoardLook.look hits Transit.vehicles with no speed gate. The network half is lower risk and covers change waits too: see miss-L1."
+  },
+  {
+   "id": "and-gps-L7",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Confirmed: RideService.startLook runs requestLocation(3_000) and repeat(AutoRules.LOOKS=10) every LOOK_EVERY=35 s, with autoLook.look on each. Also logged as GPSReason.FASTEST. The per-look network cost is cut more safely by miss-L1."
+  },
+  {
+   "id": "and-gps-L8",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: onLocation calls startReckon whenever vehicleTripId != null; DeadReckon QUIET_AFTER=15, POOR_ACCURACY=100. vehicleFixAlong fetches LiveFeeds bus or train fixes (floor RealPositions.EVERY 30 s). The far tier's 25 s fixes make it flap; there is no FeedPolicy.confirmedEvery on Android."
+  },
+  {
+   "id": "and-gps-L9",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: legDone's last-leg branch sets FINISHED and delays 90_000 before end(); gpsTier keeps RideGPS.intervalMs(false) because asleep is false. iOS GPSPolicy has .finished -> .off."
+  },
+  {
+   "id": "and-gps-L10",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Plausible: HomeScreen Locator.updates(5000, 25f) on both providers inside repeatOnLifecycle(STARTED). Foreground only."
+  },
+  {
+   "id": "and-gps-L11",
+   "real": true,
+   "saving": "low",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Confirmed: Regions.update always removes and re-adds up to MAX=6 alerts (expiry -1); called from App.onCreate, SchoolScreens LifecycleResumeEffect, BootReceiver and more. The platform geofence engine's cost is not in the repo. A wrong guard breaks auto-start, so risk is medium. Same item as and-net-L9 and and-ui-L12."
+  },
+  {
+   "id": "and-gps-L12",
+   "real": true,
+   "saving": "none",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Confirmed: requestLocation logs `if (reduced) HUNDRED else BEST`, so the far tier counts as best, and the reason is FASTEST whenever RideStore.state is null (region look and watch). Measurement only; same item as measure-L8."
+  },
+  {
+   "id": "and-gps-L13",
+   "real": true,
+   "saving": "high",
+   "risk_level": "high",
+   "already_done": false,
+   "note": "Agree it is not recommended: it changes TripDock.canDock and watch semantics that the dock specs rely on. and-gps-L1 gets most of the saving without the loss."
+  },
+  {
+   "id": "and-net-L1",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: CalLinkStore.refresh sets changed on `if (old != text)`, with no validators and no BatteryLog listener on its client; PlanWorker forces on links. Simpler fix: SchoolPlan.due already re-plans any day whose classStart or beThere moved, so refresh(immediate=true) instead of force is enough (see miss-L2). The saving depends on servers regenerating DTSTAMP, which is not visible in the repo."
+  },
+  {
+   "id": "and-net-L2",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: Works.update enqueues PeriodicWorkRequestBuilder<PlanWorker>(1 h, 20 min flex); SchoolPlan FAR_AGAIN makes far days no-ops. Keep Works.early (alarm minus 75 min) as is. WorkManager 2.9.1 supports UPDATE."
+  },
+  {
+   "id": "and-net-L3",
+   "real": true,
+   "saving": "low",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Confirmed: SchoolPlan.due uses NEAR_AGAIN for days within SOON. Each plan rides a job run that happens anyway, so the gain is small, and it lowers how sure the alarm is. Low priority."
+  },
+  {
+   "id": "and-net-L4",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: FriendWork 1 h/20 min next to PlanWorker 1 h/20 min; syncNow statesDue is true for AUTO. JobScheduler often batches network jobs already, so low."
+  },
+  {
+   "id": "and-net-L5",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: NextLeaveStore.refresh calls setWindow(RTC, next minute) and nextReload now+12 min. Overstated: RTC is non-wakeup, so these ticks fire only while the CPU is already awake; '1440 a day' is a ceiling. Overlaps and-ui-L1/L2."
+  },
+  {
+   "id": "and-net-L6",
+   "real": true,
+   "saving": "low",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Confirmed: WearForecast.series reads the prefs copy only after a failed fetch (memo 1800 s); WearWidget plans with count=4, a different memo key from NextLeave's count=6. Same item as and-ui-L3."
+  },
+  {
+   "id": "and-net-L7",
+   "real": true,
+   "saving": "low",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Confirmed: SchoolAlarm.plan ends with NextLeaveWidget.updateAll, which is safeRefresh(force=true); beThere feeds only LeaveCore.pick. Widget users only (refresh returns early when no ids)."
+  },
+  {
+   "id": "and-net-L8",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: StopWidget.nearMeRefresh calls safeRefresh(force=true) from MainActivity.onResume. The screen-off half matters little because RTC ticks need the CPU awake anyway. Overlaps and-ui-L4/L5."
+  },
+  {
+   "id": "and-net-L9",
+   "real": true,
+   "saving": "low",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Confirmed: App.onCreate runs Works.update, Regions.update, FriendStore.init, FriendWork.update, TravelHost.restore, LiveLinkStore.attach and LogShareStore.attach every time. How often the process starts cold is unknown. TravelHost.restore must stay first. Same item as and-ui-L12."
+  },
+  {
+   "id": "and-net-L10",
+   "real": true,
+   "saving": "low",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Confirmed: `class MusicListener : NotificationListenerService()` has an empty body. Whether getActiveSessions works with an unbound but enabled listener is unverified. Opt-in only. Same item as and-ui-L13."
+  },
+  {
+   "id": "and-net-L11",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: RideTabsUi:214, LiveViewScreen:66, NearbyScreen:141/168 and TripDockUi:308 are bare LaunchedEffect while(true) loops. TrainNoticeStore.board is gated at 55 s, so the RideTabs loop partly overlaps platformLook. Keep TripDockBar's DockFeed.send loop. Same item as and-ui-L6."
+  },
+  {
+   "id": "and-net-L12",
+   "real": true,
+   "saving": "high",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Same item as ios-net-L2. TripUpdatesFeed.fetchIfDue gets the full feed with no etag. The arrival parse is an alarm input and must match TripUpdates.arrival exactly."
+  },
+  {
+   "id": "and-net-L13",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Confirmed: RideService askTripUpdate is gated only by RideEta.OV_EVERY (120 s). The OVapi arrival is an alarm input; the near window must cover the wake minutes. Not needed if L12 ships."
+  },
+  {
+   "id": "and-net-L14",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: LiveFeeds.busFixes is gated only by maxAge, ETag and backoff; isPowerSaveMode appears only in HomeModel:282/325 and LogShareStore. iOS RealPositionsStore stops feeds in LPM. Battery Saver users only."
+  },
+  {
+   "id": "and-net-L15",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Plausible: FriendRelay, LiveRelay, LogShareStore, CalLinkStore and Net each build their own OkHttpClient. Keep retryOnConnectionFailure(false) on signed requests."
+  },
+  {
+   "id": "and-net-L16",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Overstated: FriendTravelShare.tick already runs MusicShareStore.tick, LiveLinkStore.tick and FriendStore.sync(TICK) on the ride's 15/30 s tick (RideService.tickLoop), so the requests mostly share bursts already. Only the 45/55 s cadences on a 30 s grid differ. The stray timer is the Last.fm 15 s loop (miss-L3)."
+  },
+  {
+   "id": "and-net-L17",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: BootReceiver treats TIME_CHANGED and TIMEZONE_CHANGED like boot (Regions.update, Works.soon with force=true). How often these broadcasts come is device-dependent."
+  },
+  {
+   "id": "and-net-L18",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: LogShareStore.restricted blocks only metered AND Data Saver, while docs/logs-export.md:238 says 'metered/Low Data'. iOS blocks only constrained (Low Data), so both upload on plain cellular. Opt-in."
+  },
+  {
+   "id": "and-net-L19",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Plausible: Transit.board maps to ask('/v6/stoptimes') with no memo; foreground mostly."
+  },
+  {
+   "id": "and-net-L20",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: SchoolAlarm.plan calls Transit.plan(..., arriveBy=true) with default detailed=true (Transit.kt:67). iOS Transit always sends detailedLegs=false, so this is a parity fix."
+  },
+  {
+   "id": "and-net-L21",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "The rationale is overstated: a battery-optimization exemption allows network and wakelocks in Doze, but inexact RTC widget alarms still do not fire then. Useful only as the home for L14 and L18. Keep an allow-list away from alarm paths."
+  },
+  {
+   "id": "and-net-L22",
+   "real": true,
+   "saving": "none",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Enabler. No BatteryLogStore call exists in PlanWorker, FriendWorker, widget ticks or receivers; CalLinkStore has no listener. Same item as measure-L4/L7."
+  },
+  {
+   "id": "and-ui-L1",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: LeaveCore.leaveText shows 'Leave HH:MM' when m >= 60, and TripDock.leaveWords shows 'Leave at' at 60 min or more, so minute ticks redraw identical text. RTC non-wakeup limits ticks to awake periods. Merge with and-net-L5."
+  },
+  {
+   "id": "and-ui-L2",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: nextReload now+12 min; SchoolAlarm.plan forces updateAll. Overlaps and-net-L5 (reload spacing) and and-net-L7 (the forced plan)."
+  },
+  {
+   "id": "and-ui-L3",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Duplicate of and-net-L6 (WearForecast.series cache order; WearWidget's 30 min re-plan of tomorrow 07:00)."
+  },
+  {
+   "id": "and-ui-L4",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: nearMeRefresh is forced on every resume; StopWidgetStore.refresh sets setWindow(RTC, max(next, now+30)). Overlaps and-net-L8."
+  },
+  {
+   "id": "and-ui-L5",
+   "real": true,
+   "saving": "low",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Plausible but mostly covered: RTC ticks fire only while the CPU is awake. A SCREEN_ON receiver works only in a live process. Lower priority than L1/L4."
+  },
+  {
+   "id": "and-ui-L6",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Duplicate of and-net-L11. Downgraded from high: TrainNoticeStore.board has a 55 s gate shared with RideService.platformLook. The real cost is a Nearby or LiveView screen left behind. Keep TripDockBar's DockFeed.send (DockFeed doc)."
+  },
+  {
+   "id": "and-ui-L7",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: RideService.platformLook launches TrainNoticeStore.look and, in the same pass, PlatformWatch.tick calls Net.get(FriendRelay.BASE + '/ns/departures') directly."
+  },
+  {
+   "id": "and-ui-L8",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: TripDockWait.kt DockLineRow reads `loop.animateFloat(...).value` for bob and breath in composition, so every frame re-runs the TextMeasurer.measure calls in w(). Foreground only, but the dock wait card can stay up for minutes."
+  },
+  {
+   "id": "and-ui-L9",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Plausible: HomeModel.refreshVehicles calls LiveFeeds with no Power Save gate (the feed half also sits in and-net-L14). Map pacing is foreground and the screen dominates, so low."
+  },
+  {
+   "id": "and-ui-L10",
+   "real": true,
+   "saving": "low",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Plausible: notifyRide runs per fix and per tick, and ActivityCadence already gates posts. Watch companions mirror the ongoing notification, so screen-off holds can leave a wrist stale."
+  },
+  {
+   "id": "and-ui-L11",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: RideService.onCreate and WakeService.onCreate call AlarmPlayer.warmUp; WakeService rings with announcement null and never calls shutdown. Profile.announce defaults to true, so this saves only on non-ride service starts and school alarms."
+  },
+  {
+   "id": "and-ui-L12",
+   "real": true,
+   "saving": "low",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Duplicate of and-net-L9 and and-gps-L11 (App.onCreate / Regions.update)."
+  },
+  {
+   "id": "and-ui-L13",
+   "real": true,
+   "saving": "low",
+   "risk_level": "medium",
+   "already_done": false,
+   "note": "Duplicate of and-net-L10 (MusicListener requestUnbind)."
+  },
+  {
+   "id": "measure-L1",
+   "real": true,
+   "saving": "none",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Not found in ios/ (no MetricKit). Needs no entitlement. Enabler for the idle and background drains."
+  },
+  {
+   "id": "measure-L2",
+   "real": true,
+   "saving": "none",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Not found (no SystemHealthManager or CHARGE_COUNTER in android/). Readings only when the app already runs. Enabler."
+  },
+  {
+   "id": "measure-L3",
+   "real": true,
+   "saving": "none",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Confirmed: only the per-ride `cost \u00b7` line uploads; day counters stay on the phone. Enabler; touches both platforms' line format."
+  },
+  {
+   "id": "measure-L4",
+   "real": true,
+   "saving": "none",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Confirmed: no BatteryLog or BatteryLogStore call in backgroundRefresh, region callbacks, PlanWorker, FriendWorker, receivers or widget ticks. Needed before ios-net-L7, and-net-L2/L4/L5 and and-gps-L11."
+  },
+  {
+   "id": "measure-L5",
+   "real": true,
+   "saving": "none",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Plausible: Android BatteryLogStore.riding is called only from rideStart and rideEnd, so WaitWatch time behind the screen is missed. Enabler."
+  },
+  {
+   "id": "measure-L6",
+   "real": true,
+   "saving": "none",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Plausible from the audit (BatteryLog.battery, Android sample only on page, ride start and ride end). Enabler."
+  },
+  {
+   "id": "measure-L7",
+   "real": true,
+   "saving": "none",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Confirmed: MusicShareStore.swift:270/289 call Net.response with no label, and Net.swift:141 has `guard let label else { return }` before onRequest; the Android CalLinkStore client has no listener."
+  },
+  {
+   "id": "measure-L8",
+   "real": true,
+   "saving": "none",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Duplicate of and-gps-L12 (RideService.requestLocation logs `reduced ? HUNDRED : BEST`)."
+  },
+  {
+   "id": "measure-L9",
+   "real": true,
+   "saving": "none",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Enabler (splits Live Activity and notification updates by cause, including LiveStale)."
+  },
+  {
+   "id": "measure-L10",
+   "real": true,
+   "saving": "none",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Enabler: there is no per-session cost today for Fastest trip or WaitWatch, which is where ios-gps-L1/L2 and and-gps-L1 save."
+  },
+  {
+   "id": "measure-L11",
+   "real": true,
+   "saving": "low",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Confirmed: settleLocked ends with an unconditional `dirty = true` (ios BatteryLog.swift:363; Android BatteryLog.kt:261), so `guard dirty` in flush never skips a write. Overlaps ios-net-L16."
+  },
+  {
+   "id": "measure-L12",
+   "real": true,
+   "saving": "none",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Enabler; off-device tooling only."
+  },
+  {
+   "id": "measure-L13",
+   "real": true,
+   "saving": "medium",
+   "risk_level": "low",
+   "already_done": false,
+   "note": "Duplicate of ios-net-L7(a)/(b) (School.scheduleBackground, TravelNotes.wantsBackground defaulting to true)."
+  },
+  {
+   "id": "measure-L14",
+   "real": false,
+   "saving": "none",
+   "risk_level": "low",
+   "already_done": true,
+   "note": "Already done: RideGPS.enabled uses `?? true` (Thrift.swift:215), and Profile.roughGPSOnLongRides = true. Nothing to build beyond measure-L3/L8."
+  },
+  {
+   "id": "measure-L15",
+   "real": true,
+   "saving": "none",
+   "risk_level": "none",
+   "already_done": false,
+   "note": "Enabler: Android has no cadence replay, and the iOS replay ignores LiveStale."
+  }
+ ],
+ "missed": [
+  {
+   "id": "miss-L1",
+   "idea": "Port iOS's 'not moving: no network' gate to Android's matcher. In OnBoardLook.look, before Transit.vehicles and LiveFeeds, return null unless the good fixes of the last 120 s show a speed above 2.5 m/s (the higher of the newest fix's speed and the speed from oldest to newest), as iOS TripManager.matchByJudging does with `guard speed > 2.5`.",
+   "where": "android ride/OnBoardLook.kt:look (calls Transit.vehicles at line ~62 after only VehicleMatch.enoughFixes); callers ride/RideService.kt:tickLoop (`if (moving || fixes.size >= 3)`, every 15 s while vehicleTripId == null, at the first stop and at every change) and RideService.startLook (10 looks, 35 s apart); iOS twin ios/App/TripManager.swift:matchByJudging (line ~2642)",
+   "saving": "medium",
+   "why_saving": "Today every 15 s, while you stand at a first stop or wait at a change, and on each of the 10 region looks after a walking exit, Android sends a /v1/map/trips query and can fetch the national OVapi bus feed (at most every 30 s). iOS fetches nothing below 2.5 m/s. This removes those requests and their radio tails, and it does not depend on any GPS tier change.",
+   "risk": "A vehicle is found a few seconds later: only once your fixes show you moving. iOS has shipped the same gate for a long time. The watch's StandingWith path, which finds the bus you stand with at its stop, is a separate look and stays as it is. No alarm input changes.",
+   "risk_level": "low",
+   "effort": "S",
+   "shared_vectors": false
+  },
+  {
+   "id": "miss-L2",
+   "idea": "Do not force a full school re-plan on calendar changes. CalendarWorker calls SchoolAlarm.refresh(force=true) on every change in the phone's calendar provider. PlanWorker forces whenever a calendar link's bytes differ. Use refresh(immediate=true, force=false) instead: SchoolPlan.due already re-plans at once any day whose classStart or beThere changed, and any new day (old == null).",
+   "where": "android work/Works.kt:CalendarWorker.doWork (content trigger on CalendarContract.CONTENT_URI with descendants, 5 s settle, re-armed after each run) and PlanWorker.doWork (`force = links || ...`); school/SchoolPlan.kt:due; school/SchoolAlarm.kt:refresh(force, immediate); iOS ios/App/School.swift:timetableChanged (EKEventStoreChanged -> refresh(force: true), foreground only) and backgroundRefresh (force: linksChanged)",
+   "saving": "medium",
+   "why_saving": "Every write to the calendar provider (account syncs, reminder rows, edits to any calendar) and every ICS refetch whose bytes differ (a regenerated DTSTAMP) re-plans every class day in the 8-day window: 5-8 /v5/plan calls with leg shapes, instead of the 0-2 days that actually changed. How often the provider is written depends on the device and account; that is not in the repo.",
+   "risk": "A change that moves neither the class start nor the be-there time (for example a cancelled class kept in the calendar) waits for NEAR_AGAIN (14 min) unless SchoolPlan.plan handles it outside due(). Check how deleted or cancelled classes are handled before shipping. Moved classes are still re-planned at once, so the alarm is never set later. This is simpler than and-net-L1's fingerprint and can ship first.",
+   "risk_level": "medium",
+   "effort": "S",
+   "shared_vectors": false
+  },
+  {
+   "id": "miss-L3",
+   "idea": "Android Last.fm look on the ride's tick, not its own loop. MusicShareStore.loopLastfm runs its own coroutine with delay(LOOK_EVERY_LASTFM = 15 s) for the whole trip. Behind the screen, run the Last.fm look from FriendTravelShare.tick (the ride tick, MusicShare.LOOK_EVERY = 30), and keep the 15 s loop only while the app is in front. This is the Android side of ios-net-L5.",
+   "where": "android friends/MusicShareStore.kt:loopLastfm (line ~212-219) and tick; friends/MusicShare.kt:LOOK_EVERY_LASTFM; friends/FriendTravelShare.kt:tick; docs/music-vectors.json (lookEveryLastfm)",
+   "saving": "low",
+   "why_saving": "For Spotify or Last.fm sharers, this removes a relay request every 15 s that falls between the ride's 15/30 s ticks. Each one is a separate radio wake (12 s burst gap) for the whole trip.",
+   "risk": "A friend's or the live link's song can be up to 30 s late with the screen off. Opt-in, and it never touches the ride or the alarm. The 15 s constant is in shared music vectors, so change only the scheduling, not the constant, or update both platforms.",
+   "risk_level": "low",
+   "effort": "S",
+   "shared_vectors": false
+  },
+  {
+   "id": "miss-L4",
+   "idea": "Android dock and watch: ask OVapi's trip updates less often behind the screen. RideService.freshen asks the whole-country trip-updates feed (about 2 MB gzipped) every TripUpdates.EVERY = 60 s from 10 min before a bus with no live time (DockFreshLoop.fedDue / DueLeft.asks), with the screen on or off. Use 180 s while PowerManager.isInteractive is false or the bus is more than 5 min off, and skip it in Battery Saver. The ride's askTripUpdate (an alarm input) stays as it is. This is the Android side of ios-net-L1, which lists iOS files only.",
+   "where": "android travel/DockFreshLoop.kt:fedDue; ride/RideService.kt:freshen (the fedDue branch, line ~3408); live/TripUpdatesFeed.kt; docs/dock-fresh-vectors.json ('every')",
+   "saving": "high",
+   "why_saving": "About 12 feeds of about 2 MB each for one wait for a bus with no live time become about 4. That saves roughly 15 MB of mobile data and many seconds of radio at full power per such wait, before the relay filter (and-net-L12) exists.",
+   "risk": "The dock's 'may be late' time and its leave clock can be up to 3 min old while the screen is off. The dock's 'has left' verdict can come up to 2 min later, so the watch may stop a little later. The ride's arrival input does not change.",
+   "risk_level": "low",
+   "effort": "S",
+   "shared_vectors": true
+  },
+  {
+   "id": "miss-L5",
+   "idea": "Measure what Android's platform geofence engine costs for the app's proximity alerts before changing them. Regions.update registers up to 6 LocationManager.addProximityAlert circles with no expiry: home, merged home stops and school, 350 m each. While you are at home you are always within about 350 m of a circle's edge. Read the engine's location requests for the app with `dumpsys location` on the target phones, or per UID with SystemHealthManager (measure-L2). If they are frequent, register only the circles that can start a trip from where you are: drop the circles you are already well inside once their exit is the only event that matters.",
+   "where": "android auto/Regions.kt:update/wanted/base (addProximityAlert(lat, lon, radius, -1, pi), MAX = 6); auto/AutoRules.kt:wanted; App.kt:onCreate",
+   "saving": "low",
+   "why_saving": "This could be the largest Android idle-day drain, because the alerts are active 24/7. But how often the platform (no Play services) polls location for proximity alerts is not visible in the repo, so the saving is unproven. Measuring it tells whether and-gps-L11 or fence trimming is worth doing.",
+   "risk": "Measuring has no risk. Trimming circles changes when trips start by themselves and when you get home by yourself, so it needs field logs before any change.",
+   "risk_level": "low",
+   "effort": "S",
+   "shared_vectors": false
+  }
+ ]
+}
