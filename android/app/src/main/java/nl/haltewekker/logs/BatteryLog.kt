@@ -32,21 +32,31 @@ enum class GPSReason(val key: String, val label: String) {
 /** What a request was for (iOS `CostKind`). */
 enum class CostKind(val key: String, val label: String) {
     PLAN("plan", "plans"), TRIP("trip", "trips"), STOPTIMES("stoptimes", "boards"), MAP_TRIPS("mapTrips", "map trips"),
-    MAP_STOPS("mapStops", "map stops"), GEOCODE("geocode", "search"), OVAPI("ovapi", "OVapi positions"), NS_VEHICLES("nsVehicles", "NS positions"),
+    MAP_STOPS("mapStops", "map stops"), GEOCODE("geocode", "search"), OVAPI("ovapi", "OVapi positions"),
+    // (0.23.0, power P1) the whole country's trip times (about 2 MB), its own row now, no longer under "OVapi positions"
+    TRIP_UPDATES("tripUpdates", "OVapi bus times (whole country)"), NS_VEHICLES("nsVehicles", "NS positions"),
     RELAY("relay", "NS and alerts"), SPOTIFY("spotify", "Spotify"), WEATHER("weather", "weather"), DIRECTIONS("directions", "walking routes"),
-    OTHER("other", "other");
+    // (0.23.0) what was "other": Friends, the live link, music, calendar links, shared logs
+    FRIENDS("friends", "Friends"), LIVE_LINK("liveLink", "live link"), MUSIC("music", "music"), CALENDAR("calendar", "calendar links"),
+    LOGS("logs", "shared logs"), OTHER("other", "other");
 
     companion object {
         fun byKey(k: String) = entries.firstOrNull { it.key == k }
 
-        /** The kind of a request by its address: the host for the feeds and services, else the path. */
+        /** The kind of a request by its address: the host for the feeds and services, else the path (docs/power-vectors.json). */
         fun of(path: String, host: String? = null): CostKind {
             val h = (host ?: "").lowercase()
             val p = path.lowercase()
             if (h.contains("spotify")) return SPOTIFY
             if (h.contains("open-meteo")) return WEATHER
+            if (h.contains("itunes.apple.com") || p.startsWith("/music/")) return MUSIC
+            if (p.endsWith("tripupdates.pb")) return TRIP_UPDATES
             if (h.contains("ovapi") || p.endsWith("vehiclepositions.pb")) return OVAPI
             if (p.contains("/ns/vehicles")) return NS_VEHICLES
+            if (p.startsWith("/f/") || p == "/add") return FRIENDS
+            if (p == "/live/v1/road") return RELAY
+            if (p.startsWith("/live/")) return LIVE_LINK
+            if (p.startsWith("/logs/")) return LOGS
             if (p.contains("/map/trips")) return MAP_TRIPS
             if (p.contains("/map/stops")) return MAP_STOPS
             if (p.contains("/plan")) return PLAN
@@ -54,7 +64,9 @@ enum class CostKind(val key: String, val label: String) {
             if (p.contains("geocode")) return GEOCODE
             if (p.contains("/v5/trip") || p.endsWith("/trip")) return TRIP
             if (h.contains("osrm") || p.contains("/route/v1/foot")) return DIRECTIONS
-            if (p.startsWith("/ns/") || p.contains("/ns/") || p.startsWith("/watch") || p.startsWith("/push") || p.startsWith("/be/")) return RELAY
+            if (p.startsWith("/ns/") || p.contains("/ns/") || p.startsWith("/watch") || p.startsWith("/push") || p.startsWith("/be/") ||
+                p.startsWith("/rail/")) return RELAY
+            if (p.endsWith(".ics")) return CALENDAR
             return OTHER
         }
 
@@ -86,6 +98,16 @@ data class BatteryDay(
     var drop: Double = 0.0,
     var unplugged: Double = 0.0,
     var mobileBody: Int = 0,                                         // (Android) bodies that came over a mobile network
+    // (0.23.0, power P1, docs/power-vectors.json) the honest battery: outside rides, and the spans an unseen charge spoiled
+    var offDrop: Double = 0.0,
+    var offUnplugged: Double = 0.0,
+    var skipped: Int = 0,
+    val wakes: MutableMap<String, Int> = HashMap(),                  // background wakes by reason (`PowerReport.wakeReasons`)
+    var starts: Int = 0,                                             // the app's process started (App.onCreate)
+    var circleSets: Int = 0,                                         // the home circles set again (Regions.update)
+    var circles: Int = 0,                                            // …how many circles those were
+    val os: MutableMap<String, Double> = HashMap(),                  // the phone's own meters, new that day (`PowerReport.osKeys`)
+    val apps: MutableList<String> = ArrayList(),                     // the app versions that counted that day
 ) {
     fun gpsSeconds(m: GPSMode) = gps.filterKeys { it.startsWith(m.key + "|") }.values.sum()
     fun gpsSeconds(r: GPSReason) = gps.filterKeys { it.endsWith("|" + r.key) }.values.sum()
@@ -114,8 +136,21 @@ data class RideCost(
     var checks: Int = 0,
     var activityUpdates: Int = 0,
     var cpu: Double = 0.0,
+    // (0.23.0, power P1) the ride notification's posts by cause, the battery's charge counter (µAh) at both ends, the
+    // phone's own meters, the app version it ran on
+    val updates: MutableMap<String, Int> = HashMap(),
+    var chargeStart: Int? = null,
+    var chargeEnd: Int? = null,
+    val os: MutableMap<String, Double> = HashMap(),
+    var app: String? = null,
 ) {
     val bytes: Int get() = if (measured > 0) wire else body
+    /** mAh used by the charge counter (null: not known, or charging meanwhile). */
+    val mAh: Int? get() {
+        val a = chargeStart; val b = chargeEnd
+        if (!unplugged || a == null || b == null || a <= 0 || b <= 0 || b > a) return null
+        return ((a - b) / 1000.0).roundToInt()
+    }
     /** Percent lost (null: not known, or charging meanwhile). */
     val drop: Double? get() {
         val a = batteryStart; val b = batteryEnd
@@ -124,14 +159,54 @@ data class RideCost(
     }
 }
 
+/**
+ * (0.23.0, power P1, docs/power-vectors.json `watch`) One watch, from its start to its end: what it cost (a watch before a
+ * trip, the look after leaving a place). Like a ride's, from the same counts.
+ */
+@Serializable
+data class WatchCost(
+    val kind: String,
+    val start: Double,
+    var end: Double? = null,
+    val batteryStart: Double? = null,
+    var batteryEnd: Double? = null,
+    var unplugged: Boolean = true,
+    val gps: MutableMap<String, Double> = HashMap(),                 // mode → seconds
+    val net: MutableMap<String, NetCount> = HashMap(),               // CostKind → requests
+    var bursts: Int = 0,
+    var cpu: Double = 0.0,
+    var app: String? = null,
+) {
+    /** The GPS chip's seconds (best and 10 m). */
+    val fullGPS: Double get() = (gps[GPSMode.BEST.key] ?: 0.0) + (gps[GPSMode.TEN.key] ?: 0.0)
+    /** Cheap location's seconds (100 m: Wi-Fi and masts). */
+    val cheap: Double get() = gps[GPSMode.HUNDRED.key] ?: 0.0
+    val requests: Int get() = net.values.sumOf { it.requests }
+    val bytes: Int get() = net.values.sumOf { it.shown }
+    val mobile: Int get() = net.values.sumOf { it.mobile }
+    val big: NetCount? get() = net[CostKind.TRIP_UPDATES.key]?.takeIf { it.requests > 0 }
+    val drop: Double? get() {
+        val a = batteryStart; val b = batteryEnd
+        if (!unplugged || a == null || b == null || a < 0 || b < 0) return null
+        return max(0.0, (a - b) * 100)
+    }
+}
+
 /** The log: today's and the last 13 days' counts, the last 30 rides, the ride on now. Thread-safe. */
-class BatteryLog(private val load: () -> String?, private val store: (String) -> Unit, private val zone: ZoneId = ZoneId.systemDefault()) {
+class BatteryLog(private val load: () -> String?, private val store: (String) -> Unit, private val zone: ZoneId = ZoneId.systemDefault(),
+                 /** (0.23.0) the app version that counts ("0.23.0 (111)"), kept with each day, ride and watch. */
+                 val app: String = "") {
     @Serializable
-    data class Saved(val days: MutableList<BatteryDay> = ArrayList(), val rides: MutableList<RideCost> = ArrayList(), var ride: RideCost? = null)
+    data class Saved(val days: MutableList<BatteryDay> = ArrayList(), val rides: MutableList<RideCost> = ArrayList(), var ride: RideCost? = null,
+                     // (0.23.0, power P1) the last 30 watches and the one on now; the last day whose day line went; the
+                     // phone's own meters as last read
+                     val watches: MutableList<WatchCost> = ArrayList(), var watch: WatchCost? = null, var dayLines: String? = null,
+                     var osLast: Map<String, Double>? = null)
 
     companion object {
         const val KEEP_DAYS = 14
         const val KEEP_RIDES = 30
+        const val KEEP_WATCHES = 30
         const val BURST_GAP = 12.0
         const val TAIL = 10.0
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
@@ -146,10 +221,11 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
     private var lastNet: Double? = null
     private var lastCPU: Double? = null
     private var lastBattery: Triple<Double, Boolean, Double>? = null
+    private var lastRideEnd: Double? = null
     @Volatile var dirty = false
         private set
 
-    init { saved.ride = null }                                       // (a ride doesn't outlive the app: as the trip itself)
+    init { saved.ride = null; saved.watch = null }                   // (a ride doesn't outlive the app: as the trip itself)
 
     private val dayFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT)
     fun dayKey(t: Double): String = Instant.ofEpochMilli((t * 1000).toLong()).atZone(zone).toLocalDate().format(dayFormat)
@@ -177,10 +253,11 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
             if (mobile) d.mobileBody += max(0, body)
             val l = lastNet
             if (l != null && at - l >= 0 && at - l <= BURST_GAP) d.burstSeconds += at - l
-            else { d.bursts += 1; d.burstSeconds += TAIL }
+            else { d.bursts += 1; d.burstSeconds += TAIL; saved.watch?.let { it.bursts += 1 } }
         }
         lastNet = at
         saved.ride?.let { it.body += max(0, body) }
+        saved.watch?.let { w -> w.net.getOrPut(kind.key) { NetCount() }.let { n -> n.requests += 1; n.body += max(0, body) } }
     }
 
     /** A request's real bytes, both ways; `mobile`: over a mobile network. */
@@ -192,43 +269,125 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
             if (mobile) n.mobile += b
         }
         saved.ride?.let { it.wire += b; it.measured += 1; if (mobile) it.mobile += b }
+        saved.watch?.let { w -> w.net.getOrPut(kind.key) { NetCount() }.let { n -> n.wire += b; n.measured += 1; if (mobile) n.mobile += b } }
     }
 
     /** The process's CPU time so far: what's new since the last reading is counted (a lower one starts over). */
     fun cpu(total: Double, at: Double) = change { addCPU(total, at) }
 
-    fun activityUpdate(at: Double) = change { withDay(at) { it.activityUpdates += 1 }; saved.ride?.let { it.activityUpdates += 1 } }
+    /** (0.23.0) `cause`: why it went (`PowerReport.updateCauses`: say, meaningful, look), counted with the ride. */
+    fun activityUpdate(at: Double, cause: String? = null) = change {
+        withDay(at) { it.activityUpdates += 1 }
+        saved.ride?.let { r -> r.activityUpdates += 1; if (cause != null) r.updates[cause] = (r.updates[cause] ?: 0) + 1 }
+    }
+
+    /** (0.23.0) A background wake for `reason` (`PowerReport.wakeReasons`); one while the app is on screen isn't counted. */
+    fun wake(reason: String, front: Boolean, at: Double) {
+        if (front) return
+        change { withDay(at) { d -> d.wakes[reason] = (d.wakes[reason] ?: 0) + 1 } }
+    }
+
+    /** (0.23.0) The app's process started. */
+    fun start(at: Double) = change { withDay(at) { it.starts += 1 } }
+
+    /** (0.23.0) The home circles were set again: `n` of them. */
+    fun circles(n: Int, at: Double) = change { withDay(at) { d -> d.circleSets += 1; d.circles += max(0, n) } }
+
+    /** (0.23.0) The phone's own meters now (cumulative): what's new since the last reading counts to the day of `at` (and the ride on). */
+    fun os(reading: Map<String, Double>, at: Double) = change {
+        val delta = PowerReport.osDelta(saved.osLast, reading)
+        saved.osLast = HashMap(reading)
+        if (delta.isNotEmpty()) {
+            withDay(at) { d -> for ((k, v) in delta) d.os[k] = (d.os[k] ?: 0.0) + v }
+            saved.ride?.let { r -> for ((k, v) in delta) r.os[k] = (r.os[k] ?: 0.0) + v }
+        }
+    }
 
     fun check(at: Double) = change { withDay(at) { it.checks += 1 }; saved.ride?.let { it.checks += 1 } }
 
-    /** The battery level now (0…1; below 0: not known) and whether it's unplugged. */
+    /**
+     * The battery level now (0…1; below 0: not known) and whether it's unplugged. (0.23.0, docs/power-vectors.json
+     * `battery`) A span between two unplugged readings counts; one that ends higher than it began had a charge nobody
+     * saw, and is skipped; one with no ride in it counts outside rides too.
+     */
     fun battery(level: Double, unplugged: Boolean, at: Double) {
         if (!level.isFinite() || level < 0) return
         change {
             val l = lastBattery
             if (l != null && l.second && unplugged && at > l.third) {
-                val drop = max(0.0, l.first - level) * 100
-                val span = at - l.third
-                withDay(at) { d -> d.drop += drop; d.unplugged += span }
+                if (level > l.first + 1e-9) withDay(at) { it.skipped += 1 }
+                else {
+                    val drop = max(0.0, l.first - level) * 100
+                    val span = at - l.third
+                    val ended = lastRideEnd
+                    val off = saved.ride == null && (ended == null || ended <= l.third)
+                    withDay(at) { d -> d.drop += drop; d.unplugged += span; if (off) { d.offDrop += drop; d.offUnplugged += span } }
+                }
             }
             lastBattery = Triple(level, unplugged, at)
-            if (!unplugged) saved.ride?.unplugged = false
+            if (!unplugged) { saved.ride?.unplugged = false; saved.watch?.unplugged = false }
         }
     }
 
-    /** A ride started (one already on ends first, there). */
-    fun rideStart(at: Double, battery: Double? = null, unplugged: Boolean = true) = change {
-        settleLocked(at)
-        if (saved.ride != null) endLocked(at, battery, unplugged, null)
-        saved.ride = RideCost(at, batteryStart = battery?.takeIf { it >= 0 }, unplugged = unplugged)
+    /** A ride started (one already on ends first, there; a watch on ends there too: that watch, else null). */
+    fun rideStart(at: Double, battery: Double? = null, unplugged: Boolean = true, charge: Int? = null): WatchCost? {
+        var ended: WatchCost? = null
+        change {
+            settleLocked(at)
+            if (saved.watch != null) ended = watchEndLocked(at, battery, unplugged)
+            if (saved.ride != null) endLocked(at, battery, unplugged, null)
+            saved.ride = RideCost(at, batteryStart = battery?.takeIf { it >= 0 }, unplugged = unplugged, chargeStart = charge?.takeIf { it > 0 },
+                app = app.ifEmpty { null })
+        }
+        return ended
     }
 
-    /** The ride ended: its costs, kept with the last 30 (null: no ride was on). */
-    fun rideEnd(at: Double, battery: Double? = null, unplugged: Boolean = true, legs: Int? = null): RideCost? {
+    /** The ride ended: its costs, kept with the last 30 (null: no ride was on). `charge`: the charge counter (µAh). */
+    fun rideEnd(at: Double, battery: Double? = null, unplugged: Boolean = true, legs: Int? = null, charge: Int? = null): RideCost? {
         var out: RideCost? = null
-        change { settleLocked(at); out = endLocked(at, battery, unplugged, legs) }
+        change { settleLocked(at); saved.ride?.let { it.chargeEnd = charge?.takeIf { c -> c > 0 } }; out = endLocked(at, battery, unplugged, legs) }
         return out
     }
+
+    /** (0.23.0) A watch began (`PowerReport.watchKinds`); one on ends first, there. */
+    fun watchStart(kind: String, at: Double, battery: Double? = null, unplugged: Boolean = true): WatchCost? {
+        var ended: WatchCost? = null
+        change {
+            settleLocked(at)
+            if (saved.watch != null) ended = watchEndLocked(at, battery, unplugged)
+            saved.watch = WatchCost(kind, at, batteryStart = battery?.takeIf { it >= 0 }, unplugged = unplugged, app = app.ifEmpty { null })
+        }
+        return ended
+    }
+
+    /** (0.23.0) The watch on ended (only one of `kind`, when given): its costs, kept with the last 30 (null: none on). */
+    fun watchEnd(at: Double, battery: Double? = null, unplugged: Boolean = true, kind: String? = null): WatchCost? {
+        var out: WatchCost? = null
+        change { if (saved.watch != null && (kind == null || saved.watch?.kind == kind)) { settleLocked(at); out = watchEndLocked(at, battery, unplugged) } }
+        return out
+    }
+
+    /** A watch runs now. */
+    val watching: Boolean get() = synchronized(lock) { saved.watch != null }
+
+    /**
+     * (0.23.0, docs/power-vectors.json `dayDue`) The day lines due at `at` (the first flush of a new day): one for each
+     * finished day after the last one written, at most 3; marked written.
+     */
+    fun dayLinesDue(at: Double, longRides: Boolean): List<String> = synchronized(lock) {
+        val today = dayKey(at)
+        val due = PowerReport.dayDue(saved.days.map { it.day }, saved.dayLines, today)
+        if (due.isEmpty()) return emptyList()
+        settleLocked(at)
+        val t = LocalDate.parse(today)
+        val lines = due.mapNotNull { k -> saved.days.lastOrNull { it.day == k }?.let { PowerReport.dayLine(it, java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(k), t).toInt(), longRides) } }
+        saved.dayLines = due.last()
+        dirty = true
+        lines
+    }
+
+    /** The start of the day of `t` (seconds). */
+    fun dayStart(t: Double): Double = Instant.ofEpochMilli((t * 1000).toLong()).atZone(zone).toLocalDate().atStartOfDay(zone).toEpochSecond().toDouble()
 
     /** Everything so far, the running intervals counted up to `at` (a deep copy). */
     fun snapshot(at: Double): Saved = synchronized(lock) {
@@ -268,6 +427,7 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
             val d = total - l
             withDay(at) { it.cpu += d }
             saved.ride?.let { it.cpu += d }
+            saved.watch?.let { it.cpu += d }
         }
         lastCPU = total
     }
@@ -295,6 +455,7 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
                 withDay(a) { d -> d.gps[bucket] = (d.gps[bucket] ?: 0.0) + s }
                 val mode = bucket.substringBefore("|")
                 saved.ride?.let { r -> if (a >= r.start) r.gps[mode] = (r.gps[mode] ?: 0.0) + s }
+                saved.watch?.let { w -> if (a >= w.start) w.gps[mode] = (w.gps[mode] ?: 0.0) + s }
             }
             a = b
         }
@@ -302,16 +463,29 @@ class BatteryLog(private val load: () -> String?, private val store: (String) ->
 
     private fun withDay(at: Double, body: (BatteryDay) -> Unit) {
         val k = dayKey(at)
-        saved.days.lastOrNull { it.day == k }?.let { body(it); return }
+        saved.days.lastOrNull { it.day == k }?.let { if (app.isNotEmpty() && app !in it.apps) it.apps.add(app); body(it); return }
         val d = BatteryDay(k)
+        if (app.isNotEmpty()) d.apps.add(app)
         body(d)
         saved.days.add(d)
         saved.days.sortBy { it.day }
         while (saved.days.size > KEEP_DAYS) saved.days.removeAt(0)
     }
 
+    private fun watchEndLocked(at: Double, battery: Double?, unplugged: Boolean): WatchCost? {
+        val w = saved.watch ?: return null
+        w.end = at
+        if (battery != null && battery >= 0) w.batteryEnd = battery
+        if (!unplugged) w.unplugged = false
+        saved.watch = null
+        saved.watches.add(w)
+        while (saved.watches.size > KEEP_WATCHES) saved.watches.removeAt(0)
+        return w
+    }
+
     private fun endLocked(at: Double, battery: Double?, unplugged: Boolean, legs: Int?): RideCost? {
         val r = saved.ride ?: return null
+        lastRideEnd = at
         r.end = at
         if (battery != null && battery >= 0) r.batteryEnd = battery
         if (!unplugged) r.unplugged = false
@@ -420,7 +594,8 @@ object BatteryReport {
     /** The field log's line at a ride's end. */
     fun fieldLine(r: RideCost, zone: ZoneId = ZoneId.systemDefault()): String =
         "cost · " + rideLine(r, zone).removePrefix("Ride ") + (if (r.mobile > 0) " · mobile ${mb(r.mobile)}" else "") +
-            " · ${r.checks} checks · ${r.activityUpdates} notification updates · CPU ${duration(r.cpu)}" + reducedShare(r)
+            " · ${r.checks} checks · ${r.activityUpdates} notification updates · CPU ${duration(r.cpu)}" + reducedShare(r) +
+            PowerReport.rideTail(r)
 
     /** " · GPS reduced 75%"; "" with GPS off. */
     fun reducedShare(r: RideCost): String {
@@ -429,8 +604,8 @@ object BatteryReport {
         return " · GPS reduced ${(reduced / (best + reduced) * 100).roundToInt()}%"
     }
 
-    /** Everything as text, for "Copy as text". */
-    fun text(s: BatteryLog.Saved, today: Double, key: (Double) -> String, zone: ZoneId = ZoneId.systemDefault()): String {
+    /** Everything as text, for "Copy as text" (0.23.0: with `longRides`, each day's day line, and the watches). */
+    fun text(s: BatteryLog.Saved, today: Double, key: (Double) -> String, zone: ZoneId = ZoneId.systemDefault(), longRides: Boolean? = null): String {
         val out = ArrayList<String>()
         val m = mobile(s.days, today, key)
         out.add("Battery & data · mobile today ${mb(m.today)} · this week ${mb(m.week)}" + if (m.measured) "" else " (not measured)")
@@ -440,8 +615,13 @@ object BatteryReport {
                 " · ${d.checks} checks · ${d.activityUpdates} updates" + (perHour(d)?.let { " · $it unplugged" } ?: ""))
             val k = kinds(d).map { "${it.kind.label} ${mb(it.bytes)}/${it.requests}" }
             if (k.isNotEmpty()) out.add("  " + k.joinToString(" · "))
+            if (longRides != null) {
+                val ago = try { java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(d.day), LocalDate.parse(key(today))).toInt() } catch (_: Exception) { 0 }
+                out.add("  " + PowerReport.dayLine(d, ago, longRides))
+            }
         }
-        for (r in s.rides.reversed()) out.add(rideLine(r, zone) + reducedShare(r))
+        for (w in s.watches.reversed()) out.add(PowerReport.watchLine(w))
+        for (r in s.rides.reversed()) out.add(rideLine(r, zone) + reducedShare(r) + PowerReport.rideTail(r))
         return out.joinToString("\n")
     }
 }
