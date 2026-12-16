@@ -21,6 +21,7 @@ import nl.haltewekker.ride.RideAccuracy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -218,6 +219,85 @@ class PowerSaveTest {
         for (e in p.list("due")) assertEquals(e.s("name"), e.b("want"), TripUpdatesPace.due(e.d("lastAsk"), e.d("now")!!, e.b("onScreen"), e.d("departIn")))
         // the near pace is the ride's own (unchanged) pace: near and on screen, nothing slows
         assertEquals(TripUpdates.EVERY, TripUpdatesPace.NEAR, 0.0)
+    }
+
+    /** (second review, iOS `FedRecheck`, D9) The guard on top of the shared pace, against the shared rows. */
+    @Test fun tripUpdatesPaceFedRecheck() {
+        val g = v.o("tripUpdatesPace").o("fedRecheck")
+        val c = g.o("constants")
+        assertEquals(c.d("soonIn")!!, TripUpdatesPace.SOON_IN, 0.0)
+        assertEquals(c.d("passGrace")!!, nl.haltewekker.travel.DueLeft.PASS_GRACE, 0.0)
+        assertEquals(TripUpdatesPace.FAR - nl.haltewekker.travel.DueLeft.PASS_GRACE, TripUpdatesPace.SOON_IN, 0.0)
+        for (e in g.list("pace")) assertEquals(e.s("name"), e.d("want")!!, TripUpdatesPace.recheck(e.d("shared")!!, e.d("fedIn")), 0.0)
+        for (e in g.list("inputs")) {
+            val asked = e["asked"]!!.jsonArray.map { it.jsonObject }.map { a -> a.d("planned")!! to a.d("fed") }
+            val got = TripUpdatesPace.inputs(asked, e.d("now")!!)
+            assertEquals(e.s("name"), e.d("departIn"), got.departIn)
+            assertEquals(e.s("name"), e.d("fedIn"), got.fedIn)
+        }
+        for (e in g.list("dueFor")) assertEquals(e.s("name"), e.b("want"), TripUpdatesPace.dueFor(e.d("lastAsk"), e.d("now")!!,
+            e.b("onScreen"), listOfNotNull(e.d("departIn")), listOfNotNull(e.d("fedIn"))))
+        // never slower than the shared pace; NaN is no time
+        for (shared in listOf(TripUpdatesPace.NEAR, TripUpdatesPace.FAR))
+            for (f in listOf(null, -600.0, 0.0, 120.0, 121.0, 900.0, Double.NaN)) assertTrue(TripUpdatesPace.recheck(shared, f) <= shared)
+        assertEquals(TripUpdatesPace.FAR, TripUpdatesPace.recheck(TripUpdatesPace.FAR, Double.NaN), 0.0)
+        // a bus with no OVapi time: the shared pace, so the budget below is unchanged
+        assertEquals(TripUpdatesPace.FAR, TripUpdatesPace.wait(false, listOf(60.0), emptyList()), 0.0)
+    }
+
+    /** (second review) The fetch: the paced dock and watch ask may take the feed up to half a minute early (not after a
+     *  failure); the ride's own arrival ask (no slack) exactly as before. */
+    @Test fun tripUpdatesFetchDue() {
+        assertFalse(TripUpdatesPace.fetchDue(59.0, 0, 0.0)); assertTrue(TripUpdatesPace.fetchDue(60.0, 0, 0.0))
+        assertTrue(TripUpdatesPace.fetchDue(58.0, 0, TripUpdatesPace.FETCH_SLACK))
+        assertFalse(TripUpdatesPace.fetchDue(29.0, 0, TripUpdatesPace.FETCH_SLACK))
+        assertFalse(TripUpdatesPace.fetchDue(59.0, 1, TripUpdatesPace.FETCH_SLACK)); assertTrue(TripUpdatesPace.fetchDue(60.0, 1, TripUpdatesPace.FETCH_SLACK))
+        assertFalse(TripUpdatesPace.fetchDue(119.0, 2, TripUpdatesPace.FETCH_SLACK)); assertTrue(TripUpdatesPace.fetchDue(120.0, 2, 0.0))
+        assertEquals(600.0, TripUpdatesPace.fetchWait(9), 0.0)
+        // the slack is less than the shortest pace: the watch never fetches more than once a minute
+        assertTrue(TripUpdatesPace.FETCH_SLACK < TripUpdatesPace.NEAR)
+    }
+
+    /**
+     * (second review, the hazard D9 names for Android's freshen) A bus whose OVapi time keeps slipping as it comes (always
+     * about 90 s off, until it comes), the screen off, a timetable time with no live time of its own. The watch as
+     * `RideService.freshen` runs it: each asking way (`DockFreshLoop.fedDue`) reads about once a minute, the 2 MB file is
+     * fetched when `TripUpdatesPace.dueFor` says (with the soonest kept OVapi time), and the fetch takes a few seconds. A
+     * kept OVapi time is the truth ("left" a minute after it), so with the guard it never says "left" before the bus
+     * comes; with the shared pace alone it does.
+     */
+    @Test fun fedRecheckNeverLeftBeforeTheBusComes() {
+        val comes = 400.0
+        fun predicted(t: Double) = if (t < -90) 0.0 else minOf(t + 90, comes)
+        fun firstWrongLeft(guarded: Boolean, lookEvery: Int, latency: Double): Double? {
+            var pacedAt: Double? = null; var readAt: Double? = null
+            var fetchedAt = Double.NEGATIVE_INFINITY
+            var kept: Double? = null; var fed: Double? = null
+            var pending: Pair<Double, Double>? = null
+            var t = -700.0
+            while (t < comes) {
+                pending?.let { (at, got) -> if (t >= at) { kept = got; fed = got; fetchedAt = at; pending = null } }
+                if (t.toInt() % lookEvery == 0) {
+                    val asking = nl.haltewekker.travel.DockFreshLoop.fedDue(null, false, false, false, 0.0, fed, t)
+                    if (asking && (readAt == null || t - readAt!! >= TripUpdates.EVERY)) {
+                        readAt = t
+                        val fedIns = if (guarded) listOfNotNull(fed?.let { it - t }) else emptyList()
+                        val fetch = TripUpdatesPace.dueFor(pacedAt, t, false, listOf((fed ?: 0.0) - t), fedIns)
+                        if (fetch) pacedAt = t
+                        if (fetch && pending == null && TripUpdatesPace.fetchDue(t - fetchedAt, 0, TripUpdatesPace.FETCH_SLACK)) pending = (t + latency) to predicted(t)
+                        else kept?.let { fed = it }
+                    }
+                }
+                if (nl.haltewekker.travel.DueLeft.verdict(nl.haltewekker.travel.DueLeft.Input(0.0, live = fed, now = t)) ==
+                    nl.haltewekker.travel.DueLeft.Verdict.LEFT) return t
+                t += 1
+            }
+            return null
+        }
+        for (every in listOf(1, 5, 6, 10, 15, 30)) for (latency in listOf(0.0, 3.0, 8.0, 20.0))
+            assertNull("looks every $every s, fetch $latency s", firstWrongLeft(guarded = true, lookEvery = every, latency = latency))
+        // the shared pace alone: "left" while the bus was still to come
+        assertNotNull(firstWrongLeft(guarded = false, lookEvery = 10, latency = 3.0))
     }
 
     /** docs/power-vectors.json `budgets.busWaitFeeds`: one wait for a bus with no live time, screen off and on. */

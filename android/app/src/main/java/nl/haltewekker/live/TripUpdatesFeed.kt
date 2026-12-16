@@ -29,11 +29,14 @@ object TripUpdatesFeed {
      * feed). (travel S5, live-3) After a failed fetch it is the last good feed's, with that feed's `asOf`
      * (`TripUpdatesKeep`): the caller takes it as live only while that age is within OVapi's limit. (travel S8b, live-2)
      * A stop with no update of its own takes the nearest earlier stop's delay (`TripUpdates.predicted`); the log says so.
+     * (0.23.1, power P2 review fix, as iOS `departures`) `fetch`: the dock's and the watch's paced ask fetches the feed
+     * when it is due (`TripUpdatesPace`, up to half a minute early: [TripUpdatesPace.FETCH_SLACK]); without it the feed kept
+     * is read (a way that newly asks shows its time at once, never a fetch of its own).
      */
-    suspend fun departure(r: Ride): Fed? = withContext(Dispatchers.Default) {
+    suspend fun departure(r: Ride, fetch: Boolean = true): Fed? = withContext(Dispatchers.Default) {
         val t = RealPositions.key(r.tripId) ?: return@withContext null
         val s = TripUpdates.stopKey(r.fromId) ?: return@withContext null
-        val k = fetchIfDue()
+        val k = if (fetch) fetchIfDue(TripUpdatesPace.FETCH_SLACK) else lock.withLock { kept }
         val b = TripUpdatesKeep.usable(k, Iso.now()) ?: return@withContext null
         val asOf = k.asOf ?: return@withContext null
         val p = TripUpdates.predicted(TripUpdates.parse(b, setOf(t)).trips[t], s, r.scheduledDeparture)
@@ -61,11 +64,12 @@ object TripUpdatesFeed {
     }
 
     /** The feed, fetched again once it's `TripUpdates.EVERY` old (after failures: 1, 2, 4… minutes, at most 10). (travel
-     *  S5, live-3) A failed fetch keeps the last good feed with its own `asOf` (`TripUpdatesKeep.keep`); it used to drop it. */
-    private suspend fun fetchIfDue(): TripUpdatesKeep.Kept = lock.withLock {
+     *  S5, live-3) A failed fetch keeps the last good feed with its own `asOf` (`TripUpdatesKeep.keep`); it used to drop it.
+     *  (power P2 review fix) `slack`: the paced dock and watch ask only ([TripUpdatesPace.fetchDue]); the ride's arrival
+     *  ask passes none, exactly as before. */
+    private suspend fun fetchIfDue(slack: Double = 0.0): TripUpdatesKeep.Kept = lock.withLock {
         val now = Iso.now()
-        val wait = if (failures == 0) TripUpdates.EVERY else minOf(600.0, TripUpdates.EVERY * Math.pow(2.0, (failures - 1).toDouble()))
-        if (now - at < wait) return@withLock kept
+        if (!TripUpdatesPace.fetchDue(now - at, failures, slack)) return@withLock kept
         val a = Net.get(TripUpdates.FEED_URL)
         at = Iso.now()
         val good = a.body?.takeIf { a.status == 200 && it.isNotEmpty() }

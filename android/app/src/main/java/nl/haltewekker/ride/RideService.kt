@@ -3558,14 +3558,21 @@ class RideService : Service() {
             .distinctBy(nl.haltewekker.travel.WatchedRide::key)
         // (0.23.1, power P2 miss-L4, iOS ios-net-L1; review fix) the 2 MB file is one for the whole country, kept a minute:
         // its pace (`TripUpdatesPace`) is the feed's, from when the watch last asked it, by the soonest bus that asks
-        // (as iOS `fetchIfDue(pace:)`), so two ways asking it never fetch it more often than one would
-        val fedWays = ways.filter { w ->
+        // (as iOS `fetchIfDue(pace:)`), so two ways asking it never fetch it more often than one would. (second review,
+        // iOS `FedRecheck`, D9) Every minute again whatever the screen while a kept OVapi time is 2 minutes off or past
+        // (`TripUpdatesPace.recheck`): a kept OVapi time is the truth ("left" a minute after it), so it is asked again
+        // before it can say "left" for a bus that keeps getting later. (Android: any kept OVapi time, as `DockFresh.live`
+        // takes it, whatever its age: never less often than iOS.)
+        val asking = ways.filter { w ->
             val f = w.first; val l = live[nl.haltewekker.travel.WatchedRide.key(w)]
-            f.fromId != "onboard" && nl.haltewekker.travel.DockFreshLoop.fedDue(fedAsked[nl.haltewekker.travel.WatchedRide.key(w)], f.isTrain,
+            f.fromId != "onboard" && nl.haltewekker.travel.DockFreshLoop.fedDue(null, f.isTrain,
                 l?.seen?.live ?: f.live, f.cancelled, f.scheduledDeparture, l?.fed, now)
         }
-        val fedNow = nl.haltewekker.live.TripUpdatesPace.dueFor(fedPacedAt, now, screenOn(),
-            fedWays.map { w -> (live[nl.haltewekker.travel.WatchedRide.key(w)]?.fed ?: w.first.departure) - now })
+        // each asking way reads the feed about once a minute (`DockFreshLoop.fedDue`); the fetch itself is paced
+        val fedWays = asking.filter { w -> fedAsked[nl.haltewekker.travel.WatchedRide.key(w)].let { it == null || now - it >= nl.haltewekker.live.TripUpdates.EVERY } }
+        val fedNow = fedWays.isNotEmpty() && nl.haltewekker.live.TripUpdatesPace.dueFor(fedPacedAt, now, screenOn(),
+            asking.map { w -> (live[nl.haltewekker.travel.WatchedRide.key(w)]?.fed ?: w.first.departure) - now },
+            asking.mapNotNull { w -> live[nl.haltewekker.travel.WatchedRide.key(w)]?.fed?.let { it - now } })
         if (fedNow) fedPacedAt = now
         for (w in ways) {
             val f = w.first
@@ -3578,13 +3585,15 @@ class RideService : Service() {
             }
             // (0.23.1, power P2 miss-L4, iOS ios-net-L1) the 2 MB file every minute only with the screen on and the bus at
             // most 5 minutes off (OVapi's own time, else the timetable's); else every 3 minutes (`TripUpdatesPace`, paced
-            // per feed above). The ride's own arrival ask (`TripUpdatesFeed.arrival`) is not paced by this.
-            if (fedNow && fedWays.any { nl.haltewekker.travel.WatchedRide.key(it) == k }) {
+            // per feed above). The ride's own arrival ask (`TripUpdatesFeed.arrival`) is not paced by this. (second review,
+            // as iOS) In between, the feed kept is read: a way that newly asks shows its "may be late" time at once.
+            if (fedWays.any { nl.haltewekker.travel.WatchedRide.key(it) == k }) {
                 fedAsked[k] = now
+                val fetch = fedNow
                 scope.launch {
                     try {
                         // (travel S5, live-3) a kept feed's time only while it is live by its own age (`TripUpdatesKeep.live`)
-                        nl.haltewekker.live.TripUpdatesFeed.departure(f)?.takeIf { nl.haltewekker.live.TripUpdatesKeep.live(it.asOf, Iso.now()) }
+                        nl.haltewekker.live.TripUpdatesFeed.departure(f, fetch)?.takeIf { nl.haltewekker.live.TripUpdatesKeep.live(it.asOf, Iso.now()) }
                             ?.let { d -> WaitStore.heard(k) { it.copy(fed = d.at, fedAt = d.asOf) }; nl.haltewekker.ui.DockFeed.send(this@RideService, force = true) }
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
                 }
