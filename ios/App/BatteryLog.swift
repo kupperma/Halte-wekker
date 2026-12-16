@@ -504,6 +504,11 @@ final class BatteryLog: @unchecked Sendable {
     /// (0.56.0, docs/power-vectors.json `dayDue`) The day lines due at `at` (the first flush of a new day): one for each
     /// finished day after the last one written, at most 3; marked written.
     func dayLinesDue(at: Date = Date(), longRides: Bool) -> [String] {
+        // (none due, as at nearly every flush: nothing to write either)
+        lock.lock()
+        let none = PowerReport.dayDue(saved.days.map(\.day), through: saved.dayLines, today: dayKey(at)).isEmpty
+        lock.unlock()
+        if none { return [] }
         var lines: [String] = []
         change {
             let today = dayKey(at)
