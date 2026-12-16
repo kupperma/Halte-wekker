@@ -34,7 +34,8 @@ class TripUpdatesKeepTest {
         assertNull("older than 900 s: gone", TripUpdatesKeep.usable(twice, t0 + 901))
 
         // the feed keeps it through a failed fetch, the dock takes a kept time only while it is live, and the ride's
-        // arrival (an alarm input, SPEC 2.1) reads only a feed its last fetch gave
+        // arrival (an alarm input, SPEC 2.1) reads only a feed its last fetch gave. ((0.23.1, power P2) the dock's ask
+        // says whether it may fetch, `fetch`: its pace; the read and its liveness rule are the same)
         val src = SourceRules.source("android/app/src/main/java/nl/haltewekker/live/TripUpdatesFeed.kt")
         assertEquals(emptyList<String>(), SourceRules.problems(src, "private suspend fun fetchIfDue\\(",
             listOf("kept = TripUpdatesKeep\\.keep\\(kept, good, at\\)"), listOf("body = null")))
@@ -44,7 +45,7 @@ class TripUpdatesKeepTest {
             listOf("if \\(k\\.fresh\\) k\\.data else null"), listOf("usable")))
         val svc = SourceRules.source("android/app/src/main/java/nl/haltewekker/ride/RideService.kt")
         assertEquals("the dock takes a kept time only while it is live", emptyList<String>(), SourceRules.problems(svc, null,
-            listOf("TripUpdatesFeed\\.departure\\(f\\)\\?\\.takeIf \\{ nl\\.haltewekker\\.live\\.TripUpdatesKeep\\.live\\(it\\.asOf, Iso\\.now\\(\\)\\) \\}")))
+            listOf("TripUpdatesFeed\\.departure\\(f, fetch\\)\\?\\.takeIf \\{ nl\\.haltewekker\\.live\\.TripUpdatesKeep\\.live\\(it\\.asOf, Iso\\.now\\(\\)\\) \\}")))
     }
 
     /** A good fetch after a failure replaces the kept feed and its time. */
