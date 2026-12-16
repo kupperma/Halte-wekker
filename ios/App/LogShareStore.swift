@@ -6,7 +6,8 @@ import UIKit
 /// Settings › Help improve Haltewekker › Share ride logs (0.28.1): off unless you turn it on. When on, after each trip
 /// ends (and at most once an hour otherwise, when the app comes to the front) the new matching and ride lines of the
 /// field log go to the relay, scrubbed (`LogScrub`), gzipped, at most 200 KB at a time and 2 MB a day. Not during a
-/// trip, not in Low Data Mode (the request isn't allowed on a constrained network) and not in Low Power Mode. It only
+/// trip, not in Low Data Mode (the request isn't allowed on a constrained network) and not in Low Power Mode; from power
+/// P2 on mobile data only when nothing went for 3 days or the GPS points near their cap (`LogShareNet`). It only
 /// reads the field log and the trip's phase: nothing about a trip, the alarm or matching changes.
 ///
 /// 0.32: Share GPS points during rides (`fixesOn`, off unless you turn it on): while a trip runs, a point every few
@@ -300,6 +301,11 @@ final class LogShareStore: ObservableObject {
         guard LogShareRules.due(s, enabled: on || fixesOn, trigger: trigger, tripRunning: tripRunning,
                                 lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, now: now, today: today,
                                 fixes: fixesWaiting) else { return }
+        // (power P2: on mobile data only when nothing went for 3 days or the GPS points waiting are near their cap;
+        // never in Low Data Mode, as before: `LogShareNet`, the same rule as Android)
+        let waited = (s.lastSent ?? s.through).map { now.timeIntervalSince($0) }
+        guard LogShareNet.allowed(metered: Net.metered, saver: Net.constrained, waited: waited,
+                                  queued: fixesOn ? queue.ready.count : 0) else { return }
         s = LogShareRules.tried(s, now: now)
         state = s; save()
         let batch: LogShareBatch = on ? LogShareRules.batch(FieldLog.shared.entries, after: s.through,

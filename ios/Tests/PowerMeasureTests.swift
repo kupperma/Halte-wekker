@@ -522,6 +522,11 @@ final class PowerMeasureTests: XCTestCase {
             let e = list("wakeReasons").first { str($0["key"]) == r.rawValue }
             XCTAssertTrue(((e?["platforms"] as? [String]) ?? []).contains("ios"), r.rawValue)
         }
+        // (0.56.1, power P2) and the other way: each reason the shared list gives the iPhone is one it counts (widget
+        // reloads are Android's only: the iPhone's widgets refresh in their own extension)
+        let ios: [String] = list("wakeReasons").filter { (($0["platforms"] as? [String]) ?? []).contains("ios") }.compactMap { str($0["key"]) }
+        XCTAssertEqual(Set(ios), Set(WakeReason.iPhone.map(\.rawValue)))
+        XCTAssertFalse(ios.contains("widget"))
     }
 
     /// Battery & data cleared during a watch: the watch goes on from then (its kind kept), and so does the GPS; nothing

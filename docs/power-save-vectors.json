@@ -1,0 +1,98 @@
+{
+  "_about": "Power wave P2, safe quick wins (Android 0.23.1, iOS 0.56.1): the saving rules both apps share, so both pace the same way. Android ride/GoGPS.kt, live/TripUpdatesPace.kt, logs/LogWrite.kt, logs/LogShareNet.kt (tests GoGPSTest, TripUpdatesPaceTest, LogWriteTest); iOS Thrift.swift GoGPS, TripUpdates.swift, BatteryLog.swift / FieldLog.swift, LogShare.swift. Synthetic numbers only: no real days, clock times, places, coordinates or ids (t: seconds after a made-up start; lat/lon a made-up spot). None of these rules reads or writes a wake or alarm input: the ride's own arrival check (TripUpdates on a ride), the backup alarm, the wake rules and the GPS near the stop are as before.",
+
+  "goGPS": {
+    "_about": "(and-gps-L1; iOS 0.20.7 GoGPS, Android from 0.23.1) Watching before a trip (Fastest trip, a docked trip, Plan watching): rough location while you stand and leave more than 12 minutes from now; the best again the moment you move, at 12 minutes, or on bus or train speed. standing(fixes, now): the fixes with an accuracy of 0 up to (not including) maxAccuracy are usable; none usable: false (not known). Of them the ones at most `window` s old (now - t <= window) are recent; none recent (but older ones): true (nothing moved you far enough for a new fix). Any recent fix with a speed of movingSpeed or more (an unknown speed, -1, is no speed): false. Any recent fix further from the newest recent one than spread + the larger of their two accuracies: false. Else true. Distances: Geo.metres (flat earth, as both apps). coarse(leaveIn, standing): standing and leaveIn (seconds until you leave; null: not known) more than farLead. rough(leaveIn, standing, suspect): coarse and not VehicleSpeed.suspect (a bus or train's speed suspected: the best at once). Android also leaves rough on walking by its step detector (when on), and looks every 15 s instead of 6 s while rough.",
+    "constants": { "farLead": 720, "movingSpeed": 2.0, "spread": 100, "window": 180, "maxAccuracy": 200 },
+    "standing": [
+      { "name": "no fixes: not known", "now": 1000, "fixes": [], "want": false },
+      { "name": "one still fix a minute ago", "now": 1000,
+        "fixes": [ { "t": 940, "lat": 52.0, "lon": 5.0, "accuracy": 20, "speed": 0 } ], "want": true },
+      { "name": "fixes only older than 3 minutes: no new fix, so nothing moved you", "now": 1000,
+        "fixes": [ { "t": 700, "lat": 52.0, "lon": 5.0, "accuracy": 30, "speed": 0 }, { "t": 815, "lat": 52.0, "lon": 5.0, "accuracy": 30, "speed": 0 } ], "want": true },
+      { "name": "a recent fix at 2 m/s: moving", "now": 1000,
+        "fixes": [ { "t": 900, "lat": 52.0, "lon": 5.0, "accuracy": 20, "speed": 0 }, { "t": 980, "lat": 52.0, "lon": 5.0, "accuracy": 20, "speed": 2.0 } ], "want": false },
+      { "name": "1.9 m/s is still standing", "now": 1000,
+        "fixes": [ { "t": 980, "lat": 52.0, "lon": 5.0, "accuracy": 20, "speed": 1.9 } ], "want": true },
+      { "name": "an unknown speed is no speed", "now": 1000,
+        "fixes": [ { "t": 960, "lat": 52.0, "lon": 5.0, "accuracy": 20, "speed": -1 }, { "t": 990, "lat": 52.0, "lon": 5.0, "accuracy": 20, "speed": -1 } ], "want": true },
+      { "name": "166 m apart with 20 m accuracy: moved (over 100 + 20)", "now": 1000,
+        "fixes": [ { "t": 900, "lat": 52.0, "lon": 5.0, "accuracy": 20, "speed": 0 }, { "t": 990, "lat": 52.0015, "lon": 5.0, "accuracy": 20, "speed": 0 } ], "want": false },
+      { "name": "111 m apart with a rough 30 m fix: still standing (under 100 + 30)", "now": 1000,
+        "fixes": [ { "t": 900, "lat": 52.0, "lon": 5.0, "accuracy": 30, "speed": 0 }, { "t": 990, "lat": 52.001, "lon": 5.0, "accuracy": 10, "speed": 0 } ], "want": true },
+      { "name": "a far fix older than the window doesn't count", "now": 1000,
+        "fixes": [ { "t": 700, "lat": 52.005, "lon": 5.0, "accuracy": 20, "speed": 3.0 }, { "t": 950, "lat": 52.0, "lon": 5.0, "accuracy": 20, "speed": 0 } ], "want": true },
+      { "name": "exactly 3 minutes old is still in the window", "now": 1000,
+        "fixes": [ { "t": 820, "lat": 52.0, "lon": 5.0, "accuracy": 20, "speed": 2.5 }, { "t": 990, "lat": 52.0, "lon": 5.0, "accuracy": 20, "speed": 0 } ], "want": false },
+      { "name": "only unusable fixes (200 m and unknown accuracy): not known", "now": 1000,
+        "fixes": [ { "t": 980, "lat": 52.0, "lon": 5.0, "accuracy": 200, "speed": 0 }, { "t": 990, "lat": 52.0, "lon": 5.0, "accuracy": -1, "speed": 0 } ], "want": false },
+      { "name": "an unusable far fix is left out", "now": 1000,
+        "fixes": [ { "t": 960, "lat": 52.0, "lon": 5.0, "accuracy": 25, "speed": 0 }, { "t": 975, "lat": 52.01, "lon": 5.0, "accuracy": 900, "speed": 0 }, { "t": 990, "lat": 52.0, "lon": 5.0, "accuracy": 25, "speed": 0 } ], "want": true }
+    ],
+    "coarse": [
+      { "name": "15 minutes to go, standing", "leaveIn": 900, "standing": true, "want": true },
+      { "name": "exactly 12 minutes: the best", "leaveIn": 720, "standing": true, "want": false },
+      { "name": "just over 12 minutes", "leaveIn": 721, "standing": true, "want": true },
+      { "name": "an hour to go but moving", "leaveIn": 3600, "standing": false, "want": false },
+      { "name": "no leave time known", "leaveIn": null, "standing": true, "want": false },
+      { "name": "you should have left already", "leaveIn": -60, "standing": true, "want": false }
+    ],
+    "rough": [
+      { "name": "standing long before", "leaveIn": 1800, "standing": true, "suspect": false, "want": true },
+      { "name": "bus or train speed suspected: the best at once", "leaveIn": 1800, "standing": true, "suspect": true, "want": false },
+      { "name": "near the leave time", "leaveIn": 600, "standing": true, "suspect": false, "want": false }
+    ]
+  },
+
+  "tripUpdatesPace": {
+    "_about": "(ios-net-L1, miss-L4) OVapi's bus times for the whole country (tripUpdates.pb, about 2 MB) asked for the dock and the watch (a first bus with no live time of its own near its time: DueLeft.asks): every `near` s with the screen on (iOS: the app active; Android: the screen on) and the bus at most nearIn s off; else every `far` s. departIn: the bus's best known time (OVapi's own time when it gave one, else the timetable's) less now; past its time is near; null (not known): near with the screen on. due(lastAsk, now, onScreen, departIn): no ask yet, or now - lastAsk >= every. The ride's own arrival ask (an alarm input) keeps its own pace, as before: it is not paced by this.",
+    "constants": { "near": 60, "far": 180, "nearIn": 300 },
+    "every": [
+      { "name": "screen on, the bus 4 minutes off", "onScreen": true, "departIn": 240, "want": 60 },
+      { "name": "screen on, exactly 5 minutes off", "onScreen": true, "departIn": 300, "want": 60 },
+      { "name": "screen on, just over 5 minutes off", "onScreen": true, "departIn": 301, "want": 180 },
+      { "name": "screen on, 9 minutes off", "onScreen": true, "departIn": 540, "want": 180 },
+      { "name": "screen off, the bus 2 minutes off", "onScreen": false, "departIn": 120, "want": 180 },
+      { "name": "screen on, the bus 2 minutes late", "onScreen": true, "departIn": -120, "want": 60 },
+      { "name": "screen on, its time not known", "onScreen": true, "departIn": null, "want": 60 },
+      { "name": "screen off, its time not known", "onScreen": false, "departIn": null, "want": 180 }
+    ],
+    "due": [
+      { "name": "the first ask at once", "lastAsk": null, "now": 1000, "onScreen": false, "departIn": 500, "want": true },
+      { "name": "a minute on, near and on screen", "lastAsk": 1000, "now": 1060, "onScreen": true, "departIn": 200, "want": true },
+      { "name": "two minutes on, screen off", "lastAsk": 1000, "now": 1120, "onScreen": false, "departIn": 200, "want": false },
+      { "name": "three minutes on, screen off", "lastAsk": 1000, "now": 1180, "onScreen": false, "departIn": 200, "want": true },
+      { "name": "two minutes on, far", "lastAsk": 1000, "now": 1120, "onScreen": true, "departIn": 420, "want": false }
+    ]
+  },
+
+  "logWrite": {
+    "_about": "(measure-L11, ios-net-L16) When the battery and data log (and the field log) are written to the phone: only when something changed. A change by an event (a request, a wake, a ride, a watch, a GPS switch, a line in the field log) is written `front` s after it with the app on screen, `behind` s with the app away; when only running time (GPS on, on screen or behind, CPU) went on, at most every `running` s. urgent (a ride's or a watch's end, a worker's end, an alarm's wake, going behind the screen): at once when anything changed. due(event, running, sinceWrite, front, urgent): nothing changed (neither): false; urgent: true; no write yet in this run (sinceWrite null): true; an event: sinceWrite >= (front ? front : behind); only running time: sinceWrite >= running. wait(front): how long after a change the write is planned (front or behind). Counts only: no trip, alarm or wake state is in these logs.",
+    "constants": { "front": 30, "behind": 120, "running": 300 },
+    "wait": [ { "front": true, "want": 30 }, { "front": false, "want": 120 } ],
+    "due": [
+      { "name": "nothing changed", "event": false, "running": false, "sinceWrite": 999, "front": true, "urgent": true, "want": false },
+      { "name": "a request, on screen, 30 s on", "event": true, "running": false, "sinceWrite": 30, "front": true, "urgent": false, "want": true },
+      { "name": "a request behind the screen, 30 s on", "event": true, "running": true, "sinceWrite": 30, "front": false, "urgent": false, "want": false },
+      { "name": "behind the screen, 2 minutes on", "event": true, "running": true, "sinceWrite": 120, "front": false, "urgent": false, "want": true },
+      { "name": "only GPS time went on, 2 minutes on", "event": false, "running": true, "sinceWrite": 120, "front": true, "urgent": false, "want": false },
+      { "name": "only GPS time went on, 5 minutes on", "event": false, "running": true, "sinceWrite": 300, "front": false, "urgent": false, "want": true },
+      { "name": "the ride ended: at once", "event": true, "running": true, "sinceWrite": 5, "front": false, "urgent": true, "want": true },
+      { "name": "the first write in this run", "event": false, "running": true, "sinceWrite": null, "front": false, "urgent": false, "want": true }
+    ]
+  },
+
+  "logShareNet": {
+    "_about": "(and-net-L18) The opt-in log and GPS share uploads on a network that isn't metered (Wi-Fi); on a metered one (mobile data; iOS: an expensive path) only when nothing went for `waitMost` s (3 days) or the GPS points waiting are `nearCap` or more (their cap is 20 000); never with saver on (Android: Data Saver on a metered network, as it says; iOS: Low Data, on any network). waited: seconds since the last upload that went (else since sharing began; null: not known, as 0). allowed(metered, saver, waited, queued).",
+    "constants": { "waitMost": 259200, "nearCap": 18000 },
+    "allowed": [
+      { "name": "Wi-Fi", "metered": false, "saver": false, "waited": 600, "queued": 120, "want": true },
+      { "name": "mobile data, an hour since the last", "metered": true, "saver": false, "waited": 3600, "queued": 120, "want": false },
+      { "name": "mobile data, 3 days since the last", "metered": true, "saver": false, "waited": 259200, "queued": 0, "want": true },
+      { "name": "mobile data, the GPS points near their cap", "metered": true, "saver": false, "waited": 3600, "queued": 18000, "want": true },
+      { "name": "Data Saver on mobile data", "metered": true, "saver": true, "waited": 999999, "queued": 19999, "want": false },
+      { "name": "mobile data, nothing known", "metered": true, "saver": false, "waited": null, "queued": 0, "want": false },
+      { "name": "Low Data on Wi-Fi (iOS)", "metered": false, "saver": true, "waited": 999999, "queued": 0, "want": false }
+    ]
+  }
+}

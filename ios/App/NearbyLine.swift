@@ -1,5 +1,6 @@
 import CoreLocation
 import Foundation
+import UIKit
 
 /// "On the line now" (0.42): for a stop on "Fastest trip, zoomed out", the buses and trains on their way to it that
 /// get you there: each one's own GPS first (`RealPositionsStore`, only read; its fix, how old it is, how many stops it
@@ -58,6 +59,11 @@ final class NearbyLineModel: ObservableObject {
 
     private func run() async {
         while !Task.isCancelled {
+            // (power P2, 1.4) behind the screen nothing is fetched for it (`ScreenPace`); back in front, the next look
+            if !ScreenPace.runs(.display, shown: ScreenPace.shown(active: UIApplication.shared.applicationState == .active)) {
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                continue
+            }
             await fetchTrips()
             guard !Task.isCancelled else { return }
             update(Date())

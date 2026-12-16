@@ -23,7 +23,9 @@ final class FriendTravelShare: ObservableObject {
     @Published private(set) var numbers: [String: String] = [:]
 
     /// This trip's state went out (so the trip's end takes it back).
-    private(set) var sharing = false
+    private(set) var sharing = false {
+        didSet { if sharing != oldValue { trip?.sharingChanged() } }      // (power P2, 1.5) the ride's beat follows
+    }
     private weak var trip: TripManager?
     private var subs: Set<AnyCancellable> = []
     private var confirmed = false

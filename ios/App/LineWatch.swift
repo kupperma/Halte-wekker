@@ -18,6 +18,7 @@ struct LineWatch: Codable, Identifiable, Equatable {
     var status = "Looking it up…"   // "07:41 · 4 min late"
     var cancelledToo: [String] = [] // later ones it already told you are cancelled
     var quiet = true                // the first look only sets things up
+    var noneSince: Date?            // (power P2) none to follow since then (`LineWatchEnd`)
 }
 
 @MainActor
@@ -150,6 +151,8 @@ final class LineWatchStore: ObservableObject {
                 w.cancelledToo.append(d.tripId)
             }
             if w.quiet { notes = notes.filter { $0.head.contains("cancelled") }; w.quiet = false }
+            // (power P2, 1.7) none to follow ("No more for now") since when (`LineWatchEnd`)
+            w.noneSince = LineWatchEnd.noneSince(w.noneSince, following: w.tripId != nil, now: now)
             if let i = watches.firstIndex(where: { $0.id == id }) { watches[i] = w }
             if let top = notes.first {
                 // the first thing as the headline; anything else after the details
@@ -158,6 +161,12 @@ final class LineWatchStore: ObservableObject {
                          : top.head.contains("on time") ? "ok" : "info"
                 notify(title: top.head, body: ([top.detail] + more).filter { !$0.isEmpty }.joined(separator: " · "), id: "linewatch-\(w.id)", sound: true, kind: kind)
             }
+        }
+        // (power P2, 1.7) none to follow for half an hour: it ends, with one quiet notice, instead of keeping the app awake
+        // on location for the rest of its three hours (a line watch only tells you things: no trip, no alarm)
+        for w in watches where LineWatchEnd.ends(noneSince: w.noneSince, now: now) {
+            stop(w.id)
+            notify(title: LineWatchEnd.title(line: w.line), body: LineWatchEnd.body(stop: Fmt.place(w.stopName)), id: "linewatch-none-\(w.id)", sound: false)
         }
         persist()
     }

@@ -309,8 +309,12 @@ final class BatteryLog: @unchecked Sendable {
     private var open: [String: (bucket: String, since: Date)] = [:]   // channel → the interval running now
     private var lastNet: Date?
     private var lastCPU: Double?
-    private var dirty = false
+    private var dirty = false                        // an event changed the counts since the last write
     private var pending = false
+    // (power P2, 1.7, `LogWrite`)
+    private var ran = false                          // running time (GPS, on screen or behind, CPU) went on since the last write
+    private var lastWrite: Date?                     // the last write in this run
+    private var urgentNext = false                   // a ride or a watch ended: the next flush writes at once
     private let dayFormat: DateFormatter
     // (0.56.0, power P1)
     private var front: Bool?                         // in front (true), behind (false), not told yet (nil)
@@ -524,6 +528,7 @@ final class BatteryLog: @unchecked Sendable {
             settleLocked(at: at)
             out = endLocked(at: at, battery: battery, unplugged: unplugged, legs: legs)
             restage(at)
+            urgentNext = true                         // (power P2) a ride's end is written at the next flush
         }
         return out
     }
@@ -550,6 +555,7 @@ final class BatteryLog: @unchecked Sendable {
             guard let w = saved.watch, kind == nil || w.kind == kind?.rawValue else { return }
             settleLocked(at: at)
             out = watchEndLocked(at: at, battery: battery, unplugged: unplugged)
+            urgentNext = true                         // (power P2) a watch's end too
         }
         return out
     }
@@ -609,15 +615,34 @@ final class BatteryLog: @unchecked Sendable {
         lock.unlock()
     }
 
-    /// Written now (the running intervals counted up to `at` first).
-    func flush(at now: Date = Date()) {
+    /// Written now (the running intervals counted up to `at` first). (power P2, 1.7, `LogWrite`) Only when something
+    /// changed: `urgent` (going behind the screen, the Battery & data screen, a clear) at once; else an event's change
+    /// `LogWrite.wait` after it (30 s in front, 2 minutes behind) and running time alone at most every 5 minutes. It used
+    /// to be written whole at every flush, changed or not (each settle marked it changed). A ride's or a watch's end
+    /// writes at the next flush.
+    func flush(at now: Date = Date(), urgent: Bool = true) {
         writing.lock()
         defer { writing.unlock() }
         lock.lock()
         pending = false
         settleLocked(at: now)
-        guard dirty else { lock.unlock(); return }
-        dirty = false
+        let since: TimeInterval? = lastWrite.map { now.timeIntervalSince($0) }
+        let inFront: Bool = front != false
+        guard LogWrite.due(event: dirty, running: ran, sinceWrite: since, front: inFront, urgent: urgent || urgentNext) else {
+            // an event not written yet: written once it's due
+            var later: TimeInterval?
+            if dirty, every.isFinite, !pending {
+                pending = true
+                later = max(1, LogWrite.wait(front: inFront) - max(0, since ?? 0))
+            }
+            lock.unlock()
+            if let later {
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + later) { [weak self] in self?.flush(urgent: false) }
+            }
+            return
+        }
+        dirty = false; ran = false; urgentNext = false
+        lastWrite = now
         let copy = saved
         lock.unlock()
         if let data = try? JSONEncoder().encode(copy) { store(data) }
@@ -631,9 +656,11 @@ final class BatteryLog: @unchecked Sendable {
         dirty = true
         let schedule = !pending && every.isFinite
         pending = true
+        // (power P2, `LogWrite`) 30 s after it in front, 2 minutes behind the screen
+        let wait: TimeInterval = max(every, LogWrite.wait(front: front != false))
         lock.unlock()
         if schedule {
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + every) { [weak self] in self?.flush() }
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + wait) { [weak self] in self?.flush(urgent: false) }
         }
     }
 
@@ -646,7 +673,7 @@ final class BatteryLog: @unchecked Sendable {
             open[k] = (v.bucket, at)
         }
         if let total = cpuReader?() { addCPU(total, at: at) }
-        dirty = true
+        ran = true                                    // (power P2: running time, not an event: `LogWrite`)
     }
 
     private func addCPU(_ total: Double, at: Date) {

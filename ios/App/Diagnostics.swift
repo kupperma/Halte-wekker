@@ -24,6 +24,8 @@ final class Watchdog: @unchecked Sendable {
     private var label = "starting up"
     private var started = false
     private var paused = false
+    /// (power P2, 1.5) Behind the screen its thread is parked (`ParkGate`): no wake at all until the app comes back.
+    private let gate = ParkGate()
     private var main: pthread_t?
     private var current: (at: Date, label: String, samples: Int)?
 
@@ -49,9 +51,21 @@ final class Watchdog: @unchecked Sendable {
         let nc = NotificationCenter.default
         nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { [self] _ in setPaused(true) }
         nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { [self] _ in setPaused(false) }
+        // (power P2) started behind the screen (a region, a refresh): parked from the start; in front again, let go
+        nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { [self] _ in setPaused(false) }
+        // (read once the app runs: in the app's init there may be no UIApplication yet)
+        DispatchQueue.main.async { [self] in
+            if MainActor.assumeIsolated({ UIApplication.shared.applicationState == .background }) { setPaused(true) }
+        }
         Thread.detachNewThread { [self] in
             var tick = Date()
             while true {
+                // (power P2, 1.5) behind the screen it waited a second at a time and threw the look away (a stall there
+                // isn't a freeze): now the thread sleeps until the app is in front again, then starts afresh
+                if self.gate.wait() {
+                    tick = Date()
+                    self.lock.lock(); self.beat = tick; self.current = nil; self.lock.unlock()
+                }
                 DispatchQueue.main.async { self.lock.lock(); self.beat = Date(); self.lock.unlock() }
                 Thread.sleep(forTimeInterval: 1)
                 let now = Date()
@@ -86,6 +100,7 @@ final class Watchdog: @unchecked Sendable {
 
     private func setPaused(_ p: Bool) {
         lock.lock(); paused = p; beat = Date(); current = nil; lock.unlock()
+        gate.set(p)
     }
 
     /// Pokes the main thread and reads back where it is: the image and offset of each frame (so it can be looked up

@@ -114,6 +114,27 @@ enum GoGPS {
         !suspect && coarse(leaveIn: leaveIn, standing: standing)
     }
 
+    /// (power P2, 1.7, ios-gps-L7) Walking to the stop: GPS of 10 m every 15 m is enough for the walk (it was the best,
+    /// every 10 m). The best again at once on a bus or train's speed (`suspect`) or when Motion & Fitness says you're in
+    /// a vehicle; standing at the stop it is the best (or rough, `coarse`) as before.
+    static let walkFilter = 15.0                  // m between fixes while walking
+    static let walkMin = 0.5                      // m/s: walking speeds…
+    static let walkMax = 2.5                      // …up to a brisk walk
+    static let walkWindow: TimeInterval = 30      // the fixes of this many seconds back say how you move
+
+    /// Walking now: not `suspect`, not in a vehicle, and Motion & Fitness says on foot (`afoot`), or every usable fix of
+    /// the last `walkWindow` with a known speed is at a walking speed (and there is one).
+    static func walking(_ fixes: [Fix], now: Date, afoot: Bool, inVehicle: Bool, suspect: Bool) -> Bool {
+        guard !suspect, !inVehicle else { return false }
+        if afoot { return true }
+        let recent = fixes.filter {
+            now.timeIntervalSince($0.t) <= walkWindow && $0.accuracy.isFinite && $0.accuracy >= 0 && $0.accuracy < maxAccuracy
+                && $0.speed.isFinite && $0.speed >= 0
+        }
+        guard !recent.isEmpty else { return false }
+        return recent.allSatisfy { $0.speed >= walkMin && $0.speed <= walkMax }
+    }
+
     /// Standing, by your fixes (newest last): none of the last 3 minutes with a speed of 2 m/s or more, and none further
     /// from the newest than 100 m beyond their accuracy. No fix in those 3 minutes after earlier ones: nothing moved
     /// you far enough for a new one (it comes every 50 m), so still standing. No fixes at all: not known (not standing).

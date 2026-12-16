@@ -384,6 +384,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     nonisolated static let whichTrainCategory = "WHICHTRAIN"
     // 0.34: following in tunnels and dead zones (`DeadReckon`)
     private var reckonTimer: Timer?
+    private var reckonOrigin: Date?                        // (power P2) when the reckon steps began on this leg (5 s apart from here)
     private var beatTimer: Timer?                          // (0.42.23) the network tick without a fix while shared (`LiveBeat`)
     private var lastGood: (at: Date, coordinate: CLLocationCoordinate2D)?   // this leg's newest good fix
     private var reckonFrom: (metres: Double, at: Date)?   // where along the leg's route it reckons from
@@ -611,6 +612,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         LineWatchStore.shared.onChange = { [weak self] in self?.updateKeepAlive() }
         Motion.shared.listen("trip") { [weak self] in self?.motionChanged() }
         GoStore.shared.trip = self
+        GoStore.shared.listenScene()                      // (power P2, 1.1) a trip only looked at ends once you leave the app
         SchoolAlarm.shared.trip = self
         // (0.43.4) headphones in or out: the ride screen's and the lock screen's "it will only buzz", and the backup's sound
         NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -750,6 +752,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         exitNote = nil; yourStopUndo = nil
         recheckExit()
         keepFinalLeg()                                    // (0.54.28) one that stops short of where it goes: the way on
+        GoStore.shared.closeOnStart()                     // (power P2, 1.7) the open or docked trip closes with any start
     }
 
     private func beginLeg(vehicle v: Vehicle? = nil, stops: [TripStop]? = nil, how: String = "hand") {
@@ -1253,7 +1256,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let changeLow = changeLowNow()
         let p = GPSPolicy.plan(phase: gpsPhase, demo: demo, going: going, lineWatch: !LineWatchStore.shared.watches.isEmpty,
                                regionLook: watchLeft != nil, rideFar: far, goCoarse: goCoarseNow(), waitLow: low,
-                               rideReduced: reduced, changeLow: changeLow)
+                               rideReduced: reduced, changeLow: changeLow, goWalk: goWalkNow())
         updateBeat(gpsOn: p.on)
         if low != waitLowOn {
             waitLowOn = low
@@ -1449,6 +1452,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// Motion & Fitness said something new (0.33): during a trip, a line in the ride log; "automotive" while you wait
     /// for the one you get on (at its stop, or at a change) looks for it at once; and the GPS as it should be now.
     private func motionChanged() {
+        // (power P2) Fastest trip: walking, standing or in a vehicle sets its GPS (`goWalkNow`), at once
+        if phase == .idle, going, !demo { applyGPS(); return }
         guard phase != .idle, !demo else { return }
         let m = Motion.shared.now()
         let v = MotionRules.inVehicle(m)
@@ -1495,6 +1500,17 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             return false
         }
         return GoGPS.coarse(leaveIn: b.start.timeIntervalSinceNow, standing: GoGPS.standing(fixes, now: now))
+    }
+
+    /// (power P2, 1.7, ios-gps-L7) Fastest trip while you walk to the stop: 10 m GPS every 15 m (`GoGPS.walking`); the
+    /// best at once on a bus or train's speed (`VehicleSpeed.suspect`) or when Motion & Fitness says automotive.
+    private func goWalkNow() -> Bool {
+        guard going, phase == .idle, !demo else { return false }
+        let fixes = samples.map { Fix($0) }
+        let now = Date()
+        let m = Motion.shared.now()
+        return GoGPS.walking(fixes, now: now, afoot: MotionRules.afoot(m), inVehicle: MotionRules.inVehicle(m),
+                             suspect: VehicleSpeed.suspect(fixes, now: now))
     }
 
     /// Fastest trip looked again: its GPS as it should be now (the time to leave comes nearer without a new fix).
@@ -4018,11 +4034,32 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
 
     // MARK: following without GPS (0.34)
 
-    /// On a ride with its vehicle known: a step every 5 s (`reckonStep`).
+    /// On a ride with its vehicle known: a step every 5 s (`reckonStep`). (power P2, 1.5) Only while a step can do
+    /// something: the timer is armed for the first moment reckoning is needed after the newest good fix, then on the very
+    /// same 5 s steps the old repeating timer took from here (`reckonOrigin`) while it is needed, and not at all while the
+    /// GPS is good or after `DeadReckon.maxFor` (`DeadReckon.nextStep`). Each fix arms it again. So reckoning never starts
+    /// later than before, and a reckoned ring never comes later (DeadReckonTests `test_nextStep_neverLater`). No tolerance.
     private func startReckon() {
-        guard reckonTimer == nil else { return }
-        let t = Timer(timeInterval: DeadReckon.every, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.reckonStep() }
+        if reckonOrigin == nil { reckonOrigin = Date() }
+        armReckon()
+    }
+
+    private func armReckon() {
+        guard let origin = reckonOrigin else { return }
+        guard let at = DeadReckon.nextStep(lastGoodAt: lastGood?.at, origin: origin, now: Date()) else {
+            reckonTimer?.invalidate(); reckonTimer = nil
+            return
+        }
+        if let t = reckonTimer, t.isValid {
+            if abs(t.fireDate.timeIntervalSince(at)) > 0.0001 { t.fireDate = at }
+            return
+        }
+        let t = Timer(fire: at, interval: 0, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.reckonOrigin != nil else { return }
+                self.reckonStep()
+                self.armReckon()
+            }
         }
         RunLoop.main.add(t, forMode: .common)
         reckonTimer = t
@@ -4034,8 +4071,12 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// few fixes (a 50 m filter, rough GPS), so the ride's network tick (the live link, friends, the departures and the
     /// lock screen) comes from here when no fix brought it and something is shared (`LiveBeat.tick`). Nothing more is
     /// asked of GPS, and no fix is made up: the tick is what a fix would have brought.
+    /// (power P2, 1.5) The timer runs only while it can tick: something is shared (`LiveBeat.timer`; `beatStep` never
+    /// ticks without it). A share that starts or stops arms it again (`sharingChanged`).
     private func updateBeat(gpsOn: Bool) {
-        let want: Bool = gpsOn && !demo && phase != .idle && phase != .finished
+        let active: Bool = phase != .idle && phase != .finished
+        // (the shares are read only with a trip on: as `beatStep` read them)
+        let want: Bool = gpsOn && !demo && active && LiveBeat.timer(gpsOn: gpsOn, demo: demo, active: active, sharing: sharingTrip)
         if !want { beatTimer?.invalidate(); beatTimer = nil; return }
         guard beatTimer == nil else { return }
         let t = Timer(timeInterval: LiveBeat.look, repeats: true) { [weak self] _ in
@@ -4045,6 +4086,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         RunLoop.main.add(t, forMode: .common)
         beatTimer = t
     }
+
+    /// (power P2, 1.5) A live link or your trip with friends started or stopped being shared (`LiveLinkStore`,
+    /// `FriendTravelShare`): the beat's timer follows at once.
+    func sharingChanged() { updateBeat(gpsOn: gpsApplied?.on == true) }
 
     /// Something is shared now: a live link (until it says "Arrived"), or your trip with friends.
     private var sharingTrip: Bool {
@@ -4079,6 +4124,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
 
     private func stopReckon() {
         reckonTimer?.invalidate(); reckonTimer = nil
+        reckonOrigin = nil
         reckonFrom = nil
         if reckoning { reckoning = false }
     }

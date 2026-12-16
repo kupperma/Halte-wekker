@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// (0.54.24) OVapi's trip updates (`TripUpdates`), fetched only when asked: while a first bus without a live time of
 /// its own is close (`DueLeft.asks`), at most once a minute, gzipped (about 2 MB), never in Low Data Mode. The feed is
@@ -41,13 +42,17 @@ final class TripUpdatesStore {
 
     /// The predicted departure of each ask that the feed has (by Transitous trip id), with the feed's own time. (travel
     /// S5, live-3) After a failed fetch it is the last good feed's, with that feed's `asOf` (`TripUpdatesKeep`).
-    func departures(_ asks: [Ask]) async -> [String: Fed] {
+    /// (power P2, 1.3) `departIn`: the soonest asked bus's best known time less now (nil: not known). These asks (the
+    /// dock and the watch) fetch the feed at `TripUpdatesPace`: every minute with the app in front and the bus at most 5
+    /// minutes off, else every 3 minutes; in between they read the feed kept (live for 5 minutes, `RideEta.ovFresh`).
+    func departures(_ asks: [Ask], departIn: Double? = nil) async -> [String: Fed] {
         let keyed: [(Ask, String, String)] = asks.compactMap { a in
             guard let t = RealPositions.key(a.tripId), let s = TripUpdates.stopKey(a.stopId) else { return nil }
             return (a, t, s)
         }
         guard !keyed.isEmpty else { return [:] }
-        await fetchIfDue()
+        let onScreen: Bool = UIApplication.shared.applicationState == .active
+        await fetchIfDue(pace: TripUpdatesPace.every(onScreen: onScreen, departIn: departIn))
         guard let d = TripUpdatesKeep.usable(kept, now: Date()), let asOf = kept.asOf else { return [:] }
         let want = Set(keyed.map(\.1))
         let parsed: TripUpdates.Feed = await Task.detached(priority: .utility) { TripUpdates.parse(d, want: want) }.value
@@ -120,8 +125,11 @@ final class TripUpdatesStore {
 
     /// The feed, fetched again once it's `TripUpdates.every` old (after failures: 1, 2, 4… minutes, at most 10). (travel
     /// S5, live-3) A failed fetch keeps the last good feed with its own `asOf` (`TripUpdatesKeep.keep`); it used to drop it.
-    private func fetchIfDue() async {
-        let wait: TimeInterval = failures == 0 ? TripUpdates.every : min(600, TripUpdates.every * pow(2, Double(failures - 1)))
+    /// (power P2, 1.3) `pace`: the dock's and the watch's own wait (`TripUpdatesPace`), never shorter than the above. The
+    /// ride's arrival ask (`arrivals`, an alarm input) passes none: exactly as before.
+    private func fetchIfDue(pace: TimeInterval = 0) async {
+        let backoff: TimeInterval = failures == 0 ? TripUpdates.every : min(600, TripUpdates.every * pow(2, Double(failures - 1)))
+        let wait: TimeInterval = max(backoff, pace)
         if Date().timeIntervalSince(fetchedAt) < wait { return }
         if let f = fetching {
             let got: Data? = await f.value

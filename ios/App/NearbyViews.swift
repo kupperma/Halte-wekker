@@ -15,6 +15,7 @@ struct NearbyPick: Identifiable, Hashable { let id: String }
 /// (0.49.0, overhaul 3.3) A page inside the open trip's sheet (`SheetPages`), built from DS parts; a stop opens in this
 /// page, under the same map, in place of the list (‹ All stops), never as a sheet over the sheet.
 struct NearbyOverview: View {
+    @Environment(\.scenePhase) private var scene             // (power P2, 1.4) its loop only while seen
     @EnvironmentObject var go: GoStore
     @EnvironmentObject var trip: TripManager
     @EnvironmentObject var live: LiveStore
@@ -83,7 +84,9 @@ struct NearbyOverview: View {
         // (0.42.8) Fastest trip's fresher live times freshen the same trips here (by trip id, at any of their stops)
         .onChange(of: go.updated) { _, u in store.freshen(from: seed, asOf: u ?? Date()) }
         .onChange(of: frameKey) { _, _ in refit(.changed) }
-        .task {
+        // (power P2, 1.4) only while it can be seen (`ScreenPace`)
+        .task(id: ScreenPace.shown(active: scene == .active)) {
+            guard ScreenPace.runs(.display, shown: ScreenPace.shown(active: scene == .active)) else { return }
             // once a minute: "Leave now" moves on with the clock, and it asks again after a few minutes
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 60_000_000_000)

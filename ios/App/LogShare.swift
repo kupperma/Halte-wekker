@@ -322,3 +322,20 @@ enum Gzip {
         return wrap(deflated: deflated as Data, original: data)
     }
 }
+
+/// (power P2, docs/power-save-vectors.json `logShareNet`; Android `LogShareNet`, and-net-L18) The opt-in log and GPS
+/// share uploads on a network that isn't metered (Wi-Fi); on a metered one (iOS: an expensive path) only when nothing
+/// went for `waitMost` (3 days) or the GPS points waiting are `nearCap` or more (their cap is `GPSShareRules.maxReady`);
+/// never with saver on (iOS: Low Data, on any network). `waited`: seconds since the last upload that went (nil: not
+/// known, as 0). Plain values, the same numbers as Android (PowerSaveTests). `LogShareStore.upload` asks it with
+/// `Net.metered` (an expensive path) and `Net.constrained` (Low Data).
+enum LogShareNet {
+    static let waitMost: TimeInterval = 3 * 24 * 3600
+    static let nearCap = 18_000
+
+    static func allowed(metered: Bool, saver: Bool, waited: TimeInterval?, queued: Int) -> Bool {
+        if saver { return false }
+        if !metered { return true }
+        return (waited ?? 0) >= waitMost || queued >= nearCap
+    }
+}

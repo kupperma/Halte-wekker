@@ -30,9 +30,11 @@ enum LookEnd {
         var behindFor: TimeInterval?
     }
 
-    /// Only looked at: opened to look and nothing taken, or open with nothing docked at all.
+    /// Only looked at: opened to look (`GoStore.openToLook`, the only way a trip opens without docking) and nothing
+    /// taken, nothing in the dock. A trip that was docked once (Take, Siri, a planned trip, the dock) is never this,
+    /// even while its whole screen is up.
     static func justLooking(browsing: Bool, docked: Bool, hasDockedTrip: Bool) -> Bool {
-        browsing || (!docked && !hasDockedTrip)
+        browsing && !docked && !hasDockedTrip
     }
 
     /// The look ends now: only looked at, no trip running, not looking with the screen off, and the app has been in
@@ -45,7 +47,7 @@ enum LookEnd {
     }
 
     /// Under "Keep looking with the screen off" while it is only looked at: what leaving the app does.
-    static let hint = "Only looking: this stops when you leave the app"
+    static let hint = "Only looking · it stops a minute after you leave the app"
 }
 
 /// (power P2, 1.7, ios-gps-L5 b) A watched bus line with none to follow ("No more for now") ends after half an hour
@@ -67,8 +69,8 @@ enum LineWatchEnd {
         return now.timeIntervalSince(s) >= after
     }
 
-    /// The quiet notice: "Stopped watching the 305" / "None came at <stop> for half an hour · tap the bell again if you
-    /// still need it".
+    /// The quiet notice: "Stopped watching the 305" / "None to follow at <stop> for half an hour · tap the bell again if
+    /// you still need it" (as the three-hour one says it).
     static func title(line: String) -> String { "Stopped watching the \(line)" }
-    static func body(stop: String) -> String { "None came at \(stop) for half an hour · tap the bell again if you still need it" }
+    static func body(stop: String) -> String { "None to follow at \(stop) for half an hour · tap the bell again if you still need it" }
 }

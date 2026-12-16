@@ -35,6 +35,7 @@ final class FieldLog: @unchecked Sendable {
     private var list: [FieldEntry]
     private var dirty = false
     private var pending = false
+    private var front = true                         // (power P2) the app in front: lines written sooner (`LogWrite`)
 
     /// The newest `limit` entries, whatever their kind.
     convenience init(defaults: UserDefaults, key: String = "fieldLog.v1", limit: Int) {
@@ -93,15 +94,23 @@ final class FieldLog: @unchecked Sendable {
         dirty = true
         let schedule = !pending
         pending = true
+        // (power P2, 1.7, `LogWrite`) `every` after it in front (30 s), 2 minutes behind the screen
+        let wait: TimeInterval = front ? every : max(every, LogWrite.behind)
         lock.unlock()
         if schedule {
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + every) { [weak self] in self?.flush() }
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + wait) { [weak self] in self?.flush() }
         }
+    }
+
+    /// (power P2) The app came in front (true) or went behind the screen: how soon a new line is written.
+    func scene(front f: Bool) {
+        lock.lock(); front = f; lock.unlock()
     }
 
     /// Writes are one at a time, each taking the list as it is once it's its turn, so an older copy can never land
     /// after a newer one. (`add` meanwhile only waits for the copy, not for the write.)
     func flush() {
+        var wrote = false
         do {
             writing.lock()
             defer { writing.unlock() }
@@ -112,15 +121,17 @@ final class FieldLog: @unchecked Sendable {
                 let snapshot = list
                 lock.unlock()
                 if let data = try? JSONEncoder().encode(snapshot) { store(data) }
+                wrote = true
             } else {
                 lock.unlock()
             }
         }
-        alsoFlush?()
+        if wrote { alsoFlush?() }
     }
 
     /// Written with it (0.20.7: the battery and data log, at the same moments: the app going to the background, a
-    /// ride's end, and after each burst of lines). Set once at launch.
+    /// ride's end, and after each burst of lines). Set once at launch. (power P2, measure-L11) Only when this log wrote
+    /// something: a flush with nothing new no longer writes the other one too (it has its own `LogWrite` rule).
     var alsoFlush: (@Sendable () -> Void)?
 
     var entries: [FieldEntry] {

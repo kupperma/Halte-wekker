@@ -31,10 +31,12 @@ enum BatteryMeter {
         }
         // (0.56.0) Siri's stop search asks Transitous by itself (`StopBoardFetch`, shared with the widget): counted too
         StopBoardFetch.onAsk = { url, bytes in BatteryLog.shared.request(CostKind.of(path: url.path, host: url.host), body: bytes) }
-        FieldLog.shared.alsoFlush = { BatteryMeter.writeDayLinesSoon(); BatteryLog.shared.flush() }
+        // (power P2, 1.7) not urgent: the battery log is written when its own `LogWrite` rule says so
+        FieldLog.shared.alsoFlush = { BatteryMeter.writeDayLinesSoon(); BatteryLog.shared.flush(urgent: false) }
         UIDevice.current.isBatteryMonitoringEnabled = true
         let behind = UIApplication.shared.applicationState == .background
         log.scene(foreground: !behind)
+        FieldLog.shared.scene(front: !behind)
         // (0.56.0) iOS started the app behind the screen? Asked again a moment later (`launchLook`): as an app with scenes
         // starts, iOS says "behind" also when you opened it, until its window is up
         if behind { Task { @MainActor in try? await Task.sleep(nanoseconds: 3_000_000_000); BatteryMeter.launchLook() } }
@@ -45,11 +47,15 @@ enum BatteryMeter {
         nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in
                 BatteryMeter.cameToFront = true
+                FieldLog.shared.scene(front: true)        // (power P2, `LogWrite`)
                 BatteryLog.shared.scene(foreground: true); BatteryMeter.sampleBattery(); BatteryMeter.writeDayLinesSoon()
             }
         }
         nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
-            Task { @MainActor in BatteryLog.shared.scene(foreground: false); BatteryMeter.sampleBattery(); BatteryLog.shared.flush() }
+            Task { @MainActor in
+                FieldLog.shared.scene(front: false)       // (power P2, `LogWrite`)
+                BatteryLog.shared.scene(foreground: false); BatteryMeter.sampleBattery(); BatteryLog.shared.flush()
+            }
         }
         nc.addObserver(forName: UIDevice.batteryLevelDidChangeNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in BatteryMeter.sampleBattery() }

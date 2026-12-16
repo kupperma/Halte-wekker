@@ -58,8 +58,11 @@ enum VehiclePick {
 
     /// (0.54.15) The one you wait for (the trip in the dock) is followed (its whole trip, its GPS) at any zoom, while the
     /// app is in front and not in Low Power Mode; the others only while vehicles are drawn (`shows`).
+    /// (power P2, 1.4) Never behind the screen: drawn or not, nobody sees it there (the ride and the dock follow their
+    /// own bus by themselves).
     static func followsFocus(_ g: Gate, docked: Bool) -> Bool {
+        guard g.active else { return false }
         if shows(g) { return true }
-        return docked && g.active && !g.lowPower
+        return docked && !g.lowPower
     }
 }

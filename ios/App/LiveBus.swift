@@ -106,6 +106,7 @@ struct LiveTrackTarget: Identifiable, Hashable {
 /// bus is drawn by its times without catching up (`LiveTimes.noCatchUp`). Either way not past your stop until two
 /// minutes after it should have left there; the times it prints are the answer's own (as on the board).
 struct LiveBusSheet: View {
+    @Environment(\.scenePhase) private var scene             // (power P2, 1.4) its loop only while seen
     let target: LiveTrackTarget
     /// A bus or train tapped on the home map that you could be on (0.20.1): "I'm on this one" starts your trip by hand.
     var onIt: (() -> Void)? = nil
@@ -152,7 +153,11 @@ struct LiveBusSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { if !embedded { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } } }
             .realPositions(RealPositions.key(target.tripId) != nil || target.rail, trains: target.rail)
-            .task { await run() }
+            // (power P2, 1.4) only while it can be seen: back on screen it looks at once (`ScreenPace`)
+            .task(id: ScreenPace.shown(active: scene == .active)) {
+                guard ScreenPace.runs(.display, shown: ScreenPace.shown(active: scene == .active)) else { return }
+                await run()
+            }
     }
 
     /// Its colour on the map: its mode's.

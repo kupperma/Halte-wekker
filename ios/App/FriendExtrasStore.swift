@@ -165,10 +165,14 @@ final class FriendExtrasStore: NSObject, ObservableObject, CLLocationManagerDele
             guard let l, -l.timestamp.timeIntervalSinceNow <= maxAge, l.horizontalAccuracy >= 0, l.horizontalAccuracy < 300 else { return nil }
             return l
         }
-        let a: CLLocation? = fresh(trip?.lastFix)
-        let b: CLLocation? = fresh(oneShot)
-        if let a, let b { return a.timestamp > b.timestamp ? a : b }
-        if let p = a ?? b { return p }
+        // (power P2, ios-gps-L9: also the dock's walker, which hears the trip's and the home's own fixes, under 100 m;
+        // the newest fresh one wins, so a fix one of them has already saves asking for one more)
+        let walker: CLLocation? = DockWalker.shared.fix.map {
+            CLLocation(coordinate: CLLocationCoordinate2D(latitude: $0.point.lat, longitude: $0.point.lon), altitude: 0,
+                       horizontalAccuracy: 99, verticalAccuracy: -1, timestamp: Date(timeIntervalSince1970: $0.time))
+        }
+        let found: [CLLocation] = [fresh(trip?.lastFix), fresh(oneShot), fresh(walker)].compactMap { $0 }
+        if let p = found.max(by: { $0.timestamp < $1.timestamp }) { return p }
         askPosition(every: askEvery)
         return nil
     }
@@ -311,7 +315,7 @@ final class FriendExtrasStore: NSObject, ObservableObject, CLLocationManagerDele
 
     private func waitDue(_ now: Date) {
         guard var w = saved.myWait, let stopPoint = w.stop.point else { return }
-        let fix: CLLocation? = position(maxAge: 90, askEvery: 15)
+        let fix: CLLocation? = position(maxAge: 90, askEvery: WaitRules.askEvery(lastDist: w.last?.dist))
         let dist: Double? = fix.map { Geo.metres(GeoPoint(lat: $0.coordinate.latitude, lon: $0.coordinate.longitude), stopPoint) }
         guard let phase = WaitRules.phase(dist: dist, started: w.started, rideDep: w.ride?.dep, now: now) else {
             sendWaitOff(w)

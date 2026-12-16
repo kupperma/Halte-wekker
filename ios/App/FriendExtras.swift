@@ -96,6 +96,17 @@ enum WaitRules {
     static let moved = 25
     /// A wait is over after this, whatever happens.
     static let maxAge: TimeInterval = 30 * 60
+    /// (power P2, ios-gps-L9) A position is asked for at most this often while a wait runs…
+    static let askNear: TimeInterval = 15
+    /// …and this often when what you said last was more than `farMetres` from the stop (you're a good walk away).
+    static let askFar: TimeInterval = 30
+    static let farMetres = 1000
+
+    /// How often a wait may ask for a new position: 15 s, or 30 s when the last one sent was over 1 km away.
+    static func askEvery(lastDist: Int?) -> TimeInterval {
+        guard let d = lastDist, d > farMetres else { return askNear }
+        return askFar
+    }
     /// …or this long after its ride left.
     static let afterRide: TimeInterval = 2 * 60
 

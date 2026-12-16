@@ -720,6 +720,11 @@ struct GoViewNew: View {
                                 .frame(maxWidth: .infinity, minHeight: DS.hit).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        // (power P2, 1.1) only looked at: leaving the app ends it (`LookEnd`), unless you keep looking
+                        if LookEnd.justLooking(browsing: go.browsing, docked: go.docked, hasDockedTrip: go.hasDockedTrip) {
+                            Text(LookEnd.hint).font(DS.footnote).foregroundStyle(DS.secondary)
+                                .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                        }
                     }
                 }
             }

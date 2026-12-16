@@ -32,6 +32,8 @@ final class GoStore: ObservableObject {
     /// The departure that was docked, to tell when it has gone (`TripDock.State.gone`).
     @Published private(set) var dockedDeparture: Date?
     private var dockedTrip: String?
+    /// (power P2, 1.1) The dock holds a trip of its own (`LookEnd`).
+    var hasDockedTrip: Bool { dockedTrip != nil }
     /// The whole Fastest trip screen is in front (open and not docked).
     var fullScreen: Bool { isOpen && !docked }
     /// (0.49.0, overhaul 3.3) Opened from the Trips tab's "Stops around you" only to look: nothing taken yet. Closing it
@@ -210,6 +212,11 @@ final class GoStore: ObservableObject {
         demoTask?.cancel(); demoTask = nil
         if demo { demo = false; Demo.buses = [:] }
     }
+
+    /// (power P2, 1.7, ios-gps-L11) A trip that started (by itself, by hand, Siri, a notification, a region) closes the
+    /// open or docked trip from the trip engine itself (`TripManager.start`, right after the start, as the board did), not
+    /// only when the screen sees the phase change: its watching and GPS stop even when no screen is drawn. Once.
+    func closeOnStart() { if isOpen { close(.start) } }
 
     /// Watch again (after it stopped by itself). (travel S1a, dock-8) The dock lets go of the trip that had gone: the
     /// first answer docks the next one to come, and the watch is about that one.
@@ -487,6 +494,53 @@ final class GoStore: ObservableObject {
         guard lookingOff != nil else { return }
         lookingOff = nil
         trip?.endLookingActivity()
+    }
+
+    // MARK: only looked at, and the app left (power P2, 1.1, `LookEnd`)
+
+    private var behindSince: Date?
+    private var lookEndTask: Task<Void, Never>?
+    private var sceneWatch: [NSObjectProtocol] = []
+
+    /// From the trip engine's start (`TripManager.init`): the app going behind the screen and coming back.
+    func listenScene() {
+        guard sceneWatch.isEmpty else { return }
+        let nc = NotificationCenter.default
+        sceneWatch.append(nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.wentBehind() }
+        })
+        sceneWatch.append(nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.cameBack() }
+        })
+    }
+
+    /// Behind the screen: a trip that was only looked at gets `LookEnd.grace` before it ends (a quick look at another
+    /// app doesn't end it). Its watching runs meanwhile (its GPS keeps the app running), so the check comes on time.
+    private func wentBehind() {
+        let now = Date()
+        behindSince = now
+        lookEndTask?.cancel(); lookEndTask = nil
+        guard isOpen, LookEnd.justLooking(browsing: browsing, docked: docked, hasDockedTrip: dockedTrip != nil) else { return }
+        lookEndTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(LookEnd.grace * 1_000_000_000))
+            guard let self, !Task.isCancelled else { return }
+            self.lookEndCheck(now: Date())
+        }
+    }
+
+    private func cameBack() {
+        behindSince = nil
+        lookEndTask?.cancel(); lookEndTask = nil
+    }
+
+    /// It ends as the sheet's own close does when `LookEnd` says so; anything else (a trip running, the dock, a take,
+    /// "Keep looking with the screen off") keeps it as before.
+    private func lookEndCheck(now: Date) {
+        let i = LookEnd.Input(browsing: browsing, docked: docked, hasDockedTrip: dockedTrip != nil, lookingOff: lookingOff != nil,
+                              idle: (trip?.phase ?? .idle) == .idle, behindFor: behindSince.map { now.timeIntervalSince($0) })
+        guard isOpen, LookEnd.ends(i) else { return }
+        FieldLog.shared.add(.ride, "wait · only looked at and the app left: it stops")
+        close(.leftApp)
     }
 
     // MARK: the bus standing at the stop with you (0.43.5, `StandingWith`)
@@ -1103,7 +1157,10 @@ final class GoStore: ObservableObject {
             asks.append(TripUpdatesStore.Ask(tripId: f.tripId, stopId: f.fromId, scheduled: f.scheduledDeparture, line: f.line))
         }
         guard !asks.isEmpty else { return [:] }
-        let fed: [String: TripUpdatesStore.Fed] = await Net.within(6) { await TripUpdatesStore.shared.departures(asks) } ?? [:]
+        // (power P2, 1.3) the soonest asked bus's best known time sets the 2 MB feed's pace (`TripUpdatesPace`)
+        let askedIds: Set<String> = Set(asks.map(\.tripId))
+        let departIn: Double? = trips.filter { askedIds.contains($0.first.tripId) }.map { $0.first.departure.timeIntervalSince(now) }.min()
+        let fed: [String: TripUpdatesStore.Fed] = await Net.within(6) { await TripUpdatesStore.shared.departures(asks, departIn: departIn) } ?? [:]
         // (travel S5, live-3) the last good feed is kept through a failed fetch, with its own age: its time is live while
         // that age is within OVapi's limit (`TripUpdatesKeep.live`); an older one is not taken as live here
         let at = Date()
@@ -2025,7 +2082,7 @@ final class GoStore: ObservableObject {
         // (travel S7, match-5) with the trip you planned: the itinerary keeps that as what you meant, not the one it found
         trip.start(r, vehicle: v, auto: true, alternatives: alternatives, couldBe: couldBe, how: how, dest: dest,
                    yours: plannedWay.flatMap(RoutePlan.from))
-        close(.start)
+        closeOnStart()                                  // (power P2: the trip engine closed it already, `closeOnStart`)
         let c = UNMutableNotificationContent()
         c.title = "You’re on the \(v.title)"
         let first = r.legs(trip.direction).first?.to.short ?? "your stop"
@@ -2079,7 +2136,7 @@ final class GoStore: ObservableObject {
         } else {
             trip.start(r, onIt: true, how: "Go hand", dest: dest)
         }
-        close(.start)
+        closeOnStart()
     }
 
     /// (0.54.3) "I'm on it" far from the stop with no vehicle: the trip it asks "Start anyway" for.

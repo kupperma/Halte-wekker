@@ -77,21 +77,33 @@ final class CalLinkStore: ObservableObject {
         return URLSession(configuration: c, delegate: NoDowngrade(), delegateQueue: nil)
     }()
 
-    /// The answer to one fetch: the text, or what went wrong.
-    private struct Got: Sendable { let text: String?; let error: String? }
+    /// The answer to one fetch: the text, or what went wrong; `unchanged`: 304, the text on the phone still holds.
+    private struct Got: Sendable {
+        let text: String?
+        let error: String?
+        var unchanged = false
+        var validators: CalLinkRules.Validators? = nil
+    }
 
-    nonisolated private static func fetch(_ link: String) async -> Got {
+    nonisolated private static func fetch(_ link: String, headers: [String: String] = [:]) async -> Got {
         guard let url = URL(string: link), url.scheme == "https" else { return Got(text: nil, error: "notCalendar") }
         do {
-            let (data, resp) = try await session.data(from: url)
+            var req = URLRequest(url: url)
+            for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+            let (data, resp) = try await session.data(for: req)
             BatteryLog.shared.request(.calendar, body: data.count)        // (0.56.0, power P1: its own row)
-            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let http = resp as? HTTPURLResponse
+            let status = http?.statusCode ?? 0
+            // (power P2, ios-net-L12) nothing new since the text on the phone: a header, not the file
+            if CalLinkRules.unchanged(status: status, sent: !headers.isEmpty) { return Got(text: nil, error: nil, unchanged: true) }
             if let e = CalLinkRules.error(status: status, isCalendar: true, tooBig: data.count > Ics.maxBytes) { return Got(text: nil, error: e) }
             let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
             if let e = CalLinkRules.error(status: status, isCalendar: text.range(of: "BEGIN:VCALENDAR", options: .caseInsensitive) != nil) {
                 return Got(text: nil, error: e)
             }
-            return Got(text: text, error: nil)
+            let v = CalLinkRules.validators(etag: http?.value(forHTTPHeaderField: "ETag"),
+                                            lastModified: http?.value(forHTTPHeaderField: "Last-Modified"))
+            return Got(text: text, error: nil, validators: v)
         } catch {
             // (0.56.0, power P1) one that failed counts too (its bytes are counted either way, from its metrics)
             if (error as? URLError)?.code != .cancelled { BatteryLog.shared.request(.calendar, body: 0) }
@@ -113,6 +125,7 @@ final class CalLinkStore: ObservableObject {
         Keychain.set(Self.secret(id), url)
         try? Data(text.utf8).write(to: Self.file(id), options: .atomic)
         FeedCache.shared.drop(id)
+        setValidators(id, got.validators)
         let now = Date()
         let link = CalLink(id: id, name: CalLinkRules.name(feed.name, url: url), added: now, lastTry: now, lastOK: now, error: nil, events: feed.events.count)
         links.append(link)
@@ -124,6 +137,7 @@ final class CalLinkStore: ObservableObject {
         links.removeAll { $0.id == id }
         save()
         Keychain.set(Self.secret(id), nil)
+        setValidators(id, nil)
         try? FileManager.default.removeItem(at: Self.file(id))
         FeedCache.shared.drop(id)
     }
@@ -142,9 +156,12 @@ final class CalLinkStore: ObservableObject {
             guard CalLinkRules.due(lastTry: l.lastTry?.timeIntervalSince1970, now: now.timeIntervalSince1970, failed: l.error != nil, retry: manual) else { continue }
             guard let url = Keychain.get(Self.secret(l.id)) else { update(l.id) { $0.lastTry = now; $0.error = "gone" }; continue }
             loading.insert(l.id)
-            let got = await Self.fetch(url)
+            let haveText = FileManager.default.fileExists(atPath: Self.file(l.id).path)
+            let got = await Self.fetch(url, headers: CalLinkRules.conditional(validators[l.id], haveText: haveText))
             loading.remove(l.id)
+            if got.unchanged { update(l.id) { $0.lastTry = now; $0.lastOK = now; $0.error = nil }; continue }
             guard let text = got.text else { update(l.id) { $0.lastTry = now; $0.error = got.error }; continue }
+            setValidators(l.id, got.validators)
             let id = l.id
             let (feed, differs) = await Task.detached { () -> (Ics.Feed, Bool) in
                 let f = Self.file(id)
@@ -160,6 +177,22 @@ final class CalLinkStore: ObservableObject {
             update(l.id) { $0.lastTry = now; $0.lastOK = now; $0.error = nil; $0.events = feed.events.count; $0.name = name }
         }
         return changed
+    }
+
+    // MARK: validators (power P2, ios-net-L12)
+
+    private static let validatorsKey = "calLinks.validators.v1"
+    /// Per link, what its server said last (ETag / Last-Modified); kept on the phone only, dropped with the link.
+    private lazy var validators: [String: CalLinkRules.Validators] = {
+        guard let d = UserDefaults.standard.data(forKey: Self.validatorsKey),
+              let v = try? JSONDecoder().decode([String: CalLinkRules.Validators].self, from: d) else { return [:] }
+        return v
+    }()
+
+    private func setValidators(_ id: String, _ v: CalLinkRules.Validators?) {
+        guard validators[id] != v else { return }
+        validators[id] = v
+        if let d = try? JSONEncoder().encode(validators) { UserDefaults.standard.set(d, forKey: Self.validatorsKey) }
     }
 
     private func update(_ id: String, _ f: (inout CalLink) -> Void) {

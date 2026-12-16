@@ -116,6 +116,7 @@ struct LiveViewHost: ViewModifier {
 }
 
 struct LiveViewSheet: View {
+    @Environment(\.scenePhase) private var scene             // (power P2, 1.4) its loop only while seen
     @ObservedObject private var store = LiveViewStore.shared
     @State private var text = ""
     @State private var camera: MapCameraPosition = .automatic
@@ -151,7 +152,9 @@ struct LiveViewSheet: View {
         }
         .background(Self.bg.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
-        .task(id: store.opened?.token) {
+        // (power P2, 1.4) only while it can be seen: back on screen it looks at once (`ScreenPace`)
+        .task(id: ShownKey(value: store.opened?.token, shown: ScreenPace.shown(active: scene == .active))) {
+            guard ScreenPace.runs(.display, shown: ScreenPace.shown(active: scene == .active)) else { return }
             while !Task.isCancelled {
                 await store.poll()
                 try? await Task.sleep(nanoseconds: 15_000_000_000)

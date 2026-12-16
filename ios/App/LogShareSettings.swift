@@ -87,7 +87,7 @@ struct LogShareDetails: View {
             Section {
                 point("Who gets it", "\(Maker.name), who makes Haltewekker, to make the app pick the right bus or train more often. Nobody else.")
                 point("Grouped by", "A random id made on this phone for this only: not your Friends account, not your phone’s name.")
-                point("When", "After each trip ends, and at most once an hour otherwise. Never during a trip, in Low Data Mode or in Low Power Mode. At most 200 KB of lines and 600 KB of points at a time, 2 MB and 4 MB a day.")
+                point("When", "After each trip ends, and at most once an hour otherwise; on mobile data only after 3 days, or when many GPS points wait. Never during a trip, in Low Data Mode or in Low Power Mode. At most 200 KB of lines and 600 KB of points at a time, 2 MB and 4 MB a day.")
                 point("Kept", "60 days, then deleted.")
             } footer: {
                 Text("“Delete what I sent” deletes everything this phone sent, at once. Only this phone can: it holds the key.")

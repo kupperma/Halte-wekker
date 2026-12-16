@@ -296,9 +296,15 @@ enum Net {
     final class Connection: @unchecked Sendable {
         private let lock = NSLock()
         private var up = true
+        /// Mobile data or a hotspot (`isExpensive`), or Low Data (`isConstrained`); not known yet: metered (power P2).
+        private var paid = true
+        private var lowData = false
         private var started = false
         private let queue = DispatchQueue(label: "haltewekker.connection")
         func set(_ v: Bool) { lock.lock(); up = v; lock.unlock() }
+        func set(expensive: Bool, constrained: Bool) { lock.lock(); paid = expensive; lowData = constrained; lock.unlock() }
+        var metered: Bool { lock.lock(); defer { lock.unlock() }; return paid }
+        var constrained: Bool { lock.lock(); defer { lock.unlock() }; return lowData }
         /// Online unless the path says it can't connect at all.
         static func isOnline(_ status: NWPath.Status) -> Bool { status != .unsatisfied }
         var online: Bool { lock.lock(); defer { lock.unlock() }; return up }
@@ -309,12 +315,19 @@ enum Net {
             lock.unlock()
             let m = NWPathMonitor()
             // (`.requiresConnection`: it can connect when asked, as on a cellular link that's asleep, so it counts as online)
-            m.pathUpdateHandler = { [weak self] path in self?.set(Connection.isOnline(path.status)) }
+            m.pathUpdateHandler = { [weak self] path in
+                self?.set(Connection.isOnline(path.status))
+                self?.set(expensive: path.isExpensive, constrained: path.isConstrained)
+            }
             m.start(queue: queue)
         }
     }
     /// True until the network monitor says there is no connection.
     static var online: Bool { connection.online }
+    /// Mobile data or a hotspot (true until the monitor has said; power P2, `LogShareNet`).
+    static var metered: Bool { connection.metered }
+    /// Low Data Mode on this network.
+    static var constrained: Bool { connection.constrained }
     /// Start watching the connection (once, from the app's init).
     static func startWatchingConnection() { connection.start() }
 

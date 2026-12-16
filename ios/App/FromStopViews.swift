@@ -61,12 +61,15 @@ struct FromStopCard: View {
     var plain = false
     let pick: (FromStop.Row) -> Void
     @StateObject private var model = FromStopModel()
+    @Environment(\.scenePhase) private var scene
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 15)) { tl in
             content(tl.date)
         }
-        .task(id: ride.fromId) {
+        // (power P2, 1.4) only while it can be seen: back on screen it looks at once (`ScreenPace`)
+        .task(id: ShownKey(value: ride.fromId, shown: ScreenPace.shown(active: scene == .active))) {
+            guard ScreenPace.runs(.display, shown: ScreenPace.shown(active: scene == .active)) else { return }
             while !Task.isCancelled {
                 await model.load(stopId: ride.fromId)
                 try? await Task.sleep(nanoseconds: 30_000_000_000)

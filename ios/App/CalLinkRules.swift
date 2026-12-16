@@ -76,6 +76,31 @@ enum CalLinkRules {
         return isCalendar ? nil : "notCalendar"
     }
 
+    /// (power P2, ios-net-L12) The validators the link's server gave last time, kept per link: sent back with the next
+    /// fetch (`If-None-Match` / `If-Modified-Since`), so an unchanged calendar costs a header, not the whole file.
+    struct Validators: Codable, Equatable, Sendable {
+        var etag: String?
+        var lastModified: String?
+    }
+
+    /// The headers for a fetch: the kept validators when the text they belong to is on the phone, else none (all of it).
+    static func conditional(_ v: Validators?, haveText: Bool) -> [String: String] {
+        guard haveText, let v else { return [:] }
+        var h: [String: String] = [:]
+        if let e = v.etag, !e.isEmpty { h["If-None-Match"] = e }
+        if let m = v.lastModified, !m.isEmpty { h["If-Modified-Since"] = m }
+        return h
+    }
+
+    /// The validators an answer brings (nil: none, so nothing to send next time).
+    static func validators(etag: String?, lastModified: String?) -> Validators? {
+        let e = etag.flatMap { $0.isEmpty ? nil : $0 }, m = lastModified.flatMap { $0.isEmpty ? nil : $0 }
+        return e == nil && m == nil ? nil : Validators(etag: e, lastModified: m)
+    }
+
+    /// 304: the calendar didn't change since the text on the phone (only when validators were sent).
+    static func unchanged(status: Int?, sent: Bool) -> Bool { sent && status == 304 }
+
     /// The error's words for its row (the row adds "Try again").
     static func message(_ code: String) -> String {
         switch code {

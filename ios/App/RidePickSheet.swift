@@ -5,6 +5,7 @@ import SwiftUI
 /// when it doesn't go to this leg's stop) and keeps it for the rest of the leg. Or none of these: it goes by your
 /// location. Pull to refresh; it also refreshes every 10 s while open.
 struct RidePickSheet: View {
+    @Environment(\.scenePhase) private var scene             // (power P2, 1.4) its loop only while seen
     @EnvironmentObject var trip: TripManager
     @Environment(\.dismiss) private var dismiss
     @State private var rows: [RidePick.Row] = []
@@ -69,7 +70,10 @@ struct RidePickSheet: View {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .task {
+        // (power P2, 1.4) the pick list only while it can be seen (the ride follows its bus by itself); back on screen
+        // it looks at once (`ScreenPace`)
+        .task(id: ScreenPace.shown(active: scene == .active)) {
+            guard ScreenPace.runs(.display, shown: ScreenPace.shown(active: scene == .active)) else { return }
             while !Task.isCancelled {
                 await load()
                 try? await Task.sleep(nanoseconds: 10_000_000_000)

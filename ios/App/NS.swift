@@ -199,6 +199,20 @@ final class NSStore: ObservableObject {
     @discardableResult
     func board(_ code: String) async -> [NSDeparture]? {
         if let b = boards[code], Date().timeIntervalSince(b.at) < 45 { return b.list }
+        // (power P2, ios-net-L12) one ask per station while one is on its way: a second look shares its answer (never
+        // later than its own would have come)
+        if let t = boardAsks[code] { return await t.value }
+        let t = Task { await self.boardNow(code) }
+        boardAsks[code] = t
+        let list = await t.value
+        if boardAsks[code] == t { boardAsks[code] = nil }
+        return list
+    }
+
+    /// The boards being asked for right now, per station.
+    private var boardAsks: [String: Task<[NSDeparture]?, Never>] = [:]
+
+    private func boardNow(_ code: String) async -> [NSDeparture]? {
         if let path = Country.liveboardPath(code) { return await beBoard(code, path: path) }
         if Date() < offUntil { return boards[code]?.list }
         let (j, st) = await fetch("/ns/departures?station=\(code)")

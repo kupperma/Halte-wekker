@@ -80,7 +80,10 @@ final class LiveLinkStore: ObservableObject {
     private func save() {
         guard let f = Self.file, let d = try? FriendJSON.encoder.encode(saved) else { return }
         try? d.write(to: f, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        if link != saved.link { link = saved.link }
+        if link != saved.link {
+            link = saved.link
+            trip?.sharingChanged()                        // (power P2, 1.5) the ride's beat follows the link
+        }
     }
 
     /// The name the page says ("Sam is on bus 305…"): your friends name, else the one you typed last time (`LiveNames`).

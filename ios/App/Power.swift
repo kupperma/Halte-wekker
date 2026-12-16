@@ -38,9 +38,10 @@ enum GPSPolicy {
     ///   - rideReduced: on a long ride, the vehicle confirmed, far by distance and by time (`RideAccuracy`, 0.42.12):
     ///     100 m, every 300 m
     ///   - changeLow: standing at a change, the next ride more than 3 minutes off (`ChangeWait`, 0.42.12): 100 m, every 100 m
+    ///   - goWalk: (power P2) Fastest trip while you walk to the stop (`GoGPS.walking`): 10 m, every 15 m
     static func plan(phase: Phase, demo: Bool, going: Bool, lineWatch: Bool, regionLook: Bool,
                      rideFar: Bool = false, goCoarse: Bool = false, waitLow: Bool = false,
-                     rideReduced: Bool = false, changeLow: Bool = false) -> Plan {
+                     rideReduced: Bool = false, changeLow: Bool = false, goWalk: Bool = false) -> Plan {
         if demo { return .off }
         switch phase {
         case .riding:
@@ -52,7 +53,7 @@ enum GPSPolicy {
             return changeLow ? .coarse(ChangeWait.filter) : .best(25)
         case .finished: return .off
         case .idle:
-            if going { return goCoarse ? .coarse(50) : .best(10) }
+            if going { return goCoarse ? .coarse(50) : goWalk ? .ten(GoGPS.walkFilter) : .best(10) }
             if regionLook { return .best(25) }                      // (the look's matching wants good fixes)
             if lineWatch { return .coarse(30) }
             return .off
