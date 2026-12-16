@@ -238,35 +238,55 @@ The same switches, words and rules, so the relay and the replay treat both alike
   conditions as the lines (after a trip, else hourly; not during a trip, on a metered/Low Data network or in battery
   saver). Drop the sent points from the queue only after a 200; switching off clears the queue.
 
-### Measure first: what the app costs, in the shared log (power P1: iOS 0.56.0, Android 0.23.0)
+### Measuring the battery and data first (power P1: Android 0.23.0, iOS 0.56.0)
 
-Nothing about GPS, requests, timers, widgets, the Live Activity / ride notification or the alarm changed: the battery
-and data log only counts more, and says it in three kinds of ride line, all from `docs/power-vectors.json` (iOS
-`ios/App/PowerMeasure.swift`, tests `PowerMeasureTests`; Android `logs/PowerMeasure.kt`, `PowerMeasureTest`; the same
-vectors). Counts, kinds, sizes and durations only: no places, coordinates, ids or clock times (the scrub tests keep it so).
+What's new in power wave P1 ("measure first": nothing changes how often GPS, requests, timers, widgets or the Live
+Activity / ride notification run). Android `logs/BatteryLog.kt`, `logs/PowerMeasure.kt`, `logs/OsMeters.kt`, tests
+`PowerMeasureTest`; iOS `BatteryLog.swift`, `PowerMeasure.swift`, tests `PowerMeasureTests`; both against
+[power-vectors.json](power-vectors.json). New lines in the ride log (kind `ride`, so the opt-in share carries them),
+all with no clock times, no dates, no places, no coordinates and no ids, and through the log scrub unchanged
+(numbers with one decimal at most):
 
 - `day · yesterday · GPS full 1 h 10 · cheap 20 min · why: rides 1 h 10, Fastest trip 20 min · 24 MB in 120 requests
   (30 radio wakes) · mobile 3.0 MB · big file 10× 20 MB · CPU 6 min · on screen 47 min · behind 2 h 00 · 12 checks ·
   30 lock-screen updates · battery −8% over 6 h 00 unplugged · outside rides 1.0 %/h · charges skipped 1 · wakes 14
-  (widget reloads 8, background refresh 4, left a place 2) · phone: GPS 1 h 10, CPU 7 min · long rides saver on ·
-  version 0.56.0 (238)`: once for each finished day, at the first flush of the next (at most the 3 latest; the first
-  time only the day before). Full GPS is the best and 10 m, cheap is 100 m (Wi-Fi and masts). The big file is OVapi's
-  whole-country trip times (about 2 MB a time). Behind is only time the app really ran behind the screen (on iOS: the
-  trip's GPS on, a ride, a background refresh; the rest it was asleep); outside rides is the battery per hour over
-  the unplugged spans with no ride in them; a span that ended higher than it began had a charge nobody saw and is
-  skipped. Wakes are times the app woke with the screen off, by reason. `phone:` is the phone's own count for the app
-  (iOS MetricKit, about once a day, added to the day it came; Android its own battery stats). Android also writes
-  `app starts N` and `home circles set N×`.
-- `watch cost · before a trip · 34 min · full GPS 20 min · cheap 14 min · 12 requests (3 radio wakes) · 20 MB · mobile
-  59 KB · big file 10× 20 MB · CPU 40 s · −2% · version 0.56.0 (238)`: when a watch ends (another watch or a ride
-  starting ends it too): before a trip (Fastest trip, a trip in the dock), a line watch, the auto-start look after
-  leaving a place.
-- The ride cost line goes on with ` · updates 0.5/min (status 2, times and stops 8, kept fresh 2) · version 0.56.0
-  (238)`: the lock-screen updates by cause (what it says, a meaningful change, the distance alone; iOS also the
-  refresh before it would go stale) and the version it ran on. Android adds ` · 85 mAh` (the battery's charge counter).
+  (widget reloads 8, background refresh 4, left a place 2) · app starts 3 · home circles set 2× · phone: GPS 1 h 10,
+  mobile radio 30 min, CPU 7 min · long rides saver on · version 0.23.0 (111)`: at the first write of a new day, one
+  line for each finished day after the last one written (at most 3; the very first time only the latest). "GPS full"
+  is the best and 10 m, "cheap" 100 m. "Behind" is only time the app really runs with the screen away: a ride, a
+  watch before a trip, the look after leaving a place. The battery counts only spans between two unplugged readings;
+  a span that ends higher than it began had a charge nobody saw and is left out ("charges skipped"); "outside rides"
+  is the same for spans with no ride in them (shown from 10 minutes of them). "Big file" is OVapi's bus times for the
+  whole country (`tripUpdates.pb`, about 2 MB each). Wakes are counted only with the app off screen. "Phone:" is the
+  phone's own count for the app (Android `SystemHealthManager`, its own numbers, no permission; iOS MetricKit),
+  what's new since it was read before.
+- `watch cost · before a trip · 34 min · full GPS 20 min · cheap 14 min · 12 requests (3 radio wakes) · 20 MB ·
+  mobile 59 KB · big file 10× 20 MB · CPU 40 s · −2% · version 0.23.0 (111)`: when a watch ends (Fastest trip's
+  watching; `auto-start look`, the look after leaving a place; iOS also `line watch`), or a ride starts from it.
+  `charging` instead of the drop when the phone was plugged in.
+- The ride's `cost · …` line ends with ` · updates 0.5/min (status 2, times and stops 8) · 85 mAh · phone: GPS 15 min ·
+  version 0.23.0 (111)`: its lock-screen updates (Android: the ride notification) by cause (`status`: the phase or
+  what it says; `times and stops`: the arrival minute, the next stop, the delay, the vehicle; `distance only`;
+  `kept fresh`, iOS only), Android's charge counter (start less end, when unplugged), the phone's own count during
+  the ride and the version.
+- Android's GPS label is now what really runs: the rough tier is 100 m on the network provider, or 10 m on the GPS
+  chip once a minute without one; the far tier (a fix every 25 s) is 10 m; GPS off but the network on is 100 m. A
+  ride, a change, a watch (Fastest trip) and the look after leaving a place each by their own reason, also when the
+  pace asked stays the same.
 
-Battery & data shows the same: each request kind with its size each, how many an hour today and a day this week; the
-watches; the background wakes; each ride's updates and version; the phone's own figures.
+Settings › Battery & data shows the same: "What it asked for today" (each kind's size and count, the size of one, how
+many an hour since midnight and a day this week; the new kinds `OVapi bus times (whole country)`, `Friends`, `live
+link`, `music`, `calendar links`, `shared logs`), "Background wakes today" (with app starts and how often the home
+circles were set), "Watching", each ride's updates by cause (and mAh), the battery outside rides, and "The phone's own
+count today". Budgets: `RideSaverTest`/`RideSaverTests` fail when a ride rule spends more than today on the synthetic
+legs (the reduced GPS share, lock-screen updates, the bus leg's asks; `budgets` in the vectors).
+
+Before and after a power change: `node tools/power/compare.mjs logs.txt [--min 20]` on a text export tabulates per
+platform and version the unplugged rides of 20 minutes or more (battery %/h, the best GPS's share, lock-screen updates,
+checks, CPU, MB and mobile MB per minute), the days (outside rides, wakes, full GPS, MB, CPU, behind) and the watches,
+then per install that ran two versions its rides' medians side by side. Compare two weeks before and after per install.
+It prints aggregates only (installs as 1, 2, …), never an install id or a line. Self-test: `node
+tools/power/compare.test.mjs` (synthetic lines; Android's `CheckVectorsTest` runs it).
 
 ### Less battery and data on long rides (0.42.12)
 

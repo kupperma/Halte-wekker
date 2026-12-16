@@ -27,6 +27,8 @@ enum BatteryMeter {
         Net.onMetrics = { url, bytes, mobile in
             BatteryLog.shared.wire(CostKind.of(path: url?.path ?? "", host: url?.host), bytes: bytes, mobile: mobile)
         }
+        // (0.56.0) Siri's stop search asks Transitous by itself (`StopBoardFetch`, shared with the widget): counted too
+        StopBoardFetch.onAsk = { url, bytes in BatteryLog.shared.request(CostKind.of(path: url.path, host: url.host), body: bytes) }
         FieldLog.shared.alsoFlush = { BatteryMeter.writeDayLines(); BatteryLog.shared.flush() }
         UIDevice.current.isBatteryMonitoringEnabled = true
         let behind = UIApplication.shared.applicationState == .background

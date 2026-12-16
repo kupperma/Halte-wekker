@@ -8,7 +8,8 @@ import Foundation
 // coordinates, no ids, no clock times in the shared lines. Foundation only, so the tests take it whole.
 
 /// Why the app woke with no screen on (docs/power-vectors.json `wakeReasons`, in this order for ties). The iPhone
-/// counts refresh, widget, regionExit, regionEnter, backstop and launch.
+/// counts refresh, regionExit, regionEnter, backstop and launch. Not widget: its widgets refresh in their own extension,
+/// which shares nothing with the app (no App Group: that would be a new entitlement), so the app can't see them.
 enum WakeReason: String, CaseIterable, Sendable {
     case refresh, calendar, friends, widget, alarm, regionExit, regionEnter, backstop, boot, launch
 

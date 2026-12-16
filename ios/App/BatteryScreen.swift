@@ -5,7 +5,7 @@ import UIKit
 /// mobile data of today and this week, and the last rides. From the app's own counts (`BatteryLog`): iOS gives an app
 /// no energy figure of its own. No places, no coordinates. (0.56.0, power P1) Also: the battery outside rides, each
 /// request kind's size and rate, the watches, the background wakes, each ride's lock-screen updates and version, and
-/// the phone's own figures (MetricKit).
+/// the phone's own count (MetricKit).
 struct BatteryDataScreen: View {
     @State private var saved = BatteryLog.shared.snapshot()
     @State private var now = Date()
@@ -25,9 +25,8 @@ struct BatteryDataScreen: View {
                 VStack(alignment: .leading, spacing: DS.s4) {
                     Text(batteryLine).font(DS.headline).foregroundStyle(DS.text)
                     // (0.56.0) outside rides, and the readings an unseen charge spoiled
-                    if let off = PowerReport.offPerHour(today) {
-                        Text("Outside rides \(off)" + (today.skipped > 0 ? " · \(today.skipped) skipped (charged meanwhile)" : ""))
-                            .font(DS.sub).foregroundStyle(DS.secondary)
+                    if let off = outsideLine {
+                        Text(off).font(DS.sub).foregroundStyle(DS.secondary)
                     }
                     // (0.56.0) behind the screen is only the time it really ran; asleep apart
                     Text("On screen \(BatteryReport.duration(today.foreground)) · running behind the screen \(BatteryReport.duration(today.background))"
@@ -55,7 +54,7 @@ struct BatteryDataScreen: View {
             if !asked.isEmpty {
                 Section {
                     ForEach(Array(asked.enumerated()), id: \.offset) { _, k in
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: DS.s4) {
                             row(k.kind.label.prefix(1).uppercased() + k.kind.label.dropFirst(), k.value)
                             Text(k.detail).font(DS.footnote).foregroundStyle(DS.secondary).monospacedDigit()
                         }
@@ -73,7 +72,7 @@ struct BatteryDataScreen: View {
                     Text("No watches yet.").font(DS.sub).foregroundStyle(DS.secondary)
                 }
                 ForEach(Array(saved.watches.reversed().prefix(8).enumerated()), id: \.offset) { _, w in
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: DS.s4) {
                         Text(PowerReport.watchRow(w)).font(DS.footnote).foregroundStyle(DS.text).monospacedDigit()
                         Text("\(Fmt.hhmm(w.start)) · " + PowerReport.watchDetail(w)).font(DS.footnote).foregroundStyle(DS.secondary).monospacedDigit()
                     }
@@ -85,13 +84,13 @@ struct BatteryDataScreen: View {
             Section {
                 let wakes = PowerReport.wakeList(today.wakes)
                 if wakes.isEmpty {
-                    Text("None today.").font(DS.sub).foregroundStyle(DS.secondary)
+                    Text("None yet today.").font(DS.sub).foregroundStyle(DS.secondary)
                 }
                 ForEach(Array(wakes.enumerated()), id: \.offset) { _, w in
                     row(w.reason.label.prefix(1).uppercased() + w.reason.label.dropFirst(), "\(w.count)×")
                 }
             } header: { Text("Background wakes today") } footer: {
-                Text("Times the app woke with the screen off: a background refresh, leaving or reaching a place, the ride’s backstop, the widget, a start behind the screen.")
+                Text("Each time the app woke with its screen away: a background refresh, leaving or reaching a place, the ride’s backstop, a start behind the screen. The widgets refresh on their own, apart from the app, so they aren’t counted here.")
             }
             Section {
                 if let r = saved.ride {
@@ -101,7 +100,7 @@ struct BatteryDataScreen: View {
                     Text("No rides yet.").font(DS.sub).foregroundStyle(DS.secondary)
                 }
                 ForEach(Array(saved.rides.reversed().prefix(12).enumerated()), id: \.offset) { _, r in
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: DS.s4) {
                         Text(BatteryReport.rideLine(r)).font(DS.footnote).foregroundStyle(DS.text).monospacedDigit()
                         // (0.42.12) the best GPS against the rough tiers of long rides and waits at a change
                         if let split = BatteryReport.gpsSplit(r) {
@@ -124,7 +123,7 @@ struct BatteryDataScreen: View {
                 } else {
                     Text("Not in yet: iOS sends them about once a day.").font(DS.sub).foregroundStyle(DS.secondary)
                 }
-            } header: { Text("The phone’s own figures") } footer: {
+            } header: { Text("The phone’s own count") } footer: {
                 Text(phoneDay.map { "What iOS itself measured for this app, as it came \(PowerReport.agoWords(PowerReport.ago($0.day, today: todayKey))) (about a day’s worth)." }
                      ?? "What iOS itself measures for this app: GPS, CPU, time behind the screen, audio and mobile data.")
             }
@@ -156,6 +155,15 @@ struct BatteryDataScreen: View {
         let week = saved.days.map { (ago: PowerReport.ago($0.day, today: todayKey), net: $0.net) }
         let hours = now.timeIntervalSince(Calendar.current.startOfDay(for: now)) / 3600
         return PowerReport.asked(today: today.net, week: week, hoursToday: hours)
+    }
+
+    /// (0.56.0, power P1 M5) The battery outside rides, and the charges left out (it went up with nobody seeing it), as
+    /// Android says it; nil before 10 minutes outside rides were seen.
+    private var outsideLine: String? {
+        guard let off = PowerReport.offPerHour(today) else { return nil }
+        let n = today.skipped
+        let skipped: String = n == 0 ? "" : (n == 1 ? " · a charge the app didn’t see is left out" : " · \(n) charges the app didn’t see are left out")
+        return "Outside rides " + off + skipped
     }
 
     /// (0.56.0) The latest of the last 7 days the phone's own figures came on.

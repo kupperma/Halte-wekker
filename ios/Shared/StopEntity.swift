@@ -51,12 +51,17 @@ struct StopEntityQuery: EntityStringQuery {
 
 /// Asking Transitous (the widget and Siri, each on its own: light, with a short time limit).
 enum StopBoardFetch {
+    /// (0.56.0, power P1) Each ask that was answered, by its address, with the bytes that came back: the app's battery
+    /// and data log counts it (set by the app, for Siri's stop search; nil in the widget, which keeps no such log).
+    static var onAsk: (@Sendable (URL, Int) -> Void)?
+
     private static func get(_ url: URL?) async -> Data? {
         guard let url else { return nil }
         var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         r.setValue(StopBoardCore.userAgent, forHTTPHeaderField: "User-Agent")
-        guard let (data, resp) = try? await URLSession.shared.data(for: r),
-              (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        guard let (data, resp) = try? await URLSession.shared.data(for: r) else { return nil }
+        onAsk?(url, data.count)
+        guard (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return data
     }
 
