@@ -55,13 +55,13 @@ class App : Application() {
         setUpOnce("friends", nl.haltewekker.friends.FriendWork.inputs()) { nl.haltewekker.friends.FriendWork.update(this) }
         // A4: the live link (works without a friends account) and "Share ride logs" (off unless turned on)
         nl.haltewekker.logs.FieldLog.init(this)
-        logCircles(circles.first, circles.second)
         // (travel S5, SPEC 3.8) the travel core's Memo back, before any other event to it (a relaunch keeps the docked trip)
         nl.haltewekker.ride.TravelHost.restore(this)
         nl.haltewekker.friends.LiveLinkStore.attach(this)
         nl.haltewekker.logs.LogShareStore.attach(this)
         // (listening now) the switches for sharing what you listen to (off unless turned on)
         nl.haltewekker.friends.MusicShareStore.load(this)
+        logCircles(circles.first, circles.second)          // (power P4 3.2) the field log is read by now
     }
 
     /** (0.23.3, power P4 3.2) What a start keeps: the background work's keys and the circles' last field log line. */
