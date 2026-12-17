@@ -82,7 +82,7 @@ enum NSCodes {
     /// never an NS station by its name ("Essen" in Belgium is no Dutch station).
     static func notDutch(_ id: String) -> Bool {
         if let u = Country.uic(id) { return !u.hasPrefix("84") }
-        return id.hasPrefix("be-")
+        return id.hasPrefix("be-") || StopRail.germanStation(id) != nil     // (0.57.0) a German DHID: never NS's
     }
 
     /// A name as the lookup compares it: lower case, no accents, every other mark a space ("’s-Hertogenbosch" and

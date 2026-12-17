@@ -552,4 +552,10 @@ extension Place {
         let id: String = ids.first { !$0.contains(",") } ?? ""
         return Country.of(id: id, lat: coordinate.latitude, lon: coordinate.longitude) == .be
     }
+
+    /// (0.57.0) Plainly German (`Country.german`): NS's and the OV-chipkaart's rules don't apply there either.
+    var inGermany: Bool {
+        let id: String = ids.first { !$0.contains(",") } ?? ""
+        return Country.german(id: id, lat: coordinate.latitude, lon: coordinate.longitude)
+    }
 }

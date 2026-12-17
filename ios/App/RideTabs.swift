@@ -38,6 +38,8 @@ enum RideTabs {
         var stand: String? = nil    // where to stand for a short train, when the data says ("Stand at B–C")
         var alternative: String? = nil  // the next way the app already has, for a cancelled one
         var tightAfter = false      // the change after it is tight (`ChangeRoom`), set by the app
+        /// (0.57.0) Every stop of the leg plainly German (`Country.onlyGermany`): its live times aren't NS's.
+        var german = false
         /// (travel S1c, ride-8) The leg you're on: the frame's delay and label (`TC.Project.tab`) instead of its own live
         /// flag; nil: its own times as before.
         var shown: Shown? = nil
@@ -201,10 +203,14 @@ enum RideTabs {
         if isCancelled(l) { return way }
         guard let d = l.dep else { return way }
         let m = Int(((d - now) / 60).rounded(.down))
-        let src: String = l.live ? (l.train ? "NS live times" : "live times") : "times from the timetable"
+        let src: String = l.live ? liveWords(train: l.train, german: l.german) : "times from the timetable"
         if m >= 1 { return "leaves in \(m) min · \(src)" }
         return "\(way) · \(src)"
     }
+
+    /// (0.57.0) Whose live times: "NS live times" for a train, unless the leg is German (a Belgian live train says it
+    /// as before); "live times" for anything else. docs/germany-vectors.json `liveWords`.
+    static func liveWords(train: Bool, german: Bool) -> String { train && !german ? "NS live times" : "live times" }
 
     /// What the panel says about the leg, most urgent first: cancelled (with the next way when the app has one), an early
     /// end, late ("+3 min", the new time and the old), a short train (with where to stand when known), then NS's other lines.

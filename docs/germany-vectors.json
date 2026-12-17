@@ -1,0 +1,1876 @@
+{
+ "_about": "Haltewekker in Germany (Berlin build: Android 0.24.0, iOS 0.57.0). Which stops are plainly German (Country.german / inGermany / germanStation, beside Country.of, which is unchanged), the Dutch rules that drop there (check out, student OV, NS money back), NS positions and NS lookups never used for German legs and stops, the OVapi/NS downloads skipped when everything asked is German (LiveNeed), German U-/S-Bahn platforms grouped as one station, the alarm's time ring before the stop (iOS mirrors Android's WakeRules.backupAt for German wake stops), the Plan chart's room for long trips to or from Germany, the ride tabs' live-times words on German legs (liveWords) and the key that groups a German station's platforms (nearKey). Checked by Android GermanyTest and iOS GermanyTests. Stop ids are public feed ids; positions are public station positions; trip ids, dates and times are made up.",
+ "outline": [
+  [
+   54.95,
+   8.2
+  ],
+  [
+   54.82,
+   8.6
+  ],
+  [
+   54.8,
+   9.8
+  ],
+  [
+   54.55,
+   11.3
+  ],
+  [
+   54.75,
+   13.4
+  ],
+  [
+   54.25,
+   14.0
+  ],
+  [
+   53.9,
+   14.2
+  ],
+  [
+   53.3,
+   14.35
+  ],
+  [
+   52.85,
+   14.1
+  ],
+  [
+   52.35,
+   14.58
+  ],
+  [
+   52.0,
+   14.7
+  ],
+  [
+   51.55,
+   14.7
+  ],
+  [
+   51.15,
+   15.05
+  ],
+  [
+   51.0,
+   14.85
+  ],
+  [
+   50.85,
+   14.3
+  ],
+  [
+   50.7,
+   13.6
+  ],
+  [
+   50.45,
+   12.95
+  ],
+  [
+   50.4,
+   12.3
+  ],
+  [
+   50.25,
+   12.05
+  ],
+  [
+   50.05,
+   12.25
+  ],
+  [
+   49.75,
+   12.45
+  ],
+  [
+   49.4,
+   12.7
+  ],
+  [
+   49.15,
+   13.1
+  ],
+  [
+   48.8,
+   13.6
+  ],
+  [
+   48.6,
+   13.4
+  ],
+  [
+   48.25,
+   12.95
+  ],
+  [
+   47.92,
+   12.85
+  ],
+  [
+   47.75,
+   12.2
+  ],
+  [
+   47.6,
+   11.0
+  ],
+  [
+   47.55,
+   10.2
+  ],
+  [
+   47.7,
+   9.6
+  ],
+  [
+   47.75,
+   9.0
+  ],
+  [
+   47.65,
+   7.7
+  ],
+  [
+   48.1,
+   7.7
+  ],
+  [
+   48.6,
+   7.9
+  ],
+  [
+   49.0,
+   8.25
+  ],
+  [
+   49.08,
+   7.95
+  ],
+  [
+   49.2,
+   7.05
+  ],
+  [
+   49.3,
+   6.7
+  ],
+  [
+   49.5,
+   6.55
+  ],
+  [
+   49.85,
+   6.6
+  ],
+  [
+   50.3,
+   6.5
+  ],
+  [
+   50.55,
+   6.4
+  ],
+  [
+   50.8,
+   6.25
+  ],
+  [
+   51.0,
+   6.3
+  ],
+  [
+   51.25,
+   6.4
+  ],
+  [
+   51.55,
+   6.45
+  ],
+  [
+   51.8,
+   6.65
+  ],
+  [
+   51.95,
+   7.05
+  ],
+  [
+   52.1,
+   7.35
+  ],
+  [
+   53.7,
+   7.35
+  ]
+ ],
+ "inGermany": [
+  {
+   "lat": 52.5219,
+   "lon": 13.4132,
+   "want": true,
+   "why": "Berlin Alexanderplatz"
+  },
+  {
+   "lat": 52.5251,
+   "lon": 13.3694,
+   "want": true,
+   "why": "Berlin Hbf"
+  },
+  {
+   "lat": 52.4867,
+   "lon": 13.4247,
+   "want": true,
+   "why": "Berlin Hermannplatz"
+  },
+  {
+   "lat": 52.2725,
+   "lon": 8.0616,
+   "want": true,
+   "why": "Osnabrueck Hbf"
+  },
+  {
+   "lat": 52.3767,
+   "lon": 9.741,
+   "want": true,
+   "why": "Hannover Hbf"
+  },
+  {
+   "lat": 52.2761,
+   "lon": 7.4342,
+   "want": true,
+   "why": "Rheine"
+  },
+  {
+   "lat": 50.943,
+   "lon": 6.9589,
+   "want": true,
+   "why": "Koeln Hbf"
+  },
+  {
+   "lat": 51.4744,
+   "lon": 6.8519,
+   "want": true,
+   "why": "Oberhausen Hbf"
+  },
+  {
+   "lat": 50.107,
+   "lon": 8.663,
+   "want": true,
+   "why": "Frankfurt (Main) Hbf"
+  },
+  {
+   "lat": 53.3693,
+   "lon": 7.2052,
+   "want": false,
+   "why": "Emden: German, but inside the margin kept from the Dutch border"
+  },
+  {
+   "lat": 50.7678,
+   "lon": 6.0915,
+   "want": false,
+   "why": "Aachen Hbf: German, inside the margin"
+  },
+  {
+   "lat": 53.1844,
+   "lon": 7.19937,
+   "want": false,
+   "why": "Bad Nieuweschans: the easternmost NS station"
+  },
+  {
+   "lat": 52.26167,
+   "lon": 6.79389,
+   "want": false,
+   "why": "Hengelo"
+  },
+  {
+   "lat": 52.2225,
+   "lon": 6.89,
+   "want": false,
+   "why": "Enschede"
+  },
+  {
+   "lat": 51.36361,
+   "lon": 6.17278,
+   "want": false,
+   "why": "Venlo"
+  },
+  {
+   "lat": 50.86167,
+   "lon": 6.0575,
+   "want": false,
+   "why": "Kerkrade Centrum"
+  },
+  {
+   "lat": 52.08889,
+   "lon": 5.11028,
+   "want": false,
+   "why": "Utrecht Centraal"
+  },
+  {
+   "lat": 52.37889,
+   "lon": 4.90028,
+   "want": false,
+   "why": "Amsterdam Centraal"
+  },
+  {
+   "lat": 51.2172,
+   "lon": 4.4211,
+   "want": false,
+   "why": "Antwerpen-Centraal"
+  },
+  {
+   "lat": 50.8357,
+   "lon": 4.3365,
+   "want": false,
+   "why": "Bruxelles-Midi"
+  },
+  {
+   "lat": 48.585,
+   "lon": 7.735,
+   "want": false,
+   "why": "Strasbourg (France)"
+  },
+  {
+   "lat": 47.548,
+   "lon": 7.59,
+   "want": false,
+   "why": "Basel (Switzerland)"
+  },
+  {
+   "lat": 47.813,
+   "lon": 13.046,
+   "want": false,
+   "why": "Salzburg (Austria)"
+  },
+  {
+   "lat": 50.083,
+   "lon": 14.435,
+   "want": false,
+   "why": "Praha (Czechia)"
+  },
+  {
+   "lat": 53.43,
+   "lon": 14.55,
+   "want": false,
+   "why": "Szczecin (Poland)"
+  }
+ ],
+ "german": [
+  {
+   "id": "de-VBB_de:11000:900100003:2:53",
+   "lat": 52.5219,
+   "lon": 13.4132,
+   "want": true,
+   "why": "a VBB S-Bahn platform: where it is"
+  },
+  {
+   "id": "de-VBB_de:11000:900100003:2:53",
+   "lat": null,
+   "lon": null,
+   "want": true,
+   "why": "no position: the German DHID in the id"
+  },
+  {
+   "id": "de-DELFI_de:11000:900100003:1:50",
+   "lat": null,
+   "lon": null,
+   "want": true,
+   "why": "a DELFI id in DHID form"
+  },
+  {
+   "id": "at-Railway-Current-Reference-Data-2026_de:11000:900003200:1:51",
+   "lat": null,
+   "lon": null,
+   "want": true,
+   "why": "Berlin Hbf in an Austrian feed: the DHID still says"
+  },
+  {
+   "id": "de-DELFI_de:02000:10950",
+   "lat": null,
+   "lon": null,
+   "want": true,
+   "why": "Hamburg Hbf (DHID)"
+  },
+  {
+   "id": "nl-OpenOV_4195235",
+   "lat": 52.5251,
+   "lon": 13.3694,
+   "want": true,
+   "why": "Berlin Hbf in the NS International trip: an OpenOV id, by where it is"
+  },
+  {
+   "id": "pl-Polish-Trains_140106",
+   "lat": 52.5068,
+   "lon": 13.3323,
+   "want": true,
+   "why": "Berlin Zoo in a Polish feed: by where it is"
+  },
+  {
+   "id": "eu-flixbus_00000000-0000-0000-0000-000000000001",
+   "lat": 52.5219,
+   "lon": 13.4132,
+   "want": true,
+   "why": "a FlixBus stop in Berlin (made-up id)"
+  },
+  {
+   "id": "",
+   "lat": 52.4991,
+   "lon": 13.418,
+   "want": true,
+   "why": "a place with no id, in Berlin"
+  },
+  {
+   "id": "52.4991,13.4180",
+   "lat": 52.4991,
+   "lon": 13.418,
+   "want": true,
+   "why": "a coordinate-only place"
+  },
+  {
+   "id": "de-DELFI_000008000105",
+   "lat": 50.107,
+   "lon": 8.663,
+   "want": true,
+   "why": "Frankfurt: UIC 80 (Country.of still says other)"
+  },
+  {
+   "id": "de-DELFI_000008000105",
+   "lat": null,
+   "lon": null,
+   "want": true,
+   "why": "UIC 80 without a position"
+  },
+  {
+   "id": "de-DELFI_000008400058",
+   "lat": 52.37889,
+   "lon": 4.90028,
+   "want": false,
+   "why": "Amsterdam Centraal in DELFI: UIC 84 wins, a de- feed is not German"
+  },
+  {
+   "id": "de-DELFI_000008400316",
+   "lat": 52.26167,
+   "lon": 6.79389,
+   "want": false,
+   "why": "Hengelo in DELFI: UIC 84"
+  },
+  {
+   "id": "de-DELFI_000008800007",
+   "lat": 51.2172,
+   "lon": 4.4211,
+   "want": false,
+   "why": "Antwerpen in DELFI: UIC 88"
+  },
+  {
+   "id": "be-sncb_S8821006",
+   "lat": 51.2172,
+   "lon": 4.4211,
+   "want": false,
+   "why": "an SNCB station"
+  },
+  {
+   "id": "nl-OpenOV_stoparea:17911",
+   "lat": 52.08889,
+   "lon": 5.11028,
+   "want": false,
+   "why": "a Dutch stop"
+  },
+  {
+   "id": "",
+   "lat": 53.1844,
+   "lon": 7.19937,
+   "want": false,
+   "why": "Bad Nieuweschans: Dutch"
+  },
+  {
+   "id": "",
+   "lat": 51.36361,
+   "lon": 6.17278,
+   "want": false,
+   "why": "Venlo: Dutch"
+  },
+  {
+   "id": "",
+   "lat": 50.86167,
+   "lon": 6.0575,
+   "want": false,
+   "why": "Kerkrade: Dutch"
+  },
+  {
+   "id": "de-DELFI_de:05334:99999",
+   "lat": 50.86167,
+   "lon": 6.0575,
+   "want": false,
+   "why": "a made-up German-style DHID at a Dutch position: the position wins, Dutch rules stay"
+  },
+  {
+   "id": "de-DELFI_de:05334:99998",
+   "lat": 50.7678,
+   "lon": 6.0915,
+   "want": false,
+   "why": "Aachen with a DHID: inside the margin, so today's handling"
+  },
+  {
+   "id": "",
+   "lat": 53.3693,
+   "lon": 7.2052,
+   "want": false,
+   "why": "Emden: inside the margin, today's handling"
+  },
+  {
+   "id": "de-DELFI_000011318705",
+   "lat": null,
+   "lon": null,
+   "want": false,
+   "why": "eight digits, no UIC, no DHID, no position: not plainly German"
+  },
+  {
+   "id": "nl-OpenOV_stoparea:17911",
+   "lat": null,
+   "lon": null,
+   "want": false,
+   "why": "a Dutch id, no position"
+  },
+  {
+   "id": "",
+   "lat": null,
+   "lon": null,
+   "want": false,
+   "why": "nothing known"
+  },
+  {
+   "id": "",
+   "lat": 50.63,
+   "lon": 6.03,
+   "want": false,
+   "why": "Eupen (Belgium): not German"
+  },
+  {
+   "id": "",
+   "lat": 50.66,
+   "lon": 6.2,
+   "want": false,
+   "why": "inside the Belgian outline next to the German border: Belgian wins, never German"
+  },
+  {
+   "id": "de-DELFI_de:05334:99997",
+   "lat": 50.66,
+   "lon": 6.2,
+   "want": false,
+   "why": "a made-up German-style DHID inside the Belgian outline: Belgian wins"
+  }
+ ],
+ "germanStation": [
+  {
+   "id": "de-VBB_de:11000:900100003::5",
+   "want": "de:11000:900100003"
+  },
+  {
+   "id": "de-VBB_de:11000:900100003",
+   "want": "de:11000:900100003"
+  },
+  {
+   "id": "de-DELFI_de:11000:900100003:1:50",
+   "want": "de:11000:900100003"
+  },
+  {
+   "id": "at-Railway-Current-Reference-Data-2026_de:11000:900003200:1:51",
+   "want": "de:11000:900003200"
+  },
+  {
+   "id": "de-DELFI_de:02000:10950",
+   "want": "de:02000:10950"
+  },
+  {
+   "id": "de-DELFI_de:12060:900350124::1_G_G",
+   "want": "de:12060:900350124"
+  },
+  {
+   "id": "de-DELFI_000008400058",
+   "want": null
+  },
+  {
+   "id": "nl-OpenOV_stoparea:17911",
+   "want": null
+  },
+  {
+   "id": "be-delijn_gs:delijn:103734",
+   "want": null
+  },
+  {
+   "id": "pl-Polish-Trains_140106",
+   "want": null
+  },
+  {
+   "id": "",
+   "want": null
+  }
+ ],
+ "onlyGermany": [
+  {
+   "stops": [
+    {
+     "id": "de-VBB_de:11000:900100003:2:53",
+     "lat": 52.5219,
+     "lon": 13.4132
+    },
+    {
+     "id": "de-VBB_de:11000:900023201:2:53",
+     "lat": 52.5068,
+     "lon": 13.3323
+    }
+   ],
+   "want": true,
+   "why": "an S-Bahn leg in Berlin"
+  },
+  {
+   "stops": [
+    {
+     "id": "de-DELFI_000008400058",
+     "lat": 52.37889,
+     "lon": 4.90028
+    },
+    {
+     "id": "at-Railway-Current-Reference-Data-2026_de:11000:900003200:1:51",
+     "lat": 52.5251,
+     "lon": 13.3694
+    }
+   ],
+   "want": false,
+   "why": "Amsterdam to Berlin: the Dutch side counts"
+  },
+  {
+   "stops": [
+    {
+     "id": "",
+     "lat": 52.3767,
+     "lon": 9.741
+    },
+    {
+     "id": "",
+     "lat": 52.5251,
+     "lon": 13.3694
+    }
+   ],
+   "want": true,
+   "why": "Hannover to Berlin"
+  },
+  {
+   "stops": [
+    {
+     "id": "",
+     "lat": 53.3693,
+     "lon": 7.2052
+    },
+    {
+     "id": "",
+     "lat": 52.5251,
+     "lon": 13.3694
+    }
+   ],
+   "want": false,
+   "why": "Emden is not plainly German, so not every stop is"
+  },
+  {
+   "stops": [],
+   "want": false,
+   "why": "none: false"
+  }
+ ],
+ "abroad": [
+  {
+   "id": "",
+   "lat": 52.5219,
+   "lon": 13.4132,
+   "want": true,
+   "why": "off in Berlin: no OV-chipkaart"
+  },
+  {
+   "id": "",
+   "lat": 51.2172,
+   "lon": 4.4211,
+   "want": true,
+   "why": "off in Belgium (as before)"
+  },
+  {
+   "id": "",
+   "lat": 52.08889,
+   "lon": 5.11028,
+   "want": false,
+   "why": "off in Utrecht"
+  },
+  {
+   "id": "",
+   "lat": 53.1844,
+   "lon": 7.19937,
+   "want": false,
+   "why": "off at Bad Nieuweschans"
+  },
+  {
+   "id": "",
+   "lat": 53.3693,
+   "lon": 7.2052,
+   "want": false,
+   "why": "off at Emden: today's handling"
+  },
+  {
+   "id": "de-DELFI_000008400319",
+   "lat": null,
+   "lon": null,
+   "want": false,
+   "why": "a Dutch station"
+  }
+ ],
+ "allAbroad": [
+  {
+   "stops": [
+    {
+     "id": "",
+     "lat": 52.5219,
+     "lon": 13.4132
+    },
+    {
+     "id": "",
+     "lat": 52.5068,
+     "lon": 13.3323
+    }
+   ],
+   "want": true,
+   "why": "only Berlin: no student OV line, no NS money back"
+  },
+  {
+   "stops": [
+    {
+     "id": "be-sncb_S8821006",
+     "lat": 51.2172,
+     "lon": 4.4211
+    },
+    {
+     "id": "be-sncb_8814001",
+     "lat": 50.8357,
+     "lon": 4.3365
+    }
+   ],
+   "want": true,
+   "why": "only Belgium (as before)"
+  },
+  {
+   "stops": [
+    {
+     "id": "de-DELFI_000008400621",
+     "lat": 52.08889,
+     "lon": 5.11028
+    },
+    {
+     "id": "",
+     "lat": 52.5251,
+     "lon": 13.3694
+    }
+   ],
+   "want": false,
+   "why": "Utrecht to Berlin: the Dutch rules still count"
+  },
+  {
+   "stops": [
+    {
+     "id": "be-sncb_S8821006",
+     "lat": 51.2172,
+     "lon": 4.4211
+    },
+    {
+     "id": "",
+     "lat": 50.943,
+     "lon": 6.9589
+    }
+   ],
+   "want": false,
+   "why": "Belgium and Germany mixed: today's handling"
+  },
+  {
+   "stops": [],
+   "want": false,
+   "why": "none: false"
+  }
+ ],
+ "notDutch": [
+  {
+   "id": "de-VBB_de:11000:900100003::5",
+   "want": true
+  },
+  {
+   "id": "de-DELFI_de:11000:900100003",
+   "want": true
+  },
+  {
+   "id": "at-Railway-Current-Reference-Data-2026_de:11000:900003200:1:51",
+   "want": true
+  },
+  {
+   "id": "de-DELFI_000008400058",
+   "want": false
+  },
+  {
+   "id": "de-DELFI_000008000105",
+   "want": true
+  },
+  {
+   "id": "be-sncb_S8821006",
+   "want": true
+  },
+  {
+   "id": "nl-OpenOV_stoparea:17911",
+   "want": false
+  },
+  {
+   "id": "pl-Polish-Trains_140106",
+   "want": false
+  },
+  {
+   "id": "",
+   "want": false
+  }
+ ],
+ "railSource": [
+  {
+   "id": "de-VBB_de:11000:900100003",
+   "name": "S+U Alexanderplatz Bhf (Berlin)",
+   "lat": 52.5219,
+   "lon": 13.4132,
+   "want": null,
+   "why": "German: no NS, no iRail"
+  },
+  {
+   "id": "nl-OpenOV_4195235",
+   "name": "Berlin Hbf",
+   "lat": 52.5251,
+   "lon": 13.3694,
+   "want": null,
+   "why": "an OpenOV id in Berlin"
+  },
+  {
+   "id": "",
+   "name": "Hannover Hbf",
+   "lat": 52.3767,
+   "lon": 9.741,
+   "want": null
+  },
+  {
+   "id": "de-DELFI_000008400058",
+   "name": "Amsterdam Centraal",
+   "lat": 52.37889,
+   "lon": 4.90028,
+   "want": "ASD",
+   "why": "Dutch: NS as before"
+  },
+  {
+   "id": "",
+   "name": "Bad Nieuweschans",
+   "lat": 53.1844,
+   "lon": 7.19937,
+   "want": "NSCH",
+   "why": "the easternmost NS station: NS as before"
+  },
+  {
+   "id": "",
+   "name": "Venlo",
+   "lat": 51.36361,
+   "lon": 6.17278,
+   "want": "VL"
+  }
+ ],
+ "nsEligible": [
+  {
+   "tripId": "20300107_10:00_de-VBB_100001",
+   "stops": [
+    {
+     "id": "de-VBB_de:11000:900100003:2:53",
+     "lat": 52.5219,
+     "lon": 13.4132
+    },
+    {
+     "id": "de-VBB_de:11000:900023201:2:53",
+     "lat": 52.5068,
+     "lon": 13.3323
+    }
+   ],
+   "want": false,
+   "why": "an S-Bahn in Berlin (its number may be an NS train's too)"
+  },
+  {
+   "tripId": "20300107_08:00_de-DELFI_200001",
+   "stops": [
+    {
+     "id": "de-DELFI_000008400058",
+     "lat": 52.37889,
+     "lon": 4.90028
+    },
+    {
+     "id": "at-Railway-Current-Reference-Data-2026_de:11000:900003200:1:51",
+     "lat": 52.5251,
+     "lon": 13.3694
+    }
+   ],
+   "want": true,
+   "why": "the NS-run ICE from Amsterdam in DELFI: NS knows it in the Netherlands"
+  },
+  {
+   "tripId": "20300107_08:00_de-DELFI_200001",
+   "stops": [
+    {
+     "id": "",
+     "lat": 52.3767,
+     "lon": 9.741
+    },
+    {
+     "id": "",
+     "lat": 52.5251,
+     "lon": 13.3694
+    }
+   ],
+   "want": false,
+   "why": "the same ICE, a leg from Hannover: no NS position in Germany"
+  },
+  {
+   "tripId": "20300107_08:00_nl-OpenOV_300001",
+   "stops": [
+    {
+     "id": "nl-OpenOV_9000001",
+     "lat": 51.4744,
+     "lon": 6.8519
+    },
+    {
+     "id": "nl-OpenOV_9000002",
+     "lat": 50.943,
+     "lon": 6.9589
+    }
+   ],
+   "want": false,
+   "why": "an OpenOV trip, a leg inside Germany"
+  },
+  {
+   "tripId": "20300107_08:00_nl-OpenOV_300002",
+   "stops": [
+    {
+     "id": "",
+     "lat": 52.08889,
+     "lon": 5.11028
+    },
+    {
+     "id": "",
+     "lat": 52.37889,
+     "lon": 4.90028
+    }
+   ],
+   "want": true,
+   "why": "a Dutch train"
+  },
+  {
+   "tripId": "20300107_08:00_be-sncb_400001",
+   "stops": [
+    {
+     "id": "be-sncb_S8821006",
+     "lat": 51.2172,
+     "lon": 4.4211
+    },
+    {
+     "id": "be-sncb_8814001",
+     "lat": 50.8357,
+     "lon": 4.3365
+    }
+   ],
+   "want": false,
+   "why": "a Belgian train (as before)"
+  },
+  {
+   "tripId": "20300107_10:00_de-VBB_100002",
+   "stops": [],
+   "want": true,
+   "why": "a VBB trip, stops not known: today's handling"
+  },
+  {
+   "tripId": "20300107_10:05_de-VBB_100003",
+   "stops": [
+    {
+     "id": "",
+     "lat": 52.5219,
+     "lon": 13.4132
+    },
+    {
+     "id": "",
+     "lat": 52.4991,
+     "lon": 13.418
+    }
+   ],
+   "want": false,
+   "why": "a U-Bahn or bus in Berlin"
+  }
+ ],
+ "germanTrip": [
+  {
+   "tripId": "20300107_10:00_de-VBB_100001",
+   "stops": [
+    {
+     "id": "de-VBB_de:11000:900100003:2:53",
+     "lat": 52.5219,
+     "lon": 13.4132
+    },
+    {
+     "id": "de-VBB_de:11000:900023201:2:53",
+     "lat": 52.5068,
+     "lon": 13.3323
+    }
+   ],
+   "want": true,
+   "why": "an S-Bahn in Berlin (its number may be an NS train's too)"
+  },
+  {
+   "tripId": "20300107_08:00_de-DELFI_200001",
+   "stops": [
+    {
+     "id": "de-DELFI_000008400058",
+     "lat": 52.37889,
+     "lon": 4.90028
+    },
+    {
+     "id": "at-Railway-Current-Reference-Data-2026_de:11000:900003200:1:51",
+     "lat": 52.5251,
+     "lon": 13.3694
+    }
+   ],
+   "want": false,
+   "why": "the NS-run ICE from Amsterdam in DELFI: NS knows it in the Netherlands"
+  },
+  {
+   "tripId": "20300107_08:00_de-DELFI_200001",
+   "stops": [
+    {
+     "id": "",
+     "lat": 52.3767,
+     "lon": 9.741
+    },
+    {
+     "id": "",
+     "lat": 52.5251,
+     "lon": 13.3694
+    }
+   ],
+   "want": true,
+   "why": "the same ICE, a leg from Hannover: no NS position in Germany"
+  },
+  {
+   "tripId": "20300107_08:00_nl-OpenOV_300001",
+   "stops": [
+    {
+     "id": "nl-OpenOV_9000001",
+     "lat": 51.4744,
+     "lon": 6.8519
+    },
+    {
+     "id": "nl-OpenOV_9000002",
+     "lat": 50.943,
+     "lon": 6.9589
+    }
+   ],
+   "want": false,
+   "why": "an OpenOV trip, a leg inside Germany"
+  },
+  {
+   "tripId": "20300107_08:00_nl-OpenOV_300002",
+   "stops": [
+    {
+     "id": "",
+     "lat": 52.08889,
+     "lon": 5.11028
+    },
+    {
+     "id": "",
+     "lat": 52.37889,
+     "lon": 4.90028
+    }
+   ],
+   "want": false,
+   "why": "a Dutch train"
+  },
+  {
+   "tripId": "20300107_08:00_be-sncb_400001",
+   "stops": [
+    {
+     "id": "be-sncb_S8821006",
+     "lat": 51.2172,
+     "lon": 4.4211
+    },
+    {
+     "id": "be-sncb_8814001",
+     "lat": 50.8357,
+     "lon": 4.3365
+    }
+   ],
+   "want": false,
+   "why": "a Belgian train (as before)"
+  },
+  {
+   "tripId": "20300107_10:00_de-VBB_100002",
+   "stops": [],
+   "want": false,
+   "why": "a VBB trip, stops not known: today's handling"
+  },
+  {
+   "tripId": "20300107_10:05_de-VBB_100003",
+   "stops": [
+    {
+     "id": "",
+     "lat": 52.5219,
+     "lon": 13.4132
+    },
+    {
+     "id": "",
+     "lat": 52.4991,
+     "lon": 13.418
+    }
+   ],
+   "want": true,
+   "why": "a U-Bahn or bus in Berlin"
+  }
+ ],
+ "skipFeeds": [
+  {
+   "place": {
+    "lat": 52.5219,
+    "lon": 13.4132
+   },
+   "trips": [],
+   "want": true,
+   "why": "on a Berlin map or stop with nothing Dutch asked: no OVapi, no NS"
+  },
+  {
+   "place": {
+    "lat": 52.5219,
+    "lon": 13.4132
+   },
+   "trips": [
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stops": [
+      {
+       "id": "de-VBB_de:11000:900100003:2:53",
+       "lat": 52.5219,
+       "lon": 13.4132
+      },
+      {
+       "id": "de-VBB_de:11000:900023201:2:53",
+       "lat": 52.5068,
+       "lon": 13.3323
+      }
+     ]
+    },
+    {
+     "tripId": "20300107_10:05_de-VBB_100003",
+     "stops": [
+      {
+       "id": "",
+       "lat": 52.5219,
+       "lon": 13.4132
+      },
+      {
+       "id": "",
+       "lat": 52.4991,
+       "lon": 13.418
+      }
+     ]
+    }
+   ],
+   "want": true,
+   "why": "a ride in Berlin"
+  },
+  {
+   "place": {
+    "lat": 52.5219,
+    "lon": 13.4132
+   },
+   "trips": [
+    {
+     "tripId": "20300107_08:00_nl-OpenOV_300002",
+     "stops": [
+      {
+       "id": "",
+       "lat": 52.08889,
+       "lon": 5.11028
+      },
+      {
+       "id": "",
+       "lat": 52.37889,
+       "lon": 4.90028
+      }
+     ]
+    }
+   ],
+   "want": false,
+   "why": "in Berlin, following a friend's Dutch train: fetched as before"
+  },
+  {
+   "place": {
+    "lat": 52.5219,
+    "lon": 13.4132
+   },
+   "trips": [
+    {
+     "tripId": "20300107_10:00_de-VBB_100002",
+     "stops": []
+    }
+   ],
+   "want": false,
+   "why": "a trip with no stops known: fetched as before"
+  },
+  {
+   "place": {
+    "lat": 52.08889,
+    "lon": 5.11028
+   },
+   "trips": [],
+   "want": false,
+   "why": "in the Netherlands: as before"
+  },
+  {
+   "place": {
+    "lat": 52.08889,
+    "lon": 5.11028
+   },
+   "trips": [
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stops": [
+      {
+       "id": "de-VBB_de:11000:900100003:2:53",
+       "lat": 52.5219,
+       "lon": 13.4132
+      },
+      {
+       "id": "de-VBB_de:11000:900023201:2:53",
+       "lat": 52.5068,
+       "lon": 13.3323
+      }
+     ]
+    }
+   ],
+   "want": false,
+   "why": "a Berlin board looked at from Utrecht: as before"
+  },
+  {
+   "place": null,
+   "trips": [
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stops": [
+      {
+       "id": "de-VBB_de:11000:900100003:2:53",
+       "lat": 52.5219,
+       "lon": 13.4132
+      },
+      {
+       "id": "de-VBB_de:11000:900023201:2:53",
+       "lat": 52.5068,
+       "lon": 13.3323
+      }
+     ]
+    }
+   ],
+   "want": true,
+   "why": "a Berlin ride, no phone position"
+  },
+  {
+   "place": null,
+   "trips": [
+    {
+     "tripId": "20300107_08:00_de-DELFI_200001",
+     "stops": [
+      {
+       "id": "de-DELFI_000008400058",
+       "lat": 52.37889,
+       "lon": 4.90028
+      },
+      {
+       "id": "at-Railway-Current-Reference-Data-2026_de:11000:900003200:1:51",
+       "lat": 52.5251,
+       "lon": 13.3694
+      }
+     ]
+    }
+   ],
+   "want": false,
+   "why": "the ICE from Amsterdam: as before"
+  },
+  {
+   "place": null,
+   "trips": [],
+   "want": false,
+   "why": "nothing known: as before"
+  }
+ ],
+ "inFeed": [
+  {
+   "tripId": "20300107_10:00_de-VBB_100001",
+   "isTrain": true,
+   "stops": [
+    {
+     "id": "de-VBB_de:11000:900100003:2:53",
+     "lat": 52.5219,
+     "lon": 13.4132
+    },
+    {
+     "id": "de-VBB_de:11000:900023201:2:53",
+     "lat": 52.5068,
+     "lon": 13.3323
+    }
+   ],
+   "want": false,
+   "why": "an S-Bahn in Berlin (its number may be an NS train's too)"
+  },
+  {
+   "tripId": "20300107_10:05_de-VBB_100003",
+   "isTrain": false,
+   "stops": [
+    {
+     "id": "",
+     "lat": 52.5219,
+     "lon": 13.4132
+    },
+    {
+     "id": "",
+     "lat": 52.4991,
+     "lon": 13.418
+    }
+   ],
+   "want": false,
+   "why": "a U-Bahn or bus in Berlin"
+  },
+  {
+   "tripId": "20300107_08:00_nl-OpenOV_300002",
+   "isTrain": true,
+   "stops": [
+    {
+     "id": "",
+     "lat": 52.08889,
+     "lon": 5.11028
+    },
+    {
+     "id": "",
+     "lat": 52.37889,
+     "lon": 4.90028
+    }
+   ],
+   "want": true,
+   "why": "a Dutch train"
+  },
+  {
+   "tripId": "20300107_08:00_be-sncb_400001",
+   "isTrain": true,
+   "stops": [
+    {
+     "id": "be-sncb_S8821006",
+     "lat": 51.2172,
+     "lon": 4.4211
+    },
+    {
+     "id": "be-sncb_8814001",
+     "lat": 50.8357,
+     "lon": 4.3365
+    }
+   ],
+   "want": false,
+   "why": "a Belgian train (as before)"
+  },
+  {
+   "tripId": "20300107_08:00_de-DELFI_200001",
+   "isTrain": true,
+   "stops": [
+    {
+     "id": "de-DELFI_000008400058",
+     "lat": 52.37889,
+     "lon": 4.90028
+    },
+    {
+     "id": "at-Railway-Current-Reference-Data-2026_de:11000:900003200:1:51",
+     "lat": 52.5251,
+     "lon": 13.3694
+    }
+   ],
+   "want": true,
+   "why": "the NS-run ICE from Amsterdam in DELFI: NS knows it in the Netherlands"
+  },
+  {
+   "tripId": "20300107_08:00_de-DELFI_200001",
+   "isTrain": true,
+   "stops": [
+    {
+     "id": "",
+     "lat": 52.3767,
+     "lon": 9.741
+    },
+    {
+     "id": "",
+     "lat": 52.5251,
+     "lon": 13.3694
+    }
+   ],
+   "want": false,
+   "why": "the same ICE, a leg from Hannover: no NS position in Germany"
+  },
+  {
+   "tripId": "20300107_08:00_nl-OpenOV_300001",
+   "isTrain": true,
+   "stops": [
+    {
+     "id": "nl-OpenOV_9000001",
+     "lat": 51.4744,
+     "lon": 6.8519
+    },
+    {
+     "id": "nl-OpenOV_9000002",
+     "lat": 50.943,
+     "lon": 6.9589
+    }
+   ],
+   "want": true,
+   "why": "an OpenOV trip, a leg inside Germany"
+  }
+ ],
+ "railStop": [
+  {
+   "modes": [
+    "SUBWAY"
+   ],
+   "id": "de-VBB_de:11000:900100003::5",
+   "want": true,
+   "why": "a U-Bahn platform of a German station"
+  },
+  {
+   "modes": [
+    "SUBURBAN"
+   ],
+   "id": "de-VBB_de:11000:900100003:2:53",
+   "want": true,
+   "why": "an S-Bahn platform"
+  },
+  {
+   "modes": [
+    "METRO"
+   ],
+   "id": "de-VBB_de:11000:900100003:2:52",
+   "want": true,
+   "why": "the S-Bahn as the v1 map names it"
+  },
+  {
+   "modes": [
+    "REGIONAL_RAIL"
+   ],
+   "id": "de-VBB_de:11000:900100003:1:50",
+   "want": true,
+   "why": "rail, as before"
+  },
+  {
+   "modes": [
+    "BUS"
+   ],
+   "id": "de-VBB_de:11000:900100006::1",
+   "want": false,
+   "why": "a bus stop"
+  },
+  {
+   "modes": [
+    "TRAM"
+   ],
+   "id": "de-VBB_de:11000:900100026::1",
+   "want": false,
+   "why": "a tram stop"
+  },
+  {
+   "modes": [
+    "SUBWAY"
+   ],
+   "id": "nl-OpenOV_stoparea:999001",
+   "want": false,
+   "why": "a Dutch metro stop (made-up id): unchanged"
+  },
+  {
+   "modes": [
+    "METRO"
+   ],
+   "id": "nl-OpenOV_stoparea:999002",
+   "want": false,
+   "why": "a Dutch metro stop (made-up id): unchanged"
+  },
+  {
+   "modes": [
+    "SUBURBAN"
+   ],
+   "id": "pl-Polish-Trains_140106",
+   "want": false,
+   "why": "no DHID: today's handling"
+  },
+  {
+   "modes": [
+    "HIGHSPEED_RAIL"
+   ],
+   "id": "de-DELFI_000008400058",
+   "want": true,
+   "why": "rail, as before"
+  }
+ ],
+ "beforeArrival": [
+  {
+   "arrival": 1500,
+   "isTrain": true,
+   "wakeMetres": 5000,
+   "now": 60,
+   "enabled": true,
+   "want": 1300.0,
+   "why": "a train leg, 5 km wake distance: 200 s before"
+  },
+  {
+   "arrival": 1500,
+   "isTrain": false,
+   "wakeMetres": 2000,
+   "now": 60,
+   "enabled": true,
+   "want": 1300.0,
+   "why": "a bus, 2 km: 200 s before"
+  },
+  {
+   "arrival": 1500,
+   "isTrain": true,
+   "wakeMetres": 1000,
+   "now": 60,
+   "enabled": true,
+   "want": 1380.0,
+   "why": "a short wake distance: at least 2 minutes before"
+  },
+  {
+   "arrival": 1500,
+   "isTrain": true,
+   "wakeMetres": 10000,
+   "now": 60,
+   "enabled": true,
+   "want": 1100.0,
+   "why": "a longer learned distance: 400 s before"
+  },
+  {
+   "arrival": 1500,
+   "isTrain": true,
+   "wakeMetres": 5000,
+   "now": 1269,
+   "enabled": true,
+   "want": 1300.0,
+   "why": "just in time"
+  },
+  {
+   "arrival": 1500,
+   "isTrain": true,
+   "wakeMetres": 5000,
+   "now": 1270,
+   "enabled": true,
+   "want": null,
+   "why": "within 30 s from now: none"
+  },
+  {
+   "arrival": null,
+   "isTrain": true,
+   "wakeMetres": 5000,
+   "now": 60,
+   "enabled": true,
+   "want": null,
+   "why": "no arrival known: none"
+  },
+  {
+   "arrival": 1500,
+   "isTrain": true,
+   "wakeMetres": 5000,
+   "now": 60,
+   "enabled": false,
+   "want": null,
+   "why": "the backup alarm off: none"
+  }
+ ],
+ "chartCap": [
+  {
+   "shortest": null,
+   "german": true,
+   "want": 18000.0,
+   "why": "no trips: five hours, as before"
+  },
+  {
+   "shortest": 3600,
+   "german": true,
+   "want": 18000.0,
+   "why": "a short trip: as before"
+  },
+  {
+   "shortest": 18000,
+   "german": true,
+   "want": 18000.0,
+   "why": "five hours: as before"
+  },
+  {
+   "shortest": 18001,
+   "german": true,
+   "want": 27000.0,
+   "why": "just longer: whole half hours plus the two-hour window"
+  },
+  {
+   "shortest": 25200,
+   "german": true,
+   "want": 32400.0,
+   "why": "Utrecht to Berlin, 7 h"
+  },
+  {
+   "shortest": 27000,
+   "german": true,
+   "want": 34200.0,
+   "why": "7.5 h"
+  },
+  {
+   "shortest": 54000,
+   "german": true,
+   "want": 57600.0,
+   "why": "15 h: at most 16 h"
+  },
+  {
+   "shortest": 28800,
+   "german": false,
+   "want": 18000.0,
+   "why": "a Dutch plan whose shortest trip is 8 h (a night search): five hours, as before"
+  },
+  {
+   "shortest": null,
+   "german": false,
+   "want": 18000.0,
+   "why": "a Dutch plan, no trips: as before"
+  },
+  {
+   "shortest": 3600,
+   "german": false,
+   "want": 18000.0,
+   "why": "a Dutch trip: as before"
+  }
+ ],
+ "liveWords": [
+  {
+   "train": true,
+   "stops": [
+    {
+     "id": "de-VBB_de:11000:900100003:2:53",
+     "lat": 52.5219,
+     "lon": 13.4132
+    },
+    {
+     "id": "de-VBB_de:11000:900023201:2:53",
+     "lat": 52.5068,
+     "lon": 13.3323
+    }
+   ],
+   "german": true,
+   "want": "live times",
+   "why": "a live S-Bahn leg in Berlin: no NS in the words"
+  },
+  {
+   "train": true,
+   "stops": [
+    {
+     "id": "",
+     "lat": 52.08889,
+     "lon": 5.11028
+    },
+    {
+     "id": "",
+     "lat": 52.37889,
+     "lon": 4.90028
+    }
+   ],
+   "german": false,
+   "want": "NS live times",
+   "why": "a live Dutch train: as before"
+  },
+  {
+   "train": true,
+   "stops": [
+    {
+     "id": "be-sncb_S8821006",
+     "lat": 51.2172,
+     "lon": 4.4211
+    },
+    {
+     "id": "be-sncb_8814001",
+     "lat": 50.8357,
+     "lon": 4.3365
+    }
+   ],
+   "german": false,
+   "want": "NS live times",
+   "why": "a live Belgian train: as before"
+  },
+  {
+   "train": true,
+   "stops": [
+    {
+     "id": "de-DELFI_000008400058",
+     "lat": 52.37889,
+     "lon": 4.90028
+    },
+    {
+     "id": "at-Railway-Current-Reference-Data-2026_de:11000:900003200:1:51",
+     "lat": 52.5251,
+     "lon": 13.3694
+    }
+   ],
+   "german": false,
+   "want": "NS live times",
+   "why": "Amsterdam to Berlin: the Dutch side counts, as before"
+  },
+  {
+   "train": true,
+   "stops": [],
+   "german": false,
+   "want": "NS live times",
+   "why": "no stops known: as before"
+  },
+  {
+   "train": false,
+   "stops": [
+    {
+     "id": "",
+     "lat": 52.5219,
+     "lon": 13.4132
+    },
+    {
+     "id": "",
+     "lat": 52.4991,
+     "lon": 13.418
+    }
+   ],
+   "german": true,
+   "want": "live times",
+   "why": "a live bus in Berlin"
+  },
+  {
+   "train": false,
+   "stops": [
+    {
+     "id": "",
+     "lat": 52.08889,
+     "lon": 5.11028
+    },
+    {
+     "id": "",
+     "lat": 52.37889,
+     "lon": 4.90028
+    }
+   ],
+   "german": false,
+   "want": "live times",
+   "why": "a live Dutch bus: as before"
+  }
+ ],
+ "nearKey": [
+  {
+   "id": "de-VBB_de:11000:900100003::5",
+   "parentId": "de-VBB_de:11000:900100003",
+   "modes": [
+    "SUBWAY"
+   ],
+   "want": "de:11000:900100003",
+   "why": "a U-Bahn platform: its station"
+  },
+  {
+   "id": "de-VBB_de:11000:900100003:2:53",
+   "parentId": "de-VBB_de:11000:900100003",
+   "modes": [
+    "SUBURBAN"
+   ],
+   "want": "de:11000:900100003",
+   "why": "an S-Bahn platform of the same station: the same key"
+  },
+  {
+   "id": "de-VBB_de:11000:900100003:1:50",
+   "parentId": "de-VBB_de:11000:900100003",
+   "modes": [
+    "REGIONAL_RAIL"
+   ],
+   "want": "de:11000:900100003",
+   "why": "its RE platform: the same key"
+  },
+  {
+   "id": "de-DELFI_de:11000:900100003:1:50",
+   "parentId": "de-DELFI_de:11000:900100003",
+   "modes": [
+    "REGIONAL_RAIL"
+   ],
+   "want": "de:11000:900100003",
+   "why": "the DELFI copy: the same key"
+  },
+  {
+   "id": "at-Railway-Current-Reference-Data-2026_de:11000:900003200:1:51",
+   "parentId": null,
+   "modes": [
+    "HIGHSPEED_RAIL"
+   ],
+   "want": "de:11000:900003200",
+   "why": "Berlin Hbf in an Austrian feed, no parent: its DHID"
+  },
+  {
+   "id": "de-VBB_de:11000:900100026::1",
+   "parentId": null,
+   "modes": [
+    "TRAM"
+   ],
+   "want": "de-VBB_de:11000:900100026::1",
+   "why": "a tram stop: its own id, as before"
+  },
+  {
+   "id": "de-VBB_de:11000:900100006::1",
+   "parentId": null,
+   "modes": [
+    "BUS"
+   ],
+   "want": "de-VBB_de:11000:900100006::1",
+   "why": "a bus stop: its own id, as before"
+  },
+  {
+   "id": "nl-OpenOV_9100001",
+   "parentId": "nl-OpenOV_stoparea:999001",
+   "modes": [
+    "SUBWAY"
+   ],
+   "want": "nl-OpenOV_9100001",
+   "why": "a Dutch metro platform (made-up ids): its own id, as before"
+  },
+  {
+   "id": "nl-OpenOV_9100002",
+   "parentId": "nl-OpenOV_stoparea:999003",
+   "modes": [
+    "REGIONAL_RAIL"
+   ],
+   "want": "nl-OpenOV_stoparea:999003",
+   "why": "a Dutch rail platform (made-up ids): its parent, as before"
+  },
+  {
+   "id": "de-DELFI_000008400058",
+   "parentId": null,
+   "modes": [
+    "HIGHSPEED_RAIL"
+   ],
+   "want": "de-DELFI_000008400058",
+   "why": "a Dutch station with no parent: its own id, as before"
+  },
+  {
+   "id": "pl-Polish-Trains_140106",
+   "parentId": null,
+   "modes": [
+    "SUBURBAN"
+   ],
+   "want": "pl-Polish-Trains_140106",
+   "why": "no DHID: its own id, as before"
+  }
+ ]
+}

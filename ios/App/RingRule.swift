@@ -126,6 +126,48 @@ enum RingRule {
         }
     }
 
+    // MARK: (0.57.0, Berlin) the time ring before a German stop
+
+    /// The least it rings before the arrival.
+    static let beforeLeadMin: TimeInterval = 120
+    /// The speeds the lead is worked out with: the wake distance at 25 m/s on a train, 10 m/s on a bus.
+    static let beforeTrainSpeed: Double = 25
+    static let beforeBusSpeed: Double = 10
+    /// Not within this of now (it would ring at once on a time that is already as good as here).
+    static let beforeMinAhead: TimeInterval = 30
+    /// The planned ride's arrival counts only when that ride leaves within this of the leg's start (the re-plan's own
+    /// window, `TripManager.refreshEta`).
+    static let beforePlannedWindow: TimeInterval = 40 * 60
+
+    /// When the time ring goes before the arrival: `arrival − max(120 s, wake metres / speed)`, only if that is more than
+    /// 30 s from now; nil when off or with no arrival. Byte for byte Android's `WakeRules.backupAt` (the backup Android
+    /// rings before the arrival), docs/germany-vectors.json `beforeArrival`. Times in seconds.
+    static func beforeArrival(arrival: Double?, isTrain: Bool, wakeMetres: Double, now: Double, enabled: Bool) -> Double? {
+        guard enabled, let a = arrival, a.isFinite else { return nil }
+        let lead: Double = max(beforeLeadMin, wakeMetres / (isTrain ? beforeTrainSpeed : beforeBusSpeed))
+        let at: Double = a - lead
+        return at > now + beforeMinAhead ? at : nil
+    }
+
+    /// (0.57.0) Whether, and when, the time ring before the stop is armed on this leg: underground (the U-Bahn) there is
+    /// no GPS and no vehicle feed, so without it the first ring would be the backup 3 minutes after the arrival. Only:
+    /// - for a plainly German wake stop (`german`): Dutch and Belgian stops never get it;
+    /// - while the leg's wake-up is armed (`sleeping`, not a quiet leg, a leg, not while a leg begins: `backupHold`);
+    /// - with the leg's backup on (`on`: `setBackup` with anything but off; a ring, a stop and the trip's end set it off).
+    /// The arrival is the backup's own (`arrival`: the live or re-planned time); with none, the planned ride's (`planned`),
+    /// only when that ride leaves (`plannedDeparture`) within 40 minutes of the leg's start. For the same arrival it is
+    /// always at least 300 s before the backup (180 s after the arrival), so it never rings later than that.
+    static func beforeStop(german: Bool, sleeping: Bool, quietLeg: Bool, hasLeg: Bool, backupHold: Bool, on: Bool,
+                           arrival: Date?, planned: Date?, plannedDeparture: Date?, legStart: Date,
+                           isTrain: Bool, wakeMetres: Double, now: Date) -> Date? {
+        guard german, sleeping, !quietLeg, hasLeg, !backupHold, on else { return nil }
+        var a: Date? = arrival
+        if a == nil, let p = planned, let d = plannedDeparture, abs(d.timeIntervalSince(legStart)) < beforePlannedWindow { a = p }
+        guard let t = beforeArrival(arrival: a?.timeIntervalSince1970, isTrain: isTrain, wakeMetres: wakeMetres,
+                                    now: now.timeIntervalSince1970, enabled: true) else { return nil }
+        return Date(timeIntervalSince1970: t)
+    }
+
     /// The backup's notification makes a sound (it's what rings if iOS stopped the app): unless it would only vibrate,
     /// or "Out loud if I don't stop it" is on.
     static func backupSound(headphonesOnly: Bool, headphonesIn: Bool, loudThisRide: Bool, outLoudLater: Bool) -> Bool {

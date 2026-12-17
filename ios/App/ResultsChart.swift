@@ -17,6 +17,17 @@ enum ResultsChart {
     static let minChange: Double = 14
     /// (0.53.2) The longest track: rows hold whole trips, so a long one widens it (at most five hours).
     static let maxSpan: Double = 18000
+    /// (0.57.0) The most the track grows to for a long trip to or from Germany (Utrecht to Berlin takes 7 to 7.5 hours).
+    static let longestSpan: Double = 57600
+
+    /// (0.57.0) The longest track for this answer: `maxSpan` (five hours) as before, unless the Plan's from or to is plainly
+    /// German (`german`) and even its shortest trip (`shortest`: the least arrive − start) is longer; then whole half
+    /// hours of that plus the two-hour window, at most 16 hours. A Dutch plan keeps five hours, whatever its trips.
+    static func cap(shortest: Double?, german: Bool) -> Double {
+        guard german, let s = shortest, s > maxSpan else { return maxSpan }
+        return min(longestSpan, (s / tick).rounded(.up) * tick + window)
+    }
+
     /// (0.53.2) Room right of the track for the arrival flag ("15:50" at the end of each bar).
     static let capRoom: Double = 52
 
@@ -142,18 +153,19 @@ enum ResultsChart {
     /// it's there within `maxSpan`), the best one and one per first line first, the rest by when they're there
     /// (`TripVariety.pick`); by when they leave.
     /// (travel S8a) `open`: whether a trip can still be taken, as the Plan frame says; nil: `catchable` at `now`.
+    /// (0.57.0) `cap`: the longest track (`cap(shortest:german:)`); `maxSpan` as before.
     static func rows(_ trips: [Trip], start: Double, now: Double, best: String? = nil, max mx: Int = maxRows,
-                     open: ((Trip) -> Bool)? = nil) -> [Trip] {
-        let inWin: [Trip] = trips.filter { $0.start >= start && $0.depart < start + window && $0.arrive <= start + maxSpan }
+                     open: ((Trip) -> Bool)? = nil, cap: Double = maxSpan) -> [Trip] {
+        let inWin: [Trip] = trips.filter { $0.start >= start && $0.depart < start + window && $0.arrive <= start + cap }
         return TripVariety.pick(inWin, now: now, best: best, max: mx, open: open)
     }
 
     /// (0.53.2) The track's time for these rows: to the half hour after the last one is there, at least two hours, at
     /// most `maxSpan`.
-    static func span(_ rows: [Trip], start: Double) -> Double {
+    static func span(_ rows: [Trip], start: Double, cap: Double = maxSpan) -> Double {
         guard let end = rows.map(\.arrive).max() else { return window }
         let s: Double = ((end - start) / tick).rounded(.up) * tick
-        return min(maxSpan, max(window, s))
+        return min(cap, max(window, s))
     }
 
     /// (0.53.2) Points per second on a chart `width` wide showing `span` (the flag's room kept free on the right).

@@ -67,6 +67,7 @@ enum Country: String, Equatable, Sendable {
             return n.isEmpty ? nil : "be:" + n
         }
         if c == .other { return nil }
+        if german(id: id, lat: lat, lon: lon) { return nil }    // (0.57.0) plainly German: no NS lookup there
         return ns(id, name)
     }
 
@@ -108,5 +109,78 @@ enum Country: String, Equatable, Sendable {
             j = i
         }
         return inside
+    }
+}
+
+// MARK: Germany (Berlin build, iOS 0.57.0)
+
+/// (0.57.0) "Plainly German", BESIDE `of` (which is unchanged: a German stop is still `.nl` or `.other` there, so every
+/// Dutch and Belgian answer stays as it was). Every new German branch asks this; anything not plainly German keeps
+/// today's handling. The same rule on Android (`Country.kt`), checked on docs/germany-vectors.json.
+///
+/// In this order:
+///  1. A UIC number in the id decides: German only when it starts with 80 (84 Dutch, 88 Belgian, others not German).
+///  2. A Belgian feed (`be-…`), or a position inside Belgium's outline (`inBelgium`): never German, so anything `of`
+///     calls Belgian never is.
+///  3. Where it is, when known: inside `germanyOutline` (drawn some kilometres inside the Dutch and Belgian borders, so a
+///     Dutch stop never turns German; Emden, Aachen and Gronau keep today's handling).
+///  4. No position: a German DHID in the id (`de:11000:900100003`, `StopRail.germanStation`).
+/// The `de-` feed prefix alone never counts (Amsterdam Centraal is `de-DELFI_000008400058`).
+extension Country {
+    /// Germany, roughly, as (lat, lon): inside the Dutch and Belgian borders by some kilometres, generous elsewhere.
+    static let germanyOutline: [(Double, Double)] = [
+        (54.95, 8.20), (54.82, 8.60), (54.80, 9.80), (54.55, 11.30), (54.75, 13.40), (54.25, 14.00),
+        (53.90, 14.20), (53.30, 14.35), (52.85, 14.10), (52.35, 14.58), (52.00, 14.70), (51.55, 14.70),
+        (51.15, 15.05), (51.00, 14.85), (50.85, 14.30), (50.70, 13.60), (50.45, 12.95), (50.40, 12.30),
+        (50.25, 12.05), (50.05, 12.25), (49.75, 12.45), (49.40, 12.70), (49.15, 13.10), (48.80, 13.60),
+        (48.60, 13.40), (48.25, 12.95), (47.92, 12.85), (47.75, 12.20), (47.60, 11.00), (47.55, 10.20),
+        (47.70, 9.60), (47.75, 9.00), (47.65, 7.70), (48.10, 7.70), (48.60, 7.90), (49.00, 8.25),
+        (49.08, 7.95), (49.20, 7.05), (49.30, 6.70), (49.50, 6.55), (49.85, 6.60), (50.30, 6.50),
+        (50.55, 6.40), (50.80, 6.25), (51.00, 6.30), (51.25, 6.40), (51.55, 6.45), (51.80, 6.65),
+        (51.95, 7.05), (52.10, 7.35), (53.70, 7.35),
+    ]
+
+    /// Inside `germanyOutline` (a box first, then the even-odd rule).
+    static func inGermany(lat: Double, lon: Double) -> Bool {
+        guard (47.2...55.1).contains(lat), (5.8...15.1).contains(lon) else { return false }
+        var inside = false
+        var j: Int = germanyOutline.count - 1
+        for i in germanyOutline.indices {
+            let (yi, xi) = germanyOutline[i]
+            let (yj, xj) = germanyOutline[j]
+            if (yi > lat) != (yj > lat) {
+                let x: Double = xj + (lat - yj) / (yi - yj) * (xi - xj)
+                if lon < x { inside.toggle() }
+            }
+            j = i
+        }
+        return inside
+    }
+
+    /// A plainly German stop (see the extension).
+    static func german(id: String, lat: Double?, lon: Double?) -> Bool {
+        if let u = uic(id) { return u.hasPrefix("80") }
+        if id.hasPrefix("be-") { return false }
+        if let la = lat, let lo = lon {
+            if inBelgium(lat: la, lon: lo) { return false }
+            return inGermany(lat: la, lon: lo)
+        }
+        return StopRail.germanStation(id) != nil
+    }
+
+    /// Every stop plainly German (none: false). The mirror of `onlyBelgium`.
+    static func onlyGermany(_ stops: [(id: String, lat: Double?, lon: Double?)]) -> Bool {
+        !stops.isEmpty && stops.allSatisfy { german(id: $0.id, lat: $0.lat, lon: $0.lon) }
+    }
+
+    /// Belgian (as before) or plainly German: no OV-chipkaart check-out there.
+    static func abroad(id: String, lat: Double?, lon: Double?) -> Bool {
+        of(id: id, lat: lat, lon: lon) == .be || german(id: id, lat: lat, lon: lon)
+    }
+
+    /// Every stop Belgian (as before) or every stop plainly German: the Dutch rules (student OV, NS's money back) don't
+    /// apply. A trip mixing Belgium and Germany, or with a Dutch stop, keeps today's handling.
+    static func allAbroad(_ stops: [(id: String, lat: Double?, lon: Double?)]) -> Bool {
+        onlyBelgium(stops) || onlyGermany(stops)
     }
 }
