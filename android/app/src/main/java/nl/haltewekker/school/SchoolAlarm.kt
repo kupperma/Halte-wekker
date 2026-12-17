@@ -210,6 +210,8 @@ object SchoolAlarm {
         _note.value = SchoolPlan.note(prof.schedule, classes.isEmpty(), picked, allowed)
         tell(c, r.added, oldNext, now)
         Works.early(c, next(now)?.takeIf { it.alarmSet }?.alarm)
+        // (0.23.2, power P3 2.5) the plan job's pace by the next class (any, a skipped day's too: hourly the sooner)
+        Works.pace(c, classes.values.map { it.start }.filter { it > now }.minOrNull()?.let { it - now })
         // (0.10.14, iOS 0.42.18) "Leave now" for the next school day's ride
         _week.value.firstOrNull { (it.leave ?: 0.0) > now && !it.rang(now) && it.trip != null }?.let { p -> LeaveNow.arm(c, p.day, p.trip!!) }
         MorningCheckStore.tick(c)                           // (0.21.13) the morning trip check, once, when it's time
