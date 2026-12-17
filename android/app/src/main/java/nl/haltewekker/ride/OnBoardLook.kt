@@ -5,6 +5,7 @@ import nl.haltewekker.core.GeoPoint
 import nl.haltewekker.data.Ride
 import nl.haltewekker.data.Transit
 import nl.haltewekker.live.LiveFeeds
+import nl.haltewekker.live.LiveNeed
 import nl.haltewekker.live.RealPositions
 import nl.haltewekker.match.ChooseGPS
 import nl.haltewekker.match.Fix
@@ -65,14 +66,17 @@ class OnBoardLook {
             MapPiece(it.tripId, it.line, it.isTrain, it.realTime, TimedPiece(it.departure, it.arrival, it.path))
         })
         val ns = HashSet<String>()
-        if (realPositions) {
+        // (Berlin, 0.24.0) each trip with what is known of it (the leg's stops, else where its path runs): you and every
+        // trip around you in Germany, nothing to fetch (`LiveNeed.skipFeeds`); a German one never takes an NS position
+        val known = tracks.associate { t -> t.tripId to (if (leg != null && t.tripId == leg.tripId) LiveNeed.stops(leg) else LiveNeed.pathStops(t.pieces.map { it.path })) }
+        if (realPositions && !LiveNeed.skipFeeds(c, tracks.map { LiveNeed.Asked(it.tripId, known[it.tripId].orEmpty()) })) {
             val buses = LiveFeeds.busFixes()
             val trainFixes = if (leg?.isTrain == true || trainsGPS) LiveFeeds.trainFixes() else emptyMap()
             val legNum = leg?.let { RealPositions.trainNumber(it.num) }
             tracks = tracks.map { t ->
                 val num = if (t.tripId == leg?.tripId) legNum else if (trainsGPS && t.isTrain) trainNumbers[t.tripId] else null
                 val f = RealPositions.usable(buses, t.tripId, now, RealPositions.MATCH_FRESH)
-                    ?: num?.let { n -> trainFixes[n]?.let { RealPositions.usable(it, t.tripId, now, RealPositions.MATCH_FRESH) } }?.also { ns.add(t.tripId) }
+                    ?: num?.let { n -> trainFixes[n]?.let { RealPositions.usable(it, t.tripId, now, RealPositions.MATCH_FRESH, known[t.tripId].orEmpty()) } }?.also { ns.add(t.tripId) }
                 if (f != null) t.copy(gps = VehicleGPS(f)) else t
             }
         }

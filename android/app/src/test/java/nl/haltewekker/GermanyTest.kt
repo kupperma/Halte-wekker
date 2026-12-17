@@ -117,6 +117,39 @@ class GermanyTest {
         for (c in cases("nearKey")) assertEquals(c.toString(), c.s("want"), StopRail.nearKey(c.s("id")!!, c.s("parentId"), modes(c)))
     }
 
+    /**
+     * (B8) Alexanderplatz's platforms (a trimmed public /v1/map/stops answer: U-Bahn, S-Bahn and RE in two feeds, trams,
+     * buses): one "Station", asked by a real id, in the stops around you and in the setup's choices.
+     */
+    @Test fun berlinStationIsOneStation() {
+        val body = String(Fx.resource("map-stops-alexanderplatz.json"))
+        val here = GeoPoint(52.5219, 13.4132)
+        val near = nl.haltewekker.data.TransitParse.parseNearStops(body, here)!!
+        val rail = near.filter { it.rail }
+        assertEquals(rail.toString(), 1, rail.size)
+        assertEquals("de-VBB_de:11000:900100003", rail[0].id)
+        assertEquals("S+U Alexanderplatz Bhf (Berlin)", rail[0].name)
+        // no platform of it on its own (the VBB U-/S-Bahn platforms, the DELFI copies of its RE platforms)
+        assertEquals(1, near.count { it.name == "S+U Alexanderplatz Bhf (Berlin)" })
+        assertTrue(near.none { it.id.startsWith("de-DELFI_de:11000:900100003") })
+        // trams and buses: each stop as before
+        assertTrue(near.any { it.id == "de-VBB_de:11000:900100026::1" && !it.rail })
+        val groups = nl.haltewekker.travel.Nearby.groups(near.map { nl.haltewekker.travel.Nearby.Stop(it.id, it.name, it.lat, it.lon, it.rail, it.meters) }, 1000.0)
+        assertEquals(1, groups.count { it.rail })
+        val choices = nl.haltewekker.data.TransitParse.stopChoices(body, here, limit = 20)!!
+        assertEquals(1, choices.count { it.name == "S+U Alexanderplatz Bhf (Berlin)" })
+        assertTrue(choices.first { it.name == "S+U Alexanderplatz Bhf (Berlin)" }.rail)
+    }
+
+    /** (B11) A German RE or ICE on the map: drawn by its times (no NS position); a Dutch one: NS's own dots, as before. */
+    @Test fun germanRailByItsTimes() {
+        assertTrue(LiveNeed.germanRail(true, GeoPoint(52.5251, 13.3694)))
+        assertFalse(LiveNeed.germanRail(true, GeoPoint(52.08889, 5.11028)))
+        assertFalse(LiveNeed.germanRail(true, GeoPoint(53.1844, 7.19937)))
+        assertFalse(LiveNeed.germanRail(false, GeoPoint(52.5251, 13.3694)))
+        assertFalse(LiveNeed.germanRail(true, null))
+    }
+
     /** The backup before the stop (iOS's new time ring is the same rule): `WakeRules.backupAt` on the vectors. */
     @Test fun beforeArrival() {
         for (c in cases("beforeArrival")) {

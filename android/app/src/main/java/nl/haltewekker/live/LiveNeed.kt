@@ -37,8 +37,21 @@ object LiveNeed {
     fun inFeed(tripId: String, isTrain: Boolean, stops: List<CountryStop>): Boolean =
         RealPositions.key(tripId) != null || (isTrain && nsEligible(tripId, stops))
 
+    /**
+     * (B11) A rail ride (RE, ICE, night train) whose place now, by its times, is plainly German: NS has no position of it,
+     * so the map draws it by its times and the dock can offer it, as a bus. A Dutch place: as before (NS's own dots).
+     */
+    fun germanRail(rail: Boolean, at: GeoPoint?): Boolean = rail && at != null && Country.german("", at.lat, at.lon)
+
     /** A ride's from and to as the rules take them (only `from` has an id on a `Ride`). */
     fun stops(r: nl.haltewekker.data.Ride): List<CountryStop> = stops(r.from, r.to, r.fromId)
+
+    /** A map trip's known stops: where its drawn path starts and where it ends (no ids). */
+    fun pathStops(paths: List<List<GeoPoint>>): List<CountryStop> {
+        val a = paths.firstOrNull { it.isNotEmpty() }?.first() ?: return emptyList()
+        val b = paths.lastOrNull { it.isNotEmpty() }!!.last()
+        return listOf(CountryStop("", a.lat, a.lon), CountryStop("", b.lat, b.lon))
+    }
 
     /** A leg's from and to as the rules take them. */
     fun stops(from: GeoPoint?, to: GeoPoint?, fromId: String = "", toId: String = ""): List<CountryStop> =

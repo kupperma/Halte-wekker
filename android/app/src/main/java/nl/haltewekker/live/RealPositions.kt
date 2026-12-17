@@ -213,8 +213,11 @@ object RealPositions {
      * positions off", "train 3540 not in ns positions", "no ovapi match for trip_id …: not started yet, starts 24:10",
      * "fix 240 s old"; null: none of these. `number`: its train number when it's a train.
      */
-    fun noGPSReason(enabled: Boolean, tripId: String, number: Int?, buses: Map<String, GPSFix>, trains: Map<Int, GPSFix>, now: Double): String? {
+    fun noGPSReason(enabled: Boolean, tripId: String, number: Int?, buses: Map<String, GPSFix>, trains: Map<Int, GPSFix>, now: Double,
+                    stops: List<nl.haltewekker.core.CountryStop> = emptyList()): String? {
         if (!enabled) return "real positions off"
+        // (Berlin, 0.24.0) a train in Germany: NS has none of its positions (no number, no place in the line)
+        if (number != null && key(tripId) == null && nl.haltewekker.core.Country.onlyGermany(stops)) return "a train in Germany: no live positions"
         if (number != null) {
             if (trains.isEmpty()) return "ns positions not in"
             val f = trains[number] ?: return "train $number not in ns positions"
@@ -264,9 +267,16 @@ object RealPositions {
         return usable(f, tripId, now, fresh)
     }
 
-    fun usable(f: GPSFix, tripId: String, now: Double, fresh: Double = FRESH): GPSFix? {
+    /**
+     * A fix fresh enough for the trip, of its service day. (Berlin, 0.24.0) `stops`: the leg's from and to, passed where
+     * the fix is NS's by train number, so a German leg never takes a Dutch train's position (`LiveNeed.nsEligible`); none
+     * (OVapi's by its key): as before.
+     */
+    fun usable(f: GPSFix, tripId: String, now: Double, fresh: Double = FRESH,
+               stops: List<nl.haltewekker.core.CountryStop> = emptyList()): GPSFix? {
         // (0.10.13) a Belgian train (SNCB's feed): NS's positions by number aren't its own; it goes by its times
-        if (nl.haltewekker.core.Country.belgianTrip(tripId)) return null
+        // (Berlin) nor a leg in Germany (its numbers are NS numbers too)
+        if (!LiveNeed.nsEligible(tripId, stops)) return null
         val age = now - f.at
         if (age > fresh || age < -60) return null
         val tripDay = serviceDate(tripId)

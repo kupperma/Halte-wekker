@@ -178,8 +178,13 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
             val got = Transit.vehicles(a, c, back = 60.0, ahead = 240.0)
             if (got.isNotEmpty() || segments.isEmpty()) { segments = got; segmentsAt = now; segmentsBox = a to c }
         }
-        val buses = if (realPositions) LiveFeeds.busFixes() else emptyMap()
-        val trains = if (realPositions) LiveFeeds.trainFixes() else emptyMap()
+        // (Berlin, 0.24.0) a map of Germany with only German trips in it: in neither feed, so no download (`LiveNeed`); its
+        // trains go by their times
+        val centre = GeoPoint((sw.lat + ne.lat) / 2, (sw.lon + ne.lon) / 2)
+        val skip = realPositions && nl.haltewekker.live.LiveNeed.skipFeeds(centre,
+            segments.distinctBy { it.tripId }.map { nl.haltewekker.live.LiveNeed.Asked(it.tripId, nl.haltewekker.live.LiveNeed.pathStops(listOf(it.path))) })
+        val buses = if (realPositions && !skip) LiveFeeds.busFixes() else emptyMap()
+        val trains = if (realPositions && !skip) LiveFeeds.trainFixes() else emptyMap()
         place(buses, trains, sw, ne)
     }
 
@@ -200,11 +205,14 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
         for ((_, segs) in segments.groupBy { it.tripId }) {
             if (own != null && segs.first().tripId == own.tripId) continue
             val s = segs.firstOrNull { it.position(now) != null } ?: segs.first()
-            if (s.isTrain && RealPositions.isRail(s.mode)) continue      // trains: NS's own positions below
+            // trains: NS's own positions below; (Berlin, 0.24.0, B11) a German rail ride (RE, ICE, night train) has none, so
+            // it is drawn by its times here, as a bus, whatever NS has (and can be offered by the dock)
+            val germanRail = nl.haltewekker.live.LiveNeed.germanRail(s.isTrain && RealPositions.isRail(s.mode), s.position(now))
+            if (s.isTrain && RealPositions.isRail(s.mode) && !germanRail) continue
             val fix = RealPositions.usable(buses, s.tripId, now)
             val p = fix?.point ?: s.position(now) ?: continue
             if (p.lat < sw.lat || p.lat > ne.lat || p.lon < sw.lon || p.lon > ne.lon) continue
-            out.add(MapDot(s.tripId, p, Tokens.light.kind(s.kind).toArgb(), s.line))
+            out.add(MapDot(s.tripId, p, Tokens.light.kind(s.kind).toArgb(), if (germanRail) TransitParse.trainLabel(s.line) else s.line))
             near.add(Triple(nl.haltewekker.travel.BoardAsk.Vehicle(s.tripId, s.line, s.isTrain), p, s.toName))
         }
         val distinct = out.distinctBy { it.id }.toMutableList()
@@ -279,7 +287,9 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
         // (0.21.17) its positions whatever the map's zoom (the map's own vehicles fetch them only zoomed in); each feed
         // at most every 30 s with its ETag, as before
         val pm = getApplication<Application>().getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
-        if (FocusPick.fetchFeed(realPositions, true, pm?.isPowerSaveMode == true)) {
+        // (Berlin, 0.24.0) a ride in Germany is in neither feed: no download
+        if (FocusPick.fetchFeed(realPositions, true, pm?.isPowerSaveMode == true) &&
+            !nl.haltewekker.live.LiveNeed.skipFeeds(null, listOf(nl.haltewekker.live.LiveNeed.Asked(ride.tripId, nl.haltewekker.live.LiveNeed.stops(ride))))) {
             if (ride.isTrain) LiveFeeds.trainFixes() else LiveFeeds.busFixes()
         }
         if (ride.tripId == focusTripId && now - focusTripAt < 30) return
@@ -297,13 +307,16 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
         val gps = if (!realPositions) null else if (train) {
             feed = "ns"
             val n = RealPositions.trainNumber(ride.num.ifEmpty { t.num })
+            // (Berlin, 0.24.0) never a Dutch train's position on a ride in Germany (its number is an NS number too); only
+            // that veto here, so Dutch and Belgian rides keep today's answer
             n?.let { LiveFeeds.trains[it] }?.takeIf { now - it.at <= RealPositions.FRESH }
+                ?.takeIf { !nl.haltewekker.core.Country.onlyGermany(nl.haltewekker.live.LiveNeed.stops(ride)) }
         } else RealPositions.usable(LiveFeeds.buses.fixes, ride.tripId, now)
         val mine = if (onBoard) null else nl.haltewekker.live.WaitVehicle.mine(t, ride.from, ride.fromStop)
         val placed = placer.place(t, ride.tripId, ride.line, train, mine, if (onBoard) null else ride.departure, focusTripAt, now, gps, feed,
             if (onBoard) meFix else null, estimated) {
                 RealPositions.noGPSReason(realPositions, ride.tripId, if (train) RealPositions.trainNumber(ride.num.ifEmpty { t.num }) else null,
-                    LiveFeeds.buses.fixes, LiveFeeds.trains, now)
+                    LiveFeeds.buses.fixes, LiveFeeds.trains, now, nl.haltewekker.live.LiveNeed.stops(ride))
             }
         val label = if (train) TransitParse.trainLabel(ride.name.ifEmpty { ride.line }) else ride.line
         val why = if (onBoard) null else reason(ride, t, train, placed.shown.source, realPositions, now, mine == 0)
@@ -319,7 +332,8 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
             val pm = getApplication<Application>().getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
             val key = RealPositions.key(ride.tripId)
             val rail = train && key == null
-            val inFeed = key != null || (train && !nl.haltewekker.core.Country.belgianTrip(ride.tripId))
+            // (Berlin, 0.24.0) a German train is in no feed: "Not a GPS train", never "No GPS from this train"
+            val inFeed = nl.haltewekker.live.LiveNeed.inFeed(ride.tripId, train, nl.haltewekker.live.LiveNeed.stops(ride))
             val h = if (rail) LiveFeeds.trainHealth() else LiveFeeds.busHealth()
             val first = t.stops.firstOrNull()?.let { it.departure ?: it.arrival } ?: RealPositions.startTime(ride.tripId)?.first
             nl.haltewekker.live.LiveReason.pick(nl.haltewekker.live.LiveReason.Input(realPositions && pm?.isPowerSaveMode != true, inFeed,

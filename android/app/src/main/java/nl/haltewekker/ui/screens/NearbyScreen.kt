@@ -355,11 +355,14 @@ private fun StopSheet(s: Shown, store: NearbyStore, w: Nearby.Window, now: Doubl
     val tk = DS.t
     nl.haltewekker.ui.WhileShown(s.group.id, trips.size, tk) {    // (0.23.1, power P2) only on screen; at once when back
         while (true) {
-            val buses = try { LiveFeeds.busFixes() } catch (_: Exception) { emptyMap() }
-            val trains = if (trips.any { it.first.isTrain }) try { LiveFeeds.trainFixes() } catch (_: Exception) { emptyMap() } else emptyMap()
+            // (Berlin, 0.24.0) a stop in Germany whose next rides are all German: in neither feed, so no download
+            val skip = nl.haltewekker.live.LiveNeed.skipFeeds(nl.haltewekker.core.GeoPoint(s.group.lat, s.group.lon),
+                idx.take(3).map { i -> trips[i].first.let { nl.haltewekker.live.LiveNeed.Asked(it.tripId, nl.haltewekker.live.LiveNeed.stops(it)) } })
+            val buses = if (skip) emptyMap() else try { LiveFeeds.busFixes() } catch (_: Exception) { emptyMap() }
+            val trains = if (!skip && trips.any { it.first.isTrain }) try { LiveFeeds.trainFixes() } catch (_: Exception) { emptyMap() } else emptyMap()
             vehicles.value = idx.take(3).mapNotNull { i ->
                 val f = trips[i].first
-                val g = if (f.isTrain) RealPositions.trainNumber(f.num)?.let { trains[it] }?.let { RealPositions.usable(it, f.tripId, Iso.now()) }
+                val g = if (f.isTrain) RealPositions.trainNumber(f.num)?.let { trains[it] }?.let { RealPositions.usable(it, f.tripId, Iso.now(), stops = nl.haltewekker.live.LiveNeed.stops(f)) }
                     else RealPositions.usable(buses, f.tripId, Iso.now())
                 g?.let { it.point to tk.kind(f.kind).toArgb() }
             }
@@ -446,7 +449,7 @@ private fun OnTheLine(trips: List<DoorTrip>, now: Double) {
     val trains = LiveFeeds.trains
     trips.forEach { t ->
         val f = t.first
-        val g = if (f.isTrain) RealPositions.trainNumber(f.num)?.let { trains[it] }?.let { RealPositions.usable(it, f.tripId, now) } else RealPositions.usable(buses, f.tripId, now)
+        val g = if (f.isTrain) RealPositions.trainNumber(f.num)?.let { trains[it] }?.let { RealPositions.usable(it, f.tripId, now, stops = nl.haltewekker.live.LiveNeed.stops(f)) } else RealPositions.usable(buses, f.tripId, now)
         val mins = ((f.departure - now) / 60).roundToInt()
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             RidePill(f)

@@ -157,11 +157,14 @@ private suspend fun pickRows(context: android.content.Context, s: RideState): Li
     val now = Iso.now()
     val d = 0.01
     val segs = Transit.vehicles(GeoPoint(me.lat - d, me.lon - d * 1.6), GeoPoint(me.lat + d, me.lon + d * 1.6), back = 60.0, ahead = 240.0)
-    val buses = LiveFeeds.busFixes()
+    // (Berlin, 0.24.0) you and every trip around you in Germany: none is in OVapi's feed, so no download
+    val skip = nl.haltewekker.live.LiveNeed.skipFeeds(me, segs.distinctBy { it.tripId }.map { nl.haltewekker.live.LiveNeed.Asked(it.tripId, nl.haltewekker.live.LiveNeed.pathStops(listOf(it.path))) })
+    val buses = if (skip) emptyMap() else LiveFeeds.busFixes()
     val rows = ArrayList<RidePick.Row>()
     for ((id, list) in segs.groupBy { it.tripId }) {
         val seg = list.firstOrNull { it.position(now) != null } ?: list.first()
-        if (seg.isTrain && RealPositions.isRail(seg.mode)) continue          // NS trains: no trip of theirs to pick
+        // NS trains: no trip of theirs to pick; (Berlin, B11) a German rail ride (RE, ICE) has no NS position: a row by its times
+        if (seg.isTrain && RealPositions.isRail(seg.mode) && !nl.haltewekker.live.LiveNeed.germanRail(true, seg.position(now))) continue
         val fix = RealPositions.usable(buses, id, now)
         val p = fix?.point ?: seg.position(now)
         val m = p?.let { Geo.metres(me, it) }
