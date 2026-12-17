@@ -278,8 +278,24 @@ struct DockLineView: View {
             }
         }
         .padding(.horizontal, 6)
-        .onAppear { if !reduceMotion { bob = true; breathe = true } }
-        .onChange(of: reduceMotion) { _, r in bob = !r; breathe = !r }
+        // (power P3, 2.8, D3) the ring and the bob move for a few seconds each time the walker's state starts or
+        // changes (ready, walking, waiting at the stop), then stay still: a still ring says ready or waiting, the
+        // walking figure says walking, as with Reduce Motion (`CalmMotion`)
+        .task(id: calmKey) {
+            let moves: Bool = CalmMotion.moves(reduceMotion: reduceMotion)
+            bob = moves; breathe = moves
+            guard moves else { return }
+            try? await Task.sleep(nanoseconds: CalmMotion.nanos(CalmMotion.loopFor))
+            guard !Task.isCancelled else { return }
+            bob = false; breathe = false
+        }
+    }
+
+    /// (power P3, 2.8) What the walker shows: ready, walking or waiting (and Reduce Motion): its animation starts again
+    /// only when this changes.
+    private var calmKey: String {
+        let w: DockLine.Walk = walk ?? DockLine.Walk(walked: 0, ready: now.timeIntervalSince1970 < leave, byPlace: false)
+        return "\(w.ready)|\(w.waiting)|\(reduceMotion)"
     }
 
     @ViewBuilder private func part(_ p: DockLine.Part, top: CGFloat, chipH: CGFloat, chipFont: CGFloat) -> some View {

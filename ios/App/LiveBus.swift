@@ -107,6 +107,7 @@ struct LiveTrackTarget: Identifiable, Hashable {
 /// minutes after it should have left there; the times it prints are the answer's own (as on the board).
 struct LiveBusSheet: View {
     @Environment(\.scenePhase) private var scene             // (power P2, 1.4) its loop only while seen
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion   // (power P3, 2.8) `MapPace`
     let target: LiveTrackTarget
     /// A bus or train tapped on the home map that you could be on (0.20.1): "I'm on this one" starts your trip by hand.
     var onIt: (() -> Void)? = nil
@@ -138,7 +139,11 @@ struct LiveBusSheet: View {
     }
 
     private var page: some View {
-            TimelineView(.periodic(from: .now, by: 1)) { tl in
+            // (power P3, 2.8, ios-ui-L4) drawn again every 2 s (it was every second); Low Power Mode or Reduce Motion
+            // every 3 s; not in front: not at all (`MapPace`). Display only: `run` fetches as before.
+            TimelineView(.periodic(from: .now, by: MapPace.every(active: scene == .active,
+                                                                 lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
+                                                                 reduceMotion: reduceMotion))) { tl in
                 VStack(spacing: 0) {
                     map(tl.date).frame(minHeight: 300)
                     // (scrolls at large text, under the map)
@@ -212,8 +217,13 @@ struct LiveBusSheet: View {
     }
 
     private func map(_ now: Date) -> some View {
-        Map(position: $camera) { content(now) }
-            .animation(.linear(duration: 1), value: now)        // (0.40.1) it slides from second to second
+        // (power P3, 2.8) the slide lasts as long as the step (`MapPace`); no slide in Low Power Mode or with Reduce Motion
+        let active: Bool = scene == .active
+        let lowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let slide: Bool = MapPace.slides(active: active, lowPower: lowPower, reduceMotion: reduceMotion)
+        let step: TimeInterval = MapPace.every(active: active, lowPower: lowPower, reduceMotion: reduceMotion)
+        return Map(position: $camera) { content(now) }
+            .animation(slide ? .linear(duration: step) : nil, value: now)        // (0.40.1) it slides from step to step
             .mapStyle(.standard(pointsOfInterest: .excludingAll))
             .mapControls { MapUserLocationButton(); MapCompass() }
     }

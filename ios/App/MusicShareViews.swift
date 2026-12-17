@@ -62,11 +62,15 @@ struct MusicShareSection: View {
 /// while the song may be old (`playing` false).
 struct MusicBars: View {
     var playing: Bool = true
+    /// (power P3, 2.8) The song: the bars move again for a few seconds each time it changes.
+    var song: String = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// (power P3, 2.8, D3) The bars moved their few seconds for this song: still now (`CalmMotion`).
+    @State private var calm = false
 
     var body: some View {
-        let still: Bool = reduceMotion || !playing
-        TimelineView(.animation(minimumInterval: 0.05, paused: still)) { ctx in
+        let still: Bool = reduceMotion || !playing || calm
+        TimelineView(.animation(minimumInterval: CalmMotion.barsInterval, paused: still)) { ctx in
             let h: [Double] = still ? MusicMeter.rest : MusicMeter.heights(ctx.date.timeIntervalSinceReferenceDate)
             HStack(alignment: .bottom, spacing: 2) {
                 ForEach(0..<5, id: \.self) { i in
@@ -78,6 +82,13 @@ struct MusicBars: View {
         }
         .frame(height: 13, alignment: .bottom)
         .accessibilityHidden(true)
+        .task(id: "\(song)|\(playing)") {
+            calm = false
+            guard playing else { return }
+            try? await Task.sleep(nanoseconds: CalmMotion.nanos(CalmMotion.songFor))
+            guard !Task.isCancelled else { return }
+            calm = true
+        }
     }
 }
 
@@ -92,7 +103,7 @@ struct ListeningCard: View {
             cover
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    MusicBars(playing: !old)
+                    MusicBars(playing: !old, song: music.title)
                     Text(old ? "LAST PLAYED" : "LISTENING NOW").font(DS.caption).foregroundStyle(DS.accentText)
                 }
                 Text(music.title).font(DS.bodyStrong).foregroundStyle(DS.text).lineLimit(1)

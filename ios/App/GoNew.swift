@@ -29,6 +29,9 @@ struct GoViewNew: View {
     var inPlace: DockSheet.Detent? = nil
     /// (0.54.0) The floating button's height in the dock (its fade included): the cards' bottom inset.
     @State private var footHeight: CGFloat = 0
+    /// (power P3, 2.8, D3) The watching bell pulses a few seconds when watching starts, then stays still (`CalmMotion`).
+    @State private var bellPulse = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         NavigationStack(path: screens) {
@@ -567,8 +570,15 @@ struct GoViewNew: View {
                 Image(systemName: checking ? "arrow.triangle.2.circlepath" : go.watching ? "bell.and.waves.left.and.right.fill" : "bell.slash.fill")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(go.watching && !checking ? DS.accentText : DS.secondary)
-                    .symbolEffect(.pulse, isActive: go.watching)
+                    .symbolEffect(.pulse, isActive: go.watching && bellPulse)
                     .accessibilityHidden(true)
+                    .task(id: "\(go.watching)|\(reduceMotion)") {
+                        bellPulse = go.watching && CalmMotion.moves(reduceMotion: reduceMotion)
+                        guard bellPulse else { return }
+                        try? await Task.sleep(nanoseconds: CalmMotion.nanos(CalmMotion.loopFor))
+                        guard !Task.isCancelled else { return }
+                        bellPulse = false
+                    }
                 Text(checking ? "Checking for live times…" : go.watching ? "Watching the \(GoStore.what(t.first)) for you" : "Not watching any more")
                     .font(DS.headline).foregroundStyle(DS.text).fixedSize(horizontal: false, vertical: true)
             }

@@ -2558,11 +2558,20 @@ struct GoMap: View {
     @State private var later = Approach.Steady()    // its GPS's soonest time at your stop (0.24.5)
     @State private var fuser = BusFuser()   // (0.40.1) its GPS and its live times together, gliding
     @State private var tripAt: Date?        // when its live times were fetched
+    @Environment(\.scenePhase) private var scenePhase                 // (power P3, 2.8) drawn only while seen
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { tl in
+        // (power P3, 2.8, ios-ui-L4) the map is built again every 2 s (it was every second), the bus sliding linearly
+        // over each step; Low Power Mode or Reduce Motion: every 3 s, no slide; not in front: not at all (`MapPace`).
+        // Display only: its own loop (`run`) fetches and notes as before.
+        let active: Bool = scenePhase == .active
+        let lowPower: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let step: TimeInterval = MapPace.every(active: active, lowPower: lowPower, reduceMotion: reduceMotion)
+        let slide: Bool = MapPace.slides(active: active, lowPower: lowPower, reduceMotion: reduceMotion)
+        TimelineView(.periodic(from: .now, by: step)) { tl in
             Map(position: $camera, interactionModes: .all) { content(tl.date) }
-                .animation(.linear(duration: 1), value: tl.date)        // (0.40.1) the bus slides from second to second
+                .animation(slide ? .linear(duration: step) : nil, value: tl.date)   // (0.40.1) the bus slides from step to step
                 .mapStyle(.standard(pointsOfInterest: .excludingAll))
                 .onMapCameraChange(frequency: .onEnd) { _ in
                     // a move that isn't its own fit settling is a hand's

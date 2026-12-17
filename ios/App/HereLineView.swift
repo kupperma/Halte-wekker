@@ -53,8 +53,15 @@ struct HereLineView: View {
         .animation(.easeOut(duration: 0.25), value: "\(shown)|\(turn)")
         .onAppear {
             guard !reduce else { return }
-            bob = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { pulse = true }
+        }
+        // (power P3, 2.8, D3) the "you" dot bobs for a few seconds when it appears, then rests where it is (`CalmMotion`)
+        .task {
+            guard CalmMotion.moves(reduceMotion: reduce) else { return }
+            bob = true
+            try? await Task.sleep(nanoseconds: CalmMotion.nanos(CalmMotion.bobFor))
+            guard !Task.isCancelled else { return }
+            bob = false
         }
     }
 

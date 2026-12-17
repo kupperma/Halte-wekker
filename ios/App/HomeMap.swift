@@ -704,7 +704,8 @@ struct NewHome: View {
         let fl: FriendsOnMap.Layer = friendsLayer
         // (the vehicles slide along their road every 2 s while there are any; else the map is redrawn only when it changes)
         let tick: Bool = (showV && !vehicles.segs.isEmpty) || (followV && focus != nil)
-        return TimelineView(.periodic(from: .now, by: tick ? 2 : 3600)) { tl in
+        // (power P3, 2.8, ios-ui-L9) every 2 s as before; every 4 s in Low Power Mode (`MapPace.home`)
+        return TimelineView(.periodic(from: .now, by: MapPace.home(moving: tick, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled))) { tl in
             let moving: [LiveVehiclesModel.Moving] = followV ? region.map { vehicles.moving(at: tl.date, in: $0, focus: focus, focusOnly: focusOnly) } ?? [] : []
             Map(position: $camera) {
                 UserAnnotation()

@@ -159,9 +159,11 @@ struct StationBackdrop: View {
     }
 }
 
-/// Old-film grain: one noise picture, shifted a few times a second.
+/// Old-film grain: one noise picture, shifted a few times a second. (power P3, 2.8, ios-ui-L5) Still in Low Power Mode
+/// and with Reduce Motion: the same grain, not shifting.
 struct FilmGrain: View {
     var strength: Double = 0.12
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static let noise: UIImage = {
         let w = 160
         var px = [UInt8](repeating: 255, count: w * w * 4)
@@ -174,8 +176,9 @@ struct FilmGrain: View {
         return UIImage(cgImage: img)
     }()
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.14)) { tl in
-            let s = Int(tl.date.timeIntervalSinceReferenceDate * 7) % 7
+        let still: Bool = reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled
+        TimelineView(.periodic(from: .now, by: still ? MapPace.paused : 0.14)) { tl in
+            let s = still ? 0 : Int(tl.date.timeIntervalSinceReferenceDate * 7) % 7
             Image(uiImage: Self.noise).resizable(resizingMode: .tile)
                 .offset(x: CGFloat((s * 37) % 70) - 35, y: CGFloat((s * 53) % 70) - 35)
                 .padding(-60)

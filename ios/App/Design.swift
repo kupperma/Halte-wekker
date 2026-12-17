@@ -196,6 +196,7 @@ struct DSPressStyle: ButtonStyle {
 /// A grey placeholder row while something loads.
 struct DSSkeletonRow: View {
     @State private var dim = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         HStack(spacing: 8) {
             RoundedRectangle(cornerRadius: DS.pillRadius).frame(width: 38, height: 18)
@@ -205,7 +206,8 @@ struct DSSkeletonRow: View {
         .foregroundStyle(DS.surface3)
         .opacity(dim ? 0.55 : 1)
         .padding(.vertical, 6)
-        .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dim = true } }
+        // (power P3, 2.8, D3) only while it loads, and still with Reduce Motion
+        .onAppear { if CalmMotion.moves(reduceMotion: reduceMotion) { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dim = true } } }
         .accessibilityHidden(true)
     }
 }

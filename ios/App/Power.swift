@@ -39,9 +39,12 @@ enum GPSPolicy {
     ///     100 m, every 300 m
     ///   - changeLow: standing at a change, the next ride more than 3 minutes off (`ChangeWait`, 0.42.12): 100 m, every 100 m
     ///   - goWalk: (power P2) Fastest trip while you walk to the stop (`GoGPS.walking`): 10 m, every 15 m
+    ///   - regionRough: (power P3, 2.3) the look after leaving one of your stations while Motion & Fitness says you are
+    ///     on foot or stand and no fix says bus speed (`RegionLookGPS.rough`): 100 m, every 50 m
     static func plan(phase: Phase, demo: Bool, going: Bool, lineWatch: Bool, regionLook: Bool,
                      rideFar: Bool = false, goCoarse: Bool = false, waitLow: Bool = false,
-                     rideReduced: Bool = false, changeLow: Bool = false, goWalk: Bool = false) -> Plan {
+                     rideReduced: Bool = false, changeLow: Bool = false, goWalk: Bool = false,
+                     regionRough: Bool = false) -> Plan {
         if demo { return .off }
         switch phase {
         case .riding:
@@ -54,7 +57,8 @@ enum GPSPolicy {
         case .finished: return .off
         case .idle:
             if going { return goCoarse ? .coarse(50) : goWalk ? .ten(GoGPS.walkFilter) : .best(10) }
-            if regionLook { return .best(25) }                      // (the look's matching wants good fixes)
+            // (the look's matching wants good fixes; on foot it asks nothing, so rough until bus speed or "automotive")
+            if regionLook { return regionRough ? .coarse(50) : .best(25) }
             if lineWatch { return .coarse(30) }
             return .off
         }

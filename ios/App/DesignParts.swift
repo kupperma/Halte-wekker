@@ -171,6 +171,10 @@ struct DSCrowd: View {
 /// What you're listening to: the cover, the song and the app.
 struct DSSongCard: View {
     let song: Song
+    /// (power P3, 2.8, D3) The waveform moves for a few seconds when a song starts playing, then stays still (still
+    /// "waveform": playing; "pause": paused), as with Reduce Motion (`CalmMotion`).
+    @State private var waving = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         HStack(spacing: 12) {
             Group {
@@ -188,8 +192,15 @@ struct DSSongCard: View {
             }
             Spacer(minLength: 4)
             Image(systemName: song.playing ? "waveform" : "pause.fill").font(.body.weight(.semibold)).foregroundStyle(DS.accentText)
-                .symbolEffect(.variableColor.iterative, isActive: song.playing)
+                .symbolEffect(.variableColor.iterative, isActive: song.playing && waving)
                 .accessibilityHidden(true)
+        }
+        .task(id: "\(song.title)|\(song.artist)|\(song.playing)|\(reduceMotion)") {
+            waving = song.playing && CalmMotion.moves(reduceMotion: reduceMotion)
+            guard waving else { return }
+            try? await Task.sleep(nanoseconds: CalmMotion.nanos(CalmMotion.songFor))
+            guard !Task.isCancelled else { return }
+            waving = false
         }
         .padding(DS.s12)
         .frame(maxWidth: .infinity, alignment: .leading)

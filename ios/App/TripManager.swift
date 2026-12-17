@@ -316,6 +316,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private var wakeRoute: [GeoPoint] = []                 // the vehicle's road from where you got on to your stop
     private var motionVehicle = false                      // Motion & Fitness said "automotive" at the last change
     private var waitLowOn = false                          // the rough GPS while you wait for the one you get on
+    private var regionRoughOn = false                      // (power P3, 2.3) the look after leaving a station on rough GPS
+    private var regionMotionOn = false                     // (power P3, 2.3) Motion's live updates asked for that look
     private var detectWake: (id: Int, c: CheckedContinuation<Void, Never>)?
     private var detectWakeN = 0
     private var idleBest: String?
@@ -1254,10 +1256,12 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let low = waitLowNow()
         let reduced = rideReducedNow()
         let changeLow = changeLowNow()
+        let regionRough = regionRoughNow()
         let p = GPSPolicy.plan(phase: gpsPhase, demo: demo, going: going, lineWatch: !LineWatchStore.shared.watches.isEmpty,
                                regionLook: watchLeft != nil, rideFar: far, goCoarse: goCoarseNow(), waitLow: low,
-                               rideReduced: reduced, changeLow: changeLow, goWalk: goWalkNow())
+                               rideReduced: reduced, changeLow: changeLow, goWalk: goWalkNow(), regionRough: regionRough)
         updateBeat(gpsOn: p.on)
+        noteRegionLook(rough: regionRough)
         if low != waitLowOn {
             waitLowOn = low
             rideLog(low ? "gps · waiting, standing or walking about (motion): 100 m, every 50 m"
@@ -1454,6 +1458,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private func motionChanged() {
         // (power P2) Fastest trip: walking, standing or in a vehicle sets its GPS (`goWalkNow`), at once
         if phase == .idle, going, !demo { applyGPS(); return }
+        // (power P3, 2.3) the look after leaving a station: "automotive" brings the best GPS back at once
+        if phase == .idle, watchLeft != nil, !demo { applyGPS(); return }
         guard phase != .idle, !demo else { return }
         let m = Motion.shared.now()
         let v = MotionRules.inVehicle(m)
@@ -1497,9 +1503,13 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let now = Date()
         let suspect: Bool = VehicleSpeed.suspect(fixes, now: now)
         if suspect { rideLog("gps · bus or train speed suspected: the best GPS", once: "goSuspect", every: 300) }
+        // (power P3, 2.1, ios-gps-L1) Motion & Fitness saying, sure of it, that you walk, run, cycle or are in a vehicle:
+        // not standing, whatever the rough fixes say (they keep "standing" for some 200 m of walking)
+        let m: MotionNow? = Motion.shared.now()
+        let standing: Bool = GoGPS.standing(fixes, now: now) && !MotionRules.afoot(m) && !MotionRules.inVehicle(m)
         // (power P2 review) by the rule the shared vectors pin (`GoGPS.rough`, docs/power-save-vectors.json `goGPS`;
-        // Android's the same): what this did before, word for word
-        return GoGPS.rough(leaveIn: b.start.timeIntervalSinceNow, standing: GoGPS.standing(fixes, now: now), suspect: suspect)
+        // Android's the same)
+        return GoGPS.rough(leaveIn: b.start.timeIntervalSinceNow, standing: standing, suspect: suspect)
     }
 
     /// (power P2, 1.7, ios-gps-L7) Fastest trip while you walk to the stop: 10 m GPS every 15 m (`GoGPS.walking`); the
@@ -1515,6 +1525,33 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
 
     /// Fastest trip looked again: its GPS as it should be now (the time to leave comes nearer without a new fix).
     func goGPSCheck() { if phase == .idle { applyGPS() } }
+
+    /// (power P3, 2.3, ios-gps-L4) The look after leaving one of your stations on rough GPS now (`RegionLookGPS.rough`):
+    /// Motion & Fitness says, sure of it, that you are on foot or stand, no fix says bus speed, no bus or train's speed
+    /// suspected. Motion off or unsure: the best, as before. Not with Fastest trip open (its own GPS rules).
+    private func regionRoughNow() -> Bool {
+        guard phase == .idle, watchLeft != nil, !going, !demo else { return false }
+        let fixes: [Fix] = speedFixes
+        let now = Date()
+        return RegionLookGPS.rough(motion: Motion.shared.now(), fixes: fixes, now: now,
+                                   suspect: VehicleSpeed.suspect(fixes, now: now))
+    }
+
+    /// (power P3, 2.3) The region look's rough GPS in the ride log, and Motion's live updates while that look runs, so
+    /// "automotive" brings the best GPS back at once (`motionChanged`). Live updates come from the motion coprocessor,
+    /// which runs anyway.
+    private func noteRegionLook(rough: Bool) {
+        if rough != regionRoughOn {
+            regionRoughOn = rough
+            rideLog(rough ? "gps · leaving on foot (motion): 100 m, every 50 m, the best again at bus speed"
+                          : "gps · the look after leaving: the best (\(motionWords))", once: "regionRough|\(rough)", every: 60)
+        }
+        let wantMotion: Bool = phase == .idle && watchLeft != nil && !demo
+        if wantMotion != regionMotionOn {
+            regionMotionOn = wantMotion
+            Motion.shared.live(wantMotion, for: "region")
+        }
+    }
 
     /// The backstop for the far tier: a region around this leg's stop (its wake distance and 4 km more) while the far tier
     /// is on, so it's the best GPS again well before the wake point even if the fixes say otherwise. Needs "Always".
@@ -1676,6 +1713,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         if phase == .idle, going { applyGPS() }
         // (the look after leaving a station takes some 6 minutes: if it went without saying so, GPS doesn’t stay on for it)
         if phase == .idle, let w = watchLeft, Date().timeIntervalSince(w.at) > 10 * 60 { watchLeft = nil; applyGPS() }
+        // (power P3, 2.3) its GPS as it should be now: rough on foot, the best on a fix at bus speed
+        else if phase == .idle, !going, watchLeft != nil { applyGPS() }
         if phase == .idle, !LineWatchStore.shared.watches.isEmpty, Date().timeIntervalSince(lastIdleMatch) > 20 {
             lastIdleMatch = Date()
             Task {
