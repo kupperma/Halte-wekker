@@ -10,18 +10,22 @@
   // Shared ride logs (0.28.1): one more, "Logs", that keeps the uploads 60 days.
   // Live links (0.30): "Live", one per link, gone when the link ends (at most 4 hours).
   // Exit side (2026-11-27): "Rail", one per station, its OpenStreetMap platforms and rails kept 30 days.
+  // Bus times per line (power wave P4): "OvLines", one for everyone, OVapi's whole trip-updates feed kept in memory at
+  // most a minute (nothing stored); a Durable Object because reading the feed needs more CPU than a plain request has.
   "durable_objects": {
     "bindings": [
       { "name": "FRIENDS", "class_name": "Friends" },
       { "name": "LOGS", "class_name": "Logs" },
       { "name": "LIVE", "class_name": "Live" },
-      { "name": "RAIL", "class_name": "Rail" }
+      { "name": "RAIL", "class_name": "Rail" },
+      { "name": "OVLINES", "class_name": "OvLines" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Friends"] },
     { "tag": "v2", "new_sqlite_classes": ["Logs"] },
     { "tag": "v3", "new_sqlite_classes": ["Live"] },
-    { "tag": "v4", "new_sqlite_classes": ["Rail"] }
+    { "tag": "v4", "new_sqlite_classes": ["Rail"] },
+    { "tag": "v5", "new_sqlite_classes": ["OvLines"] }
   ]
 }

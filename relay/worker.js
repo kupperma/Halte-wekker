@@ -23,6 +23,10 @@
 //    /be/composition?id=<train>, trimmed and kept 30 s (see irail.js).
 // 14. (2026-11-30) The road a ride really takes, for the live page's map: /live/v1/road?mode=train&from=…&to=…&at=…
 //    (Transitous' legGeometry, simplified, kept a week; see road.js).
+// 15. (power wave P4) OVapi's bus times for a few lines only: /ov/v1/tripupdates?lines=<route>,<route> (at most 8), the
+//    same GTFS-Realtime format as OVapi's whole-country feed, only those lines' trips (see ov-lines.js). The work runs in
+//    the Durable Object "OvLines" (wrangler.jsonc). /ns/vehicles answers 304 Not Modified to an unchanged ETag (see
+//    ns-vehicles.js).
 import { DurableObject } from "cloudflare:workers";
 import { friends, FriendsCore } from "./friends.js";
 import { logs, LogsCore } from "./logs.js";
@@ -32,6 +36,8 @@ import { music } from "./music.js";
 import { rail, RailCore } from "./rail.js";
 import { be } from "./irail.js";
 import { road } from "./road.js";
+import { ovLines, OvLinesCore, PATH as OV_PATH } from "./ov-lines.js";
+import { nsVehicles } from "./ns-vehicles.js";
 
 export class Friends extends DurableObject {
   constructor(ctx, env) {
@@ -68,6 +74,14 @@ export class Rail extends DurableObject {
   fetch(request) { return this.core.fetch(request); }
 }
 
+export class OvLines extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.core = new OvLinesCore(ctx, env);
+  }
+  fetch(request) { return this.core.fetch(request); }
+}
+
 export default {
   async fetch(request, env) {
     const cors = {
@@ -95,6 +109,9 @@ export default {
     }
     if (url.pathname.startsWith("/rail/")) {
       try { return await rail(request, env, url, cors); } catch (e) { return new Response("relay error", { status: 500, headers: cors }); }
+    }
+    if (url.pathname === OV_PATH) {
+      try { return await ovLines(request, env, url, cors); } catch (e) { return new Response("relay error", { status: 500, headers: cors }); }
     }
     if (url.pathname.startsWith("/be/")) {
       try { return await be(url, cors); } catch (e) { return new Response("relay error", { status: 500, headers: cors }); }
@@ -149,21 +166,9 @@ export default {
     }
 
     if (url.pathname === "/ns/vehicles") {
-      // Virtual Train API: where every train is now (all of them: the app never sends where you are). Takes no
-      // parameters; NS's answer is passed on as it is, and the app reads it defensively.
-      if ([...url.searchParams.keys()].length > 0) return new Response("Bad request", { status: 400, headers: cors });
-      if (!NS_KEY) return new Response("No NS key set", { status: 501, headers: cors });
-      try {
-        const headers = { "Ocp-Apim-Subscription-Key": NS_KEY };
-        let r = await fetch("https://gateway.apiportal.ns.nl/virtual-train-api/api/vehicle", { headers });
-        if (r.status === 404) r = await fetch("https://gateway.apiportal.ns.nl/virtual-train-api/vehicle", { headers });
-        return new Response(await r.text(), {
-          status: r.status,
-          headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "max-age=20" },
-        });
-      } catch (e) {
-        return new Response("NS didn't answer", { status: 502, headers: cors });
-      }
+      // Virtual Train API: where every train is now (all of them: the app never sends where you are); with an ETag, and
+      // 304 when the app's copy is still NS's answer (ns-vehicles.js).
+      try { return await nsVehicles(request, url, env, cors); } catch (e) { return new Response("NS didn't answer", { status: 502, headers: cors }); }
     }
 
     if (url.pathname === "/ns/trips") {
