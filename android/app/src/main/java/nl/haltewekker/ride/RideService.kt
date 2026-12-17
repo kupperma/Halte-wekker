@@ -772,7 +772,8 @@ class RideService : Service() {
         } ?: return false
         Notifications.news(this, "trip-ended", "Trip ended",
             "You didn't seem to be on it, so the trip has ended to save battery. Start it again when you go on.")
-        end(byHand = false, why = why)
+        endWhy = why
+        end(byHand = false)
         return true
     }
 
@@ -1355,7 +1356,12 @@ class RideService : Service() {
         notifyRide(force = true)
     }
 
-    private fun end(byHand: Boolean, why: String? = null) {
+    /** (0.23.2, power P3 2.2) Why the next [end] ends the trip, for its log line (`TripEnd`); null: by hand, by itself or
+     *  after the last stop, as before. */
+    private var endWhy: String? = null
+
+    private fun end(byHand: Boolean) {
+        val why = endWhy; endWhy = null
         pendingBusy?.let { p -> pendingBusy = null; try { nl.haltewekker.travel.BusyStore.ask(this, p.first, p.second, p.third) } catch (_: Exception) {} }
         RideStore.state.value?.let { s -> FieldLog.ride(FieldFormat.rideEnd(why ?: if (s.finished) "after the last stop" else if (byHand) "by hand" else "by itself")) }
         FieldLog.flush()

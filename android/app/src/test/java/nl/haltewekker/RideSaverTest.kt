@@ -224,6 +224,30 @@ class RideSaverTest {
         assertTrue(sent > 0)
     }
 
+    /** (power P3 2.9, D2) The same leg with the screen off: far from the stop the times and distance every 3 minutes
+     *  (`RideClock.lockGap`), the last 5 minutes and the wake distance and 2 km as with it on. */
+    @Test fun cadenceScreenOffBudget() {
+        var sent = 0; var last = -1000.0; var shownStop = 0; var shownMinute = 0; var shownStep = 0; var nearGapMax = 0.0
+        val legEnd = 100 * 60.0
+        var s = 0.0
+        while (s < legEnd) {
+            val m = 40_000 * (1 - s / legEnd)
+            val stop = (s / 150).toInt(); val minute = (s / 240).toInt(); val step = ActivityCadence.distanceStep(m)
+            val c = ActivityCadence.change(false, stop != shownStop || minute != shownMinute, step != shownStep)
+            val near = ActivityCadence.near(legEnd - s, false)
+            val g = nl.haltewekker.friends.RideClock.lockGap(c, near, nl.haltewekker.friends.RideClock.near(m, 2000.0, legEnd - s, false), screenOn = false)
+            if (g != null && (s - last < 0 || s - last >= g)) {
+                if (near && last > legEnd - 300) nearGapMax = maxOf(nearGapMax, s - last)
+                sent += 1; last = s; shownStop = stop; shownMinute = minute; shownStep = step
+            }
+            s += 5
+        }
+        assertEquals(48, sent)
+        assertTrue("sent $sent", sent <= budget("cadenceScreenOff", "maxSends"))
+        assertTrue("sent $sent", sent < budget("cadence", "maxSends"))
+        assertTrue("near gap $nearGapMax", nearGapMax <= budget("cadenceScreenOff", "maxNearGap"))
+    }
+
     /** The bus leg's own trip-time asks (`RideNet`): every 2 minutes far from the stop, 45 s near it. */
     @Test fun tripAskBudget() {
         var d = 19_500.0; var t = 0.0; var standing = 0.0
