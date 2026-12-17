@@ -191,8 +191,11 @@ fun FriendsScreen(onBack: () -> Unit, canStart: Boolean, onStart: (DoorTrip, Str
         if (k != null && !FriendsNav.isGroup(k) && book?.friend(k) == null) go(FriendsNav.Action.Gone(k))
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    // every 30 s while Friends is open (a chat: every 8 s, its own loop)
-    LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { FriendStore.sync(FriendStore.Why.SCREEN); delay(30_000) } } }
+    // every 30 s while Friends is open (a chat: every 8 s, its own loop). (0.23.2, power P3 2.7, D1) 60 s with Battery
+    // Saver on and no trip docked or riding (`QuietExtras.friendsEvery`)
+    val appContext = LocalContext.current.applicationContext
+    LaunchedEffect(Unit) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { FriendStore.sync(FriendStore.Why.SCREEN)
+        delay((nl.haltewekker.core.QuietExtras.friendsEvery(nl.haltewekker.ride.QuietNow.quiet(appContext), 30.0) * 1000).toLong()) } } }
     val page = nav.pages.lastOrNull()
     val (kind, rest) = page?.let { FriendsNav.split(it) } ?: ("" to null)
     when {
