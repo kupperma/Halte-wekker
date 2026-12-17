@@ -39,18 +39,29 @@ object Works {
 
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-    fun update(c: Context) {
-        val wm = try { WorkManager.getInstance(c) } catch (_: Exception) { return }
+    /** The background work set as the school alarm and its calendar want (true: done; false: WorkManager not there). */
+    fun update(c: Context): Boolean {
+        val wm = try { WorkManager.getInstance(c) } catch (_: Exception) { return false }
         SchoolAlarm.load(c)
         val on = SchoolAlarm.config.value.on
         if (!on) {
             wm.cancelUniqueWork(PERIODIC); wm.cancelUniqueWork(EARLY); wm.cancelUniqueWork(CALENDAR)
-            return
+            return true
         }
         wm.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, planRequest(every(c)))
-        val prof = (c.applicationContext as App).store.profile.value
-        if (prof.schedule == ScheduleSource.CALENDARS && Calendars.granted(c)) watchCalendar(c, ExistingWorkPolicy.KEEP)
+        if (watchesCalendar(c)) watchCalendar(c, ExistingWorkPolicy.KEEP)
         else wm.cancelUniqueWork(CALENDAR)
+        return true
+    }
+
+    private fun watchesCalendar(c: Context): Boolean =
+        (c.applicationContext as App).store.profile.value.schedule == ScheduleSource.CALENDARS && Calendars.granted(c)
+
+    /** (0.23.3, power wave P4, PLAN 3.2) What [update] depends on, for a start's key (`ColdStart.workKey`): a change sets
+     *  the work up again at the next start, as every start did before. */
+    fun inputs(c: Context): String {
+        SchoolAlarm.load(c)
+        return "school=${SchoolAlarm.config.value.on},calendar=${watchesCalendar(c)}"
     }
 
     /** (0.23.2, power P3 2.5, and-net-L2) The school-plan job's pace now (s): what [pace] set last, else hourly. */
@@ -148,10 +159,22 @@ class CalendarWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         try {
             // (0.23.2, power P3 2.6, and-net-L17) a calendar change plans at once, the days that changed only: a moved
             // first class or be-there time is planned again, a cancelled one's alarm goes first (`SchoolPlan.plan`)
-            SchoolAlarm.refresh(applicationContext, force = nl.haltewekker.school.Replan.forces(nl.haltewekker.school.Replan.Cause.CALENDAR, null), immediate = true)
-            if (SchoolAlarm.config.value.on) Works.watchCalendar(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
+            try {
+                SchoolAlarm.refresh(applicationContext, force = nl.haltewekker.school.Replan.forces(nl.haltewekker.school.Replan.Cause.CALENDAR, null), immediate = true)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                // (0.23.3, power P4 review fix) a plan that threw still watches the calendar again: a light start
+                // (`App.setUpOnce`) no longer sets the watch again at every start, so it would stay off up to a day
+                rearm()
+                throw e
+            }
+            rearm()
             return Result.success()
         } finally { nl.haltewekker.logs.BatteryLogStore.flushNow() }
+    }
+
+    /** The calendar watched again for its next change (one run per change; while the school alarm is on). */
+    private fun rearm() {
+        if (SchoolAlarm.config.value.on) Works.watchCalendar(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
     }
 }
 

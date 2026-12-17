@@ -18,15 +18,23 @@ import java.util.concurrent.TimeUnit
 object FriendWork {
     private const val NAME = "friends-refresh"
 
-    fun update(c: Context) {
-        val wm = try { WorkManager.getInstance(c) } catch (_: Exception) { return }
-        val b = FriendStore.book.value
-        val someone = FriendStore.hasAccount && b != null && (b.friends.isNotEmpty() || b.incoming.isNotEmpty() || b.outgoing.isNotEmpty())
-        if (!someone) { wm.cancelUniqueWork(NAME); return }
+    /** The hourly Friends check set while someone is in Friends (true: done; false: WorkManager not there). */
+    fun update(c: Context): Boolean {
+        val wm = try { WorkManager.getInstance(c) } catch (_: Exception) { return false }
+        if (!someone()) { wm.cancelUniqueWork(NAME); return true }
         wm.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<FriendWorker>(1, TimeUnit.HOURS, 20, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build())
+        return true
     }
+
+    private fun someone(): Boolean {
+        val b = FriendStore.book.value
+        return FriendStore.hasAccount && b != null && (b.friends.isNotEmpty() || b.incoming.isNotEmpty() || b.outgoing.isNotEmpty())
+    }
+
+    /** (0.23.3, power wave P4, PLAN 3.2) What [update] depends on, for a start's key (`ColdStart.workKey`). */
+    fun inputs(): String = "friends=${someone()}"
 }
 
 class FriendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {

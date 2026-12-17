@@ -66,13 +66,32 @@ object Regions {
         return AutoRules.wanted(p.home?.point, p.school?.point, p.homeStops.map { GeoPoint(it.lat, it.lon) }, s.autoStart, s.autoHome)
     }
 
+    /** The regions to watch now: [wanted], at most [MAX], and none without location "all the time". */
+    private fun wantedNow(c: Context): List<RegionSpec> = if (Perms.location(c) && Perms.background(c)) wanted(c).take(MAX) else emptyList()
+
+    /**
+     * (0.23.3, power wave P4, PLAN 3.2: and-gps-L11) A start of the app's process (`App.onCreate`, often with no screen):
+     * the circles kept as they are when nothing can be missing (`ColdStart.circles`: the wanted ones are exactly the
+     * stored ones and every stored one's alert is still there), else set again by [update], exactly as before. A restart,
+     * an update, a clock change, your places and the switches keep calling [update] itself (always set again). Returns
+     * what it did and how many circles are watched, for the field log; never throws (any doubt: [update]).
+     */
+    fun atStart(c: Context): Pair<ColdStart.Circles, Int> = try {
+        val old = current(c)
+        val d = ColdStart.circles(old, wantedNow(c), old.mapIndexed { i, r -> pi(c, i, r.id, PendingIntent.FLAG_NO_CREATE) != null })
+        if (d.keep) d to old.size else d to update(c)
+    } catch (_: Exception) {
+        ColdStart.Circles(false, ColdStart.Why.GONE) to (try { update(c) } catch (_: Exception) { 0 })
+    }
+
+    /** Every circle taken away and the wanted ones added again; returns how many are watched now. */
     @SuppressLint("MissingPermission")
-    fun update(c: Context) {
+    fun update(c: Context): Int {
         val app = c.applicationContext as App
-        val lm = c.getSystemService(LocationManager::class.java) ?: return
+        val lm = c.getSystemService(LocationManager::class.java) ?: return 0
         val old = current(c)
         old.forEachIndexed { i, r -> pi(c, i, r.id, PendingIntent.FLAG_NO_CREATE)?.let { try { lm.removeProximityAlert(it) } catch (_: Exception) {}; it.cancel() } }
-        val want = if (Perms.location(c) && Perms.background(c)) wanted(c).take(MAX) else emptyList()
+        val want = wantedNow(c)
         val set = ArrayList<RegionSpec>()
         want.forEachIndexed { i, r ->
             val p = pi(c, i, r.id, PendingIntent.FLAG_UPDATE_CURRENT) ?: return@forEachIndexed
@@ -80,6 +99,7 @@ object Regions {
         }
         app.store.putString(KEY, json.encodeToString(ListSerializer(Stored.serializer()), set.map { Stored(it.id, it.lat, it.lon, it.radius, it.entry, it.exit) }))
         nl.haltewekker.logs.BatteryLogStore.circles(set.size)        // (0.23.0, power P1 M8) how often they're set again (none set: not counted), counted only
+        return set.size
     }
 }
 

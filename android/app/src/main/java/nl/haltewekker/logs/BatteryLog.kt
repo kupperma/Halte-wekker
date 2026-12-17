@@ -34,7 +34,9 @@ enum class CostKind(val key: String, val label: String) {
     PLAN("plan", "plans"), TRIP("trip", "trips"), STOPTIMES("stoptimes", "boards"), MAP_TRIPS("mapTrips", "map trips"),
     MAP_STOPS("mapStops", "map stops"), GEOCODE("geocode", "search"), OVAPI("ovapi", "OVapi positions"),
     // (0.23.0, power P1) the whole country's trip times (about 2 MB), its own row now, no longer under "OVapi positions"
-    TRIP_UPDATES("tripUpdates", "OVapi bus times (whole country)"), NS_VEHICLES("nsVehicles", "NS positions"),
+    TRIP_UPDATES("tripUpdates", "OVapi bus times (whole country)"),
+    // (0.23.3, power P4) the same bus times through the relay, only for the lines you watch (a few KB)
+    TRIP_LINES("tripLines", "OVapi bus times (your lines)"), NS_VEHICLES("nsVehicles", "NS positions"),
     RELAY("relay", "NS and alerts"), SPOTIFY("spotify", "Spotify"), WEATHER("weather", "weather"), DIRECTIONS("directions", "walking routes"),
     // (0.23.0) what was "other": Friends, the live link, music, calendar links, shared logs
     FRIENDS("friends", "Friends"), LIVE_LINK("liveLink", "live link"), MUSIC("music", "music"), CALENDAR("calendar", "calendar links"),
@@ -51,6 +53,7 @@ enum class CostKind(val key: String, val label: String) {
             if (h.contains("open-meteo")) return WEATHER
             if (h.contains("itunes.apple.com") || p.startsWith("/music/")) return MUSIC
             if (p.endsWith("tripupdates.pb")) return TRIP_UPDATES
+            if (p.startsWith("/ov/")) return TRIP_LINES
             if (h.contains("ovapi") || p.endsWith("vehiclepositions.pb")) return OVAPI
             if (p.contains("/ns/vehicles")) return NS_VEHICLES
             if (p.startsWith("/f/") || p == "/add") return FRIENDS

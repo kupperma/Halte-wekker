@@ -25,7 +25,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.util.concurrent.TimeUnit
 
 /**
  * Settings › Help improve Haltewekker › Share ride logs (iOS `LogShareStore.swift`): off unless you turn it on. When on,
@@ -56,9 +55,9 @@ object LogShareStore {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var uploading = false
     private var attached = false
-    private val client by lazy {
-        OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(40, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(false).eventListenerFactory(BatteryLogStore.listener).build()
+    /** (0.23.3, power P4 3.3) Its own limits, no retries (signed), the app's connections to the relay shared (`Net.shared`). */
+    internal val client: OkHttpClient by lazy {
+        nl.haltewekker.data.Net.shared(connect = 10, read = 20, call = 40, retry = false, sslRedirects = false, listener = BatteryLogStore.listener)
     }
 
     private fun store() = (ctx.applicationContext as App).store

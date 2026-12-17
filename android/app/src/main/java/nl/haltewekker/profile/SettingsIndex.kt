@@ -93,7 +93,7 @@ object SettingsIndex {
         e("adv.year", "Your year in travel", SettingsTopic.ADVANCED, "wrapped", "year", "stats", "statistics", "hours", "km", "kilometres", "co2", "carbon", "favourite line", "travel so far", "share"),
         e("adv.backToMine", "Back to my own setup", SettingsTopic.ADVANCED, "test setup", "restore", testSetupOnly = true),
         e("adv.testSetup", "Test the setup as a new user", SettingsTopic.ADVANCED, "new student", "first run", "setup", "onboarding"),
-        e("adv.about", "About and open data", SettingsTopic.ADVANCED, "version", "credits", "licence", "license", "transitous", "openstreetmap", "ovapi", "ns", "open-meteo", "openfreemap", "maplibre"),
+        e("adv.about", "About and open data", SettingsTopic.ADVANCED, "version", "credits", "licence", "license", "transitous", "openstreetmap", "ovapi", "ns", "open-meteo", "openfreemap", "maplibre", "relay", "privacy", "bus times"),
     )
 
     fun entries(testSetup: Boolean) = all.filter { testSetup || !it.testSetupOnly }

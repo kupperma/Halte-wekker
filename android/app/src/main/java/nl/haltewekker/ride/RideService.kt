@@ -838,8 +838,19 @@ class RideService : Service() {
             speed = fix.speed.takeIf { it >= 0 }, secondsToStop = cur.legArrival?.let { it - now }, wasFar = cur.roughGPS))
         // waiting at a change for the next ride (no vehicle yet, after a leg): rough once you've stood 3 minutes
         val atChange = st.roughGPSOnLongRides && cur.index > (cur.firstLeg ?: 0) && cur.vehicleTripId == null && asleep
-        val changeLow = atChange && !ChangeWait.nearDeparture(listOf(leg.departure), now) && ChangeWait.low(waitAnchor?.let { now - it.second }, leg.departure - now,
+        val changeWait = atChange && !ChangeWait.nearDeparture(listOf(leg.departure), now) && ChangeWait.low(waitAnchor?.let { now - it.second }, leg.departure - now,
             moving = fix.speed >= 2.0 && fix.accuracy in 0.0..150.0, inVehicle = false)
+        // (0.23.3, power P4, carry-over from P3) the change's rough wait with the first stop's guard (`GoGPS.changeStep`):
+        // the network every 20 s with no distance filter (`GoGPS.ROUGH_MS`), only while its fixes can show a move (a fix
+        // heard within 40 s, better than 200 m); a quiet network holds the best 5 minutes, doubling; without a network
+        // provider the best. Only adds GPS to the change's wait (0.10.9: the network every 300 m, silence not checked)
+        if (changeHoldFor != cur.startedAt) { changeHold = GoGPS.Hold(); changeHoldFor = cur.startedAt }      // a new trip: none held
+        val changeStep = GoGPS.changeStep(wasLow = atChange && cur.changeLowGPS, hold = changeHold, low = changeWait,
+            network = changeWait && try { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) } catch (_: Exception) { false },
+            trusted = GoGPS.trusted(fix, heardAt?.let { now - it }, network = true), now = now)
+        changeHold = changeStep.hold
+        val changeLow = atChange && changeStep.rough
+        if (changeStep.untrusted) rideLogOnce("change-untrusted", 600.0, "gps · the best again at the change: the network's fixes can't tell you stand")
         // (0.23.2, power P3 2.1, and-gps-L6) waiting at the FIRST stop (the first leg, no vehicle found, nothing picked by
         // hand): a rough wait, while the leg's stop is more than the wake distance and 2 km away (`GoGPS.firstStop`); the
         // best again at once on a move, walking (the step detector), a bus or train's speed, and from 3 minutes before it
@@ -863,17 +874,19 @@ class RideService : Service() {
         val low = changeLow || firstLow
         if (reduced != cur.reducedGPS) FieldLog.ride(if (reduced) "gps · rough on a long ride, the vehicle confirmed: network location, every 300 m (${Math.round(d)} m from the stop)"
             else "gps · rough off: the best again (${Math.round(d)} m from the stop)")
-        if (low != cur.changeLowGPS) FieldLog.ride(if (atFirst) GoGPS.firstStopLine(low)
-            else if (low) "gps · waiting at a change: network location until 3 min before the next one" else "gps · the best again at the change")
+        if (low != cur.changeLowGPS) FieldLog.ride(if (atFirst) GoGPS.firstStopLine(low) else GoGPS.changeLine(low))
         if (far != cur.roughGPS || reduced != cur.reducedGPS || low != cur.changeLowGPS)
             RideStore.update(this) { it.copy(roughGPS = far, reducedGPS = reduced, changeLowGPS = low) }
-        requestLocation(if (reduced || changeLow) RideAccuracy.REDUCED_MS else if (firstLow) GoGPS.ROUGH_MS else RideGPS.intervalMs(far))
+        requestLocation(if (reduced) RideAccuracy.REDUCED_MS else if (changeLow || firstLow) GoGPS.ROUGH_MS else RideGPS.intervalMs(far))
     }
 
     /** (0.23.2, power P3 2.1, review fix) The first stop's rough wait held on the best GPS after the network went quiet
      *  (`GoGPS.firstStopStep`), for this trip. */
     private var firstHold = GoGPS.Hold()
     private var firstHoldFor: Double? = null
+    /** (0.23.3, power P4, carry-over) The same for the change's rough wait (`GoGPS.changeStep`), for this trip. */
+    private var changeHold = GoGPS.Hold()
+    private var changeHoldFor: Double? = null
 
     /** The ride's network on one clock: a look for the vehicle while it isn't known, the arrival once it is. */
     private suspend fun tickLoop() {
@@ -1232,7 +1245,10 @@ class RideService : Service() {
         val line = s.vehicleLine ?: s.leg?.line ?: ""
         val stopId = etaStopId
         scope.launch {
-            val a = try { kotlinx.coroutines.withTimeoutOrNull(8_000) { nl.haltewekker.live.TripUpdatesFeed.arrival(id, stopId, sch, line) } } catch (_: Exception) { null }
+            // (0.23.3, power P4) asked first from the relay for your line (at most RELAY_WAIT s), then OVapi's whole feed
+            // with the 8 s it always had: the limit grows by the relay's own
+            val limit = 8_000L + (nl.haltewekker.live.TripLines.RELAY_WAIT * 1000).toLong()
+            val a = try { kotlinx.coroutines.withTimeoutOrNull(limit) { nl.haltewekker.live.TripUpdatesFeed.arrival(id, stopId, sch, line) } } catch (_: Exception) { null }
             if (RideStore.state.value?.vehicleTripId != id || etaTripId != id) return@launch
             if (a != null) ovLive = a to Iso.now()
             if (a != null) ovLiveOwner = id                 // (travel S1b) whose time it is
@@ -3771,6 +3787,7 @@ class RideService : Service() {
             asking.map { w -> (live[nl.haltewekker.travel.WatchedRide.key(w)]?.fed ?: w.first.departure) - now },
             asking.mapNotNull { w -> live[nl.haltewekker.travel.WatchedRide.key(w)]?.fed?.let { it - now } })
         if (fedNow) fedPacedAt = now
+        val fedAsk = ArrayList<Pair<String, nl.haltewekker.data.Ride>>()
         for (w in ways) {
             val f = w.first
             if (f.fromId == "onboard") continue
@@ -3786,14 +3803,7 @@ class RideService : Service() {
             // as iOS) In between, the feed kept is read: a way that newly asks shows its "may be late" time at once.
             if (fedWays.any { nl.haltewekker.travel.WatchedRide.key(it) == k }) {
                 fedAsked[k] = now
-                val fetch = fedNow
-                scope.launch {
-                    try {
-                        // (travel S5, live-3) a kept feed's time only while it is live by its own age (`TripUpdatesKeep.live`)
-                        nl.haltewekker.live.TripUpdatesFeed.departure(f, fetch)?.takeIf { nl.haltewekker.live.TripUpdatesKeep.live(it.asOf, Iso.now()) }
-                            ?.let { d -> WaitStore.heard(k) { it.copy(fed = d.at, fedAt = d.asOf) }; nl.haltewekker.ui.DockFeed.send(this@RideService, force = true) }
-                    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
-                }
+                fedAsk += k to f
             }
             // (travel S8b, dock-5) a train: NS's board from 30 min before it leaves, once a minute (`DockBoard`): its live
             // time with the board's own fetch time and its platform go to `WaitStore.live`, and the dock's look at once
@@ -3808,6 +3818,23 @@ class RideService : Service() {
                         }
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
                 }
+            }
+        }
+        // (power P4 review fix, as iOS `departures`) the asking ways' trips go to the feed together: one fetch (one relay
+        // ask for all their lines), each way's time as before
+        if (fedAsk.isNotEmpty()) {
+            val fetch = fedNow
+            scope.launch {
+                try {
+                    val got = nl.haltewekker.live.TripUpdatesFeed.departures(fedAsk.map { it.second }, fetch)
+                    var heard = false
+                    fedAsk.forEachIndexed { i, (k, _) ->
+                        // (travel S5, live-3) a kept feed's time only while it is live by its own age (`TripUpdatesKeep.live`)
+                        got.getOrNull(i)?.takeIf { nl.haltewekker.live.TripUpdatesKeep.live(it.asOf, Iso.now()) }
+                            ?.let { d -> WaitStore.heard(k) { it.copy(fed = d.at, fedAt = d.asOf) }; heard = true }
+                    }
+                    if (heard) nl.haltewekker.ui.DockFeed.send(this@RideService, force = true)
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
             }
         }
     }
