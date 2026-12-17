@@ -26,6 +26,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nl.haltewekker.App
+import nl.haltewekker.friends.RideClock
 import nl.haltewekker.auto.AutoRules
 import nl.haltewekker.auto.AutoStart
 import nl.haltewekker.auto.Regions
@@ -453,6 +454,7 @@ class RideService : Service() {
         nl.haltewekker.travel.TravelLogStore.load(this)
         if (tick?.isActive != true) tick = scope.launch { tickLoop() }
         watchHeadphones()
+        watchScreen()
         scheduleBackup()
         notifyRide(force = true)
     }
@@ -486,6 +488,31 @@ class RideService : Service() {
         val cb = audioCallback ?: return
         audioCallback = null
         getSystemService(android.media.AudioManager::class.java)?.unregisterAudioDeviceCallback(cb)
+    }
+
+    /** (0.23.2, power P3 2.9, D2) The screen turned on: the ride notification's held-back times go at once (`RideClock.lockGap`). */
+    private var screenReceiver: android.content.BroadcastReceiver? = null
+
+    private fun watchScreen() {
+        if (screenReceiver != null) return
+        val r = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                if (i.action != Intent.ACTION_SCREEN_ON || RideStore.state.value == null) return
+                notifyLater?.cancel(); notifyLater = null
+                notifyRide(force = false)
+            }
+        }
+        try {
+            androidx.core.content.ContextCompat.registerReceiver(this, r, android.content.IntentFilter(Intent.ACTION_SCREEN_ON),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+            screenReceiver = r
+        } catch (_: Exception) {}
+    }
+
+    private fun unwatchScreen() {
+        val r = screenReceiver ?: return
+        screenReceiver = null
+        try { unregisterReceiver(r) } catch (_: Exception) {}
     }
 
     private fun noteHeadphones() {
@@ -1371,6 +1398,7 @@ class RideService : Service() {
     private fun stopRide() {
         if (watch.watching) stopWatch("stopped")
         unwatchHeadphones()
+        unwatchScreen()
         tick?.cancel()
         PlatformWatch.clear()
         stopReckon()
@@ -1605,9 +1633,15 @@ class RideService : Service() {
         val near = ActivityCadence.near((n?.chronometer?.toDouble() ?: s?.legArrival)?.let { it - now }, s?.phase != Phase.SLEEPING)
         val change = if (force || s?.phase != lastPhase) ActivityCadence.Change.SAY
             else ActivityCadence.change(say != shownSay, key != shownKey, look != shownLook)
-        if (!ActivityCadence.send(change, near, now - lastNotify)) {
-            ActivityCadence.later(change, near, now - lastNotify)?.let { after ->
-                if (notifyLater?.isActive != true) notifyLater = scope.launch { delay((after * 1000).toLong()); notifyLater = null; notifyRide(force = false) }
+        // (0.23.2, power P3 2.9, D2) with the screen off and far from the stop (`RideClock.near`: outside the wake distance
+        // and 2 km, more than 5 minutes off, asleep) its times and distance every 3 minutes; what it says at once, always.
+        // The screen on (`watchScreen`) or near: as before (`ActivityCadence.gap`)
+        val gap = RideClock.lockGap(change, near, nl.haltewekker.friends.RideClockNow.near(this, s, now), screenOn())
+        val since = now - lastNotify
+        if (gap == null || (since >= 0 && since < gap)) {
+            if (gap != null && notifyLater?.isActive != true) {
+                val after = maxOf(1.0, gap - maxOf(0.0, since))
+                notifyLater = scope.launch { delay((after * 1000).toLong()); notifyLater = null; notifyRide(force = false) }
             }
             return
         }
