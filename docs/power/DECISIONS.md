@@ -69,3 +69,50 @@ D15 (P2, iOS) LookEnd (1.1) never ends a look that sees you getting on or riding
    one, a bus it thinks you're on, the one it found you on, the on-board check, "Which one?", standing with a bus, a
    start on its way); its minute counts from the last such sign. A look you only looked at while simply waiting at the
    stop still ends a minute after leaving the app, as PLAN 1.1 accepts (start by hand, or "Keep looking").
+
+## Calls made during wave P3 (Android fixer, after review)
+
+D16 (P3, Android) 2.2 trip end at a change keys on the leg (a leg after the trip's first, asleep, no vehicle:
+   `TripEnd.where`) and counts from `legStart` (when you got there), not on `changeArrived` (the change walk clears it at
+   the next stop). Before ending there it reads the next ride's stop's board itself (kept 2 min, at most every 2 min) and
+   never ends from 1 min before to 3 min after any departure on it. After the alarm, "near where the trip began" is the
+   trip's start only (never the leg's first stop). The first leg (never boarded) never ends while you stand within 200 m
+   (beyond the fix's accuracy) of its first stop, however long after it left: you may be waiting there for a later one.
+   Shared vectors: `tripEnd.notBoarded` gains `fromStop` and the constant `atStop` 200; iOS mirrors the pure rule.
+D17 (P3, Android only) 2.3 the look after leaving goes to the GPS chip every 10 s with no distance filter (not network
+   location) once on foot 3 looks, and stays there only while each look still says on foot; a look that can't tell, a fix
+   at 2.5 m/s or more (iOS `RegionLookGPS.busSpeed`), a bus or train's speed, moving like one, a find, or a new region exit
+   brings the best GPS back at once with 2 extra looks. Never slow while a watch before a trip runs (the watch owns the GPS).
+D18 (P3, Android only, as D12) 2.1 the first stop's rough wait is the watch's network tier (every 20 s, no distance
+   filter), only with a network provider and only on a fix heard within 40 s better than 200 m; a quiet network holds the
+   best 5 min, doubling. The shared goGPS text no longer says the leg's alarm needs the vehicle first (on Android any good
+   fix may ring it). The change wait's own (older, 0.10.9) tier is unchanged in P3.
+D19 (P3) 2.9: the screen-off friends' trip put and read go every 80 s (was 110), so a card as a friend sees it (the put,
+   the ride's tick, the friend's 30 s Friends read) stays within 150 s (shared `rideClock.friendsPoll` 30). The Friends
+   inbox on the ride's tick (chat, buddy alerts, shared-ride delays) stays at 55 s; only the trips' read waits. A friend
+   with Battery Saver on (D1, Friends at half speed, 60 s) can still see "may have moved on" for up to ~20 s in the worst
+   case while you ride far from the stop with the screen off. `RideClock.lockGap` never slows in the notification's own
+   last 5 minutes (`cadenceNear` alone is enough), whatever near's other inputs say.
+D20 (P3, Android) 2.5: the school-plan job stays hourly while a calendar link is set (it is the link's only background
+   read; far days still make no planner call); every 6 h only with no class within 42 h and no link. Shared vectors:
+   `backgroundPace.planEvery(classIn, linked)`.
+
+## Calls made before wave P4 (owner's stand-in)
+
+D21 (P4, 3.1) The relay's trip-updates route answers in the same GTFS-RT FeedMessage format as OVapi (the source
+   feed's header and timestamp kept, only the entities of the asked lines/operators left in), so both apps parse the
+   answer with exactly the code that parses the full feed today (it feeds the alarm). The app asks by operator + line
+   set only (D4), never trip, stop or place. The app falls back to the direct OVapi feed whenever the relay answer is
+   missing, fails, is not a valid feed, is older than the full feed would be (header timestamp), or the app cannot name
+   the line set with certainty. The relay keeps one copy of the source feed for at most 60 s for everyone. Check the
+   relay's CPU limit (wrangler.jsonc, existing routes): if parsing the 2 MB feed per minute does not fit, say so and
+   leave 3.1 out rather than ship a relay route that fails (the apps would fall back anyway, but it must not slow or
+   break the existing routes). Relay changes deploy when main is pushed, so they ship with the Android ship; the iOS
+   app must work against both the old and the new relay. The D8 ETag/304 on /ns/vehicles ships in the same relay change.
+   Privacy text in both apps (and docs where privacy is described) says what the relay now learns: which lines you watch.
+D22 (P4, 3.3) Without a phone to test on, only the low-risk part ships: Android's relay clients share one OkHttp
+   connection pool and dispatcher (and-net-L15), keeping retryOnConnectionFailure(false) and their own timeouts on
+   signed requests. iOS's split lanes (ios-net-L15) and the music listener unbind (and-net-L10 / and-ui-L13) stay as
+   they are until someone measures them on a device.
+D23 (P4, 3.4) The silent sound stays (D5): P1's measurements need field logs this session cannot read
+   (no LOGS_ADMIN_KEY). Item 3.4 is not built.
