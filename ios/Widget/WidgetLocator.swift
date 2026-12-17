@@ -30,7 +30,8 @@ final class WidgetLocator: NSObject, CLLocationManagerDelegate {
 
     private func run() async -> CLLocation? {
         guard manager.isAuthorizedForWidgetUpdates else { return nil }
-        if let l = Self.good(manager.location, maxAge: 10 * 60) { return l }
+        // (power P3, 2.4, ios-gps-L10) up to 10 minutes old by day, 30 at night (`WidgetPace.nearFixAge`)
+        if let l = Self.good(manager.location, maxAge: WidgetPace.nearFixAge(minute: WidgetPace.minute(of: Date()))) { return l }
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         let got: CLLocation? = await withCheckedContinuation { (k: CheckedContinuation<CLLocation?, Never>) in

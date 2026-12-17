@@ -129,6 +129,35 @@ final class PowerWave2PhoneTests: XCTestCase {
         XCTAssertFalse(CalmMotion.moving(reduceMotion: true, startedAgo: 0))
     }
 
+    // MARK: WidgetPace, iPhone only (2.4): What to wear, and Near me's fix
+
+    func test_widgetPace_wearRarerAtNightNeverPastSix() {
+        XCTAssertEqual(WidgetPace.wear(minute: 600), 30 * 60)              // by day as before
+        XCTAssertEqual(WidgetPace.wear(minute: 1379), 30 * 60)
+        XCTAssertEqual(WidgetPace.wear(minute: 1380), 2 * 3600)            // night: 2 hours at most
+        XCTAssertEqual(WidgetPace.wear(minute: 0), 2 * 3600)
+        XCTAssertEqual(WidgetPace.wear(minute: 270), 90 * 60)              // at the night's end
+        XCTAssertEqual(WidgetPace.wear(minute: 345), 30 * 60)              // never under the day's 30 minutes
+        XCTAssertEqual(WidgetPace.wear(minute: 360), 30 * 60)
+        for m in stride(from: 0, to: 24 * 60, by: 5) {
+            let w: TimeInterval = WidgetPace.wear(minute: m)
+            XCTAssertGreaterThanOrEqual(w, WidgetPace.wearEvery, "\(m)")
+            XCTAssertLessThanOrEqual(w, WidgetPace.nightMost, "\(m)")
+            guard WidgetPace.night(minute: m), w > WidgetPace.wearEvery else { continue }
+            // a longer night reload never reaches past 06:00
+            let from: Int = m < WidgetPace.nightTo ? m : m - 24 * 60
+            XCTAssertLessThanOrEqual(from + Int(w / 60), WidgetPace.nightTo, "\(m)")
+        }
+    }
+
+    func test_widgetPace_nearFixAge() {
+        XCTAssertEqual(WidgetPace.nearFixAge(minute: 600), 10 * 60)        // by day as before
+        XCTAssertEqual(WidgetPace.nearFixAge(minute: 360), 10 * 60)
+        XCTAssertEqual(WidgetPace.nearFixAge(minute: 0), 30 * 60)          // at night
+        XCTAssertEqual(WidgetPace.nearFixAge(minute: 1380), 30 * 60)
+        XCTAssertEqual(WidgetPace.nearFixAge(minute: 359), 30 * 60)
+    }
+
     // MARK: MapPace (2.8)
 
     func test_mapPace() {

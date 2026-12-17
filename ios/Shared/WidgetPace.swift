@@ -43,4 +43,27 @@ enum WidgetPace {
         if let f = firstIn, f.isFinite, f <= stopWithin { return stopNear }
         return night(minute: minute) ? nightMost : dayMost
     }
+
+    // MARK: iPhone only (not in the shared vectors): What to wear, and Near me's fix
+
+    /// What to wear's reload by day, as before.
+    static let wearEvery: TimeInterval = 30 * 60
+    /// Near me: a fix the phone already has is used up to this old by day (as before), and at night.
+    static let nearFixDay: TimeInterval = 10 * 60
+    static let nearFixNight: TimeInterval = 30 * 60
+
+    /// (power P3, 2.4, ios-ui-L3) What to wear's reload (s from now): every 30 minutes by day as before; at night every 2
+    /// hours at most and never past 06:00 (the night's end, so the morning's forecast is fresh), at least 30 minutes.
+    /// The widget still reloads just after the ride's leave time when that comes first.
+    static func wear(minute: Int) -> TimeInterval {
+        guard night(minute: minute) else { return wearEvery }
+        let m: Int = min(max(minute, 0), 24 * 60 - 1)
+        let toEnd: Int = m < nightTo ? nightTo - m : 24 * 60 - m + nightTo
+        return max(wearEvery, min(nightMost, TimeInterval(toEnd * 60)))
+    }
+
+    /// (power P3, 2.4, ios-gps-L10) How old a fix the phone already has may be for the Next departures widget's Near
+    /// me before it asks for a new one (up to 8 s of location): 10 minutes by day as before, 30 at night, when the
+    /// phone mostly lies still. Only what the widget shows.
+    static func nearFixAge(minute: Int) -> TimeInterval { night(minute: minute) ? nearFixNight : nearFixDay }
 }

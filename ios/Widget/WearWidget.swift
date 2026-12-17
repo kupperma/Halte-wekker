@@ -34,8 +34,9 @@ struct WearProvider: AppIntentTimelineProvider {
     func timeline(for configuration: NextLeaveIntent, in context: Context) async -> Timeline<WearEntry> {
         let now = Date()
         let e = await make(configuration, now: now)
-        // ask again in half an hour, or just after the ride's leave time
-        var reload: Date = now.addingTimeInterval(30 * 60)
+        // ask again in half an hour, or just after the ride's leave time; (power P3, 2.4) at night every 2 hours at most,
+        // never past 06:00 (`WidgetPace.wear`)
+        var reload: Date = now.addingTimeInterval(WidgetPace.wear(minute: WidgetPace.minute(of: now)))
         if let l = e.leave, l > now, l.addingTimeInterval(60) < reload { reload = l.addingTimeInterval(60) }
         return Timeline(entries: [e], policy: e.set ? .after(reload) : .never)
     }
