@@ -10,6 +10,8 @@ import android.location.LocationManager
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import nl.haltewekker.core.GeoPoint
@@ -47,18 +49,38 @@ object Locator {
         awaitClose { lm.removeUpdates(l) }
     }
 
-    /** Fixes every `ms` (at least 25 m apart), GPS and network. */
+    /** (0.23.2, P3) The home's GPS asks fixes 25 m apart: walking, one comes about every 18 s, so the network waits 45 s
+     *  without a good one (not the ride's 15 s), else it would be asked again between two of them. */
+    const val NET_QUIET = 45.0
+
+    /** Fixes every `ms` (at least 25 m apart), GPS and network. (0.23.2, power P3, and-gps-L5) `netBackup`: the network
+     *  only as the GPS's backup, as on a ride (`RideThrift`): on until a GPS fix of 60 m or better, then resting, and on
+     *  again [NET_QUIET] s after the last such fix (indoors, with no good GPS fix, it stays on as before). */
     @SuppressLint("MissingPermission")
-    fun updates(context: Context, ms: Long = 5000, metres: Float = 25f): Flow<Location> = callbackFlow {
+    fun updates(context: Context, ms: Long = 5000, metres: Float = 25f, netBackup: Boolean = false): Flow<Location> = callbackFlow {
         val lm = context.getSystemService(LocationManager::class.java)
         val l = LocationListener { trySend(it) }
+        val net = LocationListener { trySend(it) }
+        var netOn = false
+        var back: kotlinx.coroutines.Job? = null
+        fun netStart() {
+            if (netOn) return
+            try { if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) { lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, ms, metres, net, Looper.getMainLooper()); netOn = true } } catch (_: Exception) {}
+        }
+        val gpsL = if (!netBackup) l else LocationListener { loc ->
+            trySend(loc)
+            if (!nl.haltewekker.ride.RideThrift.goodGps(if (loc.hasAccuracy()) loc.accuracy.toDouble() else -1.0)) return@LocationListener
+            if (netOn) { try { lm.removeUpdates(net) } catch (_: Exception) {}; netOn = false }
+            // the network again once NET_QUIET s pass without another good fix (one wait, started again by each good fix)
+            back?.cancel()
+            back = launch { delay((NET_QUIET * 1000).toLong()); netStart() }
+        }
         if (granted(context)) {
-            for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
-                try { if (lm.isProviderEnabled(p)) lm.requestLocationUpdates(p, ms, metres, l, Looper.getMainLooper()) } catch (_: Exception) {}
-            }
+            try { if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, ms, metres, gpsL, Looper.getMainLooper()) } catch (_: Exception) {}
+            netStart()
             // (iOS 0.20.7) the battery and data log: the home screen's GPS
             nl.haltewekker.logs.BatteryLogStore.gps("home", nl.haltewekker.logs.GPSMode.BEST, nl.haltewekker.logs.GPSReason.HOME)
         }
-        awaitClose { lm.removeUpdates(l); nl.haltewekker.logs.BatteryLogStore.gps("home", null, null) }
+        awaitClose { back?.cancel(); lm.removeUpdates(gpsL); lm.removeUpdates(l); lm.removeUpdates(net); nl.haltewekker.logs.BatteryLogStore.gps("home", null, null) }
     }
 }

@@ -15,7 +15,9 @@ import java.io.File
  * `launch {` (a child of the block's own scope) goes on outward. Kept going behind on purpose, and only those
  * ([ALLOWED]): the dock's look (`DockFeed.send`, the core dock's only clock for a docked trip that isn't watched), the
  * planned dock's clock (`TripDockStore.due`, which starts its watch 20 minutes before you leave) and the map's wait of at
- * most 2 s for its size. Not checked: a refresh written as a function that calls itself after a delay (none in `ui/`).
+ * most 2 s for its size. (0.23.2, power P3) Also no refresh written as a function that calls itself after a delay
+ * (`fun tick() { scope.launch { delay(…); tick() } }`, `postDelayed(this, …)`, `postDelayed(::tick, …)`): such a loop has no
+ * `while` to find, and nothing stops it with the screen ([selfRefreshes]).
  */
 class UiLoopsTest {
     private val ui = File(TravelFiles.root, "android/app/src/main/java/nl/haltewekker/ui")
@@ -119,6 +121,46 @@ class UiLoopsTest {
         assertTrue(allowed.joinToString("\n"), allowed.all { it.runsIn.startsWith("behind") })
         val wrong = (all - allowed.toSet()).filter { it.runsIn != "shown" }
         assertTrue("loops that run behind the screen:\n" + wrong.joinToString("\n") { "${it.file}:${it.line} runs in ${it.runsIn}" }, wrong.isEmpty())
+    }
+
+    private val funDecl = Regex("""\bfun\s+(?:<[^>]*>\s*)?(?:[A-Za-z_][\w.]*\.)?([A-Za-z_]\w*)\s*\(""")
+    private val between = Regex("""^\s*(:\s*[\w.<>?, ]+)?\s*(=\s*[\w.]+\s*(\([^()]*\))?\s*)?$""")
+    private val waits = listOf("delay(", "postDelayed(", "sleep(")
+
+    /** Functions that call themselves after a wait (their name, line), and Runnables that post themselves again. */
+    private fun selfRefreshes(code: String): List<Pair<String, Int>> {
+        val out = ArrayList<Pair<String, Int>>()
+        for (m in funDecl.findAll(code)) {
+            val name = m.groupValues[1]
+            val paramsClose = close(code, m.range.last)
+            val brace = code.indexOf('{', paramsClose)
+            if (brace < 0 || !between.matches(code.substring(paramsClose + 1, brace))) continue
+            val body = code.substring(brace, close(code, brace) + 1)
+            val wait = waits.map { body.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: continue
+            val again = Regex("""(?<![\w.])$name\s*\(|::$name\b""")
+            if (again.findAll(body).any { it.range.first > wait }) out.add(name to code.substring(0, m.range.first).count { it == '\n' } + 1)
+        }
+        Regex("""postDelayed\(\s*this\b""").findAll(code).forEach { out.add("this" to code.substring(0, it.range.first).count { c -> c == '\n' } + 1) }
+        return out
+    }
+
+    @Test fun noScreenRefreshCallsItselfAfterADelay() {
+        val found = ui.walkTopDown().filter { it.name.endsWith(".kt") }.flatMap { f ->
+            selfRefreshes(SourceScan.code(f.readText())).map { (n, line) -> "${f.relativeTo(ui).path}:$line $n" }
+        }.toList()
+        assertTrue("refreshes that call themselves after a delay (use a loop in WhileShown):\n" + found.joinToString("\n"), found.isEmpty())
+    }
+
+    @Test fun findsARefreshThatCallsItself() {
+        fun names(src: String) = selfRefreshes(SourceScan.code(src)).map { it.first }
+        assertEquals(listOf("tick"), names("fun tick() { scope.launch { delay(1000); tick() } }"))
+        assertEquals(listOf("tick"), names("fun tick() = scope.launch { delay(1000); tick() }"))
+        assertEquals(listOf("tick"), names("private fun tick(x: Int): Job = scope.launch {\n kotlinx.coroutines.delay(5)\n tick(x + 1)\n}"))
+        assertEquals(listOf("tick"), names("fun tick() { handler.postDelayed(::tick, 1000) }"))
+        assertEquals(listOf("this"), names("val r = object : Runnable { override fun run() { draw(); h.postDelayed(this, 1000) } }"))
+        assertEquals(emptyList<String>(), names("fun a() { delay(1); b() }"))
+        assertEquals(emptyList<String>(), names("fun a() { a2(); x.a(); delay(1) }"))
+        assertEquals(emptyList<String>(), names("fun a(): Int = 5\nfun b() { delay(1); a() }"))
     }
 
     /** The search itself: a loop after a closed `WhileShown` block, in another scope's `launch`, or in a plain effect, is behind. */

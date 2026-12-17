@@ -105,11 +105,16 @@ class StopWidget : AppWidgetProvider() {
             StopWidgetStore.scope.launch { ids.forEach { safeRefresh(context, it, force = true) } }
         }
 
-        /** (0.10.15) The app in front: the Near me widgets look again (where you are is known best now). */
+        /** (0.10.15) The app in front: the Near me widgets look again (where you are is known best now). (0.23.2, power
+         *  P3 2.4, and-ui-L4) Only those whose last look is 3 minutes old or more, or when you moved 250 m since
+         *  (`WidgetPace.nearMeDue`): opening the app a few times in a row asks once. */
         fun nearMeRefresh(context: Context) {
             val m = AppWidgetManager.getInstance(context)
+            val here = nl.haltewekker.ui.Locator.lastFix(context)?.let { nl.haltewekker.core.GeoPoint(it.latitude, it.longitude) }
+            val now = System.currentTimeMillis() / 1000.0
             val ids = m.getAppWidgetIds(ComponentName(context, StopWidget::class.java))
                 .filter { StopWidgetStore.source(context, it) == WidgetSourceCore.Source.NEAR_ME }
+                .filter { StopWidgetStore.nearMeDue(it, now, here) }
             if (ids.isEmpty()) return
             StopWidgetStore.scope.launch { ids.forEach { safeRefresh(context, it, force = true) } }
         }
@@ -118,6 +123,16 @@ class StopWidget : AppWidgetProvider() {
 
 object StopWidgetStore {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** (0.23.2, P3 2.4) Each Near me widget's last look: when, and from where (in memory only: none after a restart, so
+     *  the first app open asks). */
+    private val nearAsked = java.util.concurrent.ConcurrentHashMap<Int, Pair<Double, nl.haltewekker.core.GeoPoint?>>()
+
+    fun nearMeDue(id: Int, now: Double, here: nl.haltewekker.core.GeoPoint?): Boolean {
+        val (at, from) = nearAsked[id] ?: return true
+        val moved = if (here != null && from != null) nl.haltewekker.core.Geo.metres(from, here) else null
+        return WidgetPace.nearMeDue(now - at, moved)
+    }
     private val depSer = ListSerializer(StopBoardCore.Departure.serializer())
     private fun prefs(c: Context) = c.getSharedPreferences("widgets", Context.MODE_PRIVATE)
     private val hm = SimpleDateFormat("HH:mm", Locale.UK)
@@ -213,6 +228,7 @@ object StopWidgetStore {
                 a.near = true
                 val key = "found.near.$id"
                 val fix = nl.haltewekker.ui.Locator.lastFix(c)?.takeIf { System.currentTimeMillis() - it.time < 30 * 60_000L }
+                nearAsked[id] = now to fix?.let { nl.haltewekker.core.GeoPoint(it.latitude, it.longitude) }
                 val found = fix?.let { around(c, it.latitude, it.longitude, 2, now) }
                 if (!found.isNullOrEmpty()) { saveStops(c, key, found.map { it.stop }); a.boards.addAll(found) }
                 else {
@@ -250,9 +266,18 @@ object StopWidgetStore {
             near = a.near
             needsLocation = a.needsLocation
             note = if (a.older) "last known stops" else if (!a.fresh) "not refreshed" else null
-            var reloadAt = StopBoardCore.timeline(boards.flatMap { it.deps }, now, StopWidget.COUNT).second
+            // (0.23.2, power P3 2.4, and-net-L8) its own refresh: 12 minutes with a departure within the hour, else an
+            // hour by day and 2 hours at night (`WidgetPace.stop`); its earlier reloads when the board runs short stay
+            val deps = boards.flatMap { it.deps }
+            val firstIn = StopBoardCore.upcoming(deps, now, 1).firstOrNull()?.let { it.time - now }
+            val z = java.time.Instant.ofEpochMilli((now * 1000).toLong()).atZone(nl.haltewekker.school.Timetable.amsterdam)
+            val pace = WidgetPace.stop(firstIn, z.hour * 60 + z.minute)
+            var reloadAt = StopBoardCore.timeline(deps, now, StopWidget.COUNT, refresh = pace).second
+            if (firstIn == null) reloadAt = maxOf(reloadAt, now + pace)          // nothing on the board: not every 30 minutes
             if (note != null || needsLocation) reloadAt = minOf(reloadAt, now + 10 * 60)
             if (near) reloadAt = minOf(reloadAt, now + 15 * 60)
+            // (2.7) Battery Saver with nothing docked or riding: no sooner than 30 minutes (`QuietExtras`)
+            reloadAt = now + nl.haltewekker.core.QuietExtras.widgetReload(nl.haltewekker.ride.QuietNow.quiet(c, now), reloadAt - now)
             p.edit().putString("boards.$id", boards.joinToString("\n") { StopBoardCore.encode(it.stop) })
                 .putFloat("reload.$id", reloadAt.toFloat()).putString("note.$id", note)
                 .putBoolean("needloc.$id", needsLocation).apply()

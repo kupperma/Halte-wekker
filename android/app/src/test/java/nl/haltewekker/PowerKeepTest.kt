@@ -65,11 +65,12 @@ class PowerKeepTest {
         assertFalse(s.contains("NextLeaveWidget.updateAll(c)"))
     }
 
-    /** (and-net-L19) The ride's change board and the look after leaving a place ask their board as before (kept 0 s). */
+    /** (and-net-L19) The ride's change board and the look after leaving a place ask their board as before (kept 0 s); (P3
+     *  2.2, review fix) so does the trip end's look at the next ride's stop before it ends a trip at a change. */
     @Test fun rideBoardsAskAsBefore() {
         val ride = code("ride/RideService.kt")
         val boards = ride.lines().filter { it.contains("Transit.board(") }
-        assertEquals(boards.toString(), 2, boards.size)
+        assertEquals(boards.toString(), 3, boards.size)
         assertTrue(boards.toString(), boards.all { it.contains("keep = 0.0") })
     }
 

@@ -743,12 +743,13 @@ object FriendStore {
 
     enum class Why { NOW, SCREEN, AUTO, CHAT, TICK }
 
-    /** Sends what's waiting, reads the mailbox, backs up the list if it changed (one check at a time). */
-    fun sync(why: Why) = launch { syncNow(why) }
+    /** Sends what's waiting, reads the mailbox, backs up the list if it changed (one check at a time). (0.23.2, power P3
+     *  2.9) `states` false: the ride's tick reads the mailbox but not your friends' trips this time (`RideClock.travelEvery`). */
+    fun sync(why: Why, states: Boolean = true) = launch { syncNow(why, states) }
 
     suspend fun syncAndWait(why: Why) = withContext(lane) { syncNow(why) }
 
-    private suspend fun syncNow(why: Why) {
+    private suspend fun syncNow(why: Why, states: Boolean = true) {
         val me = identity ?: return
         if (busy) return
         val now = now()
@@ -794,7 +795,7 @@ object FriendStore {
             // (0.30) part B: your scores for the leaderboard with friends, free time together today
             FriendTogetherStore.due(now())
             flush(relay)
-            val statesDue = why != Why.CHAT || (travelChecked.value?.let { now - it >= 30 } ?: true)
+            val statesDue = states && (why != Why.CHAT || (travelChecked.value?.let { now - it >= 30 } ?: true))
             if (statesDue) travelAfterSync(relay)
             val b = book.value
             if (state.vaultDirty && b != null) {

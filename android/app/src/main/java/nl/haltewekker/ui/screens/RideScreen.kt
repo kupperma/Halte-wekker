@@ -340,6 +340,8 @@ fun RideScreen(s: RideState, onBack: () -> Unit) {
         if (s.offline) Note("No network: going by the stops and times saved on your phone.", icon = "icloud.slash")
         if (s.roughGPS || s.reducedGPS || s.changeLowGPS) Text(when {
                 s.reducedGPS -> "Long way to go: rough location to save battery, the best GPS again well before your stop."
+                // (0.23.2, power P3 2.1) the first stop's rough wait says so in the same words
+                s.changeLowGPS && s.index == (s.firstLeg ?: 0) -> "Waiting at the stop: rough location to save battery, the best GPS again before it leaves."
                 s.changeLowGPS -> "Waiting for the next one: rough location to save battery, the best GPS again before it leaves."
                 else -> "Long way to go: GPS every 25 s to save battery, the best again well before your stop."
             }, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)

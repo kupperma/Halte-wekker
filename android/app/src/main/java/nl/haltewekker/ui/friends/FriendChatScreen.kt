@@ -87,8 +87,11 @@ fun ChatScreen(key: String, push: (FriendsRoute) -> Unit, back: () -> Unit, embe
     val title = group?.name ?: FriendStore.book.value?.friend(key)?.name ?: "Chat"
     var text by remember { mutableStateOf("") }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    // every 8 s while the chat is open (friends' trips every 30 s of those)
-    LaunchedEffect(key) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { FriendStore.sync(FriendStore.Why.CHAT); delay(8_000) } } }
+    // every 8 s while the chat is open (friends' trips every 30 s of those). (0.23.2, power P3 2.7, D1) 16 s with Battery
+    // Saver on and no trip docked or riding (`QuietExtras.friendsEvery`)
+    val appContext = LocalContext.current.applicationContext
+    LaunchedEffect(key) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { FriendStore.sync(FriendStore.Why.CHAT)
+        delay((nl.haltewekker.core.QuietExtras.friendsEvery(nl.haltewekker.ride.QuietNow.quiet(appContext), 8.0) * 1000).toLong()) } } }
     DisposableEffect(key) { FriendChats.onScreen.value = key; onDispose { if (FriendChats.onScreen.value == key) FriendChats.onScreen.value = null } }
     val lines = book.chat(key)?.messages ?: emptyList()
     LaunchedEffect(lines.size) { FriendChats.read(key) }

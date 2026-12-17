@@ -214,9 +214,11 @@ object MusicShareStore {
         if (fmLoop?.isActive == true) return
         fmLoop = scope.launch {
             while (isActive) {
-                delay((MusicShare.LOOK_EVERY_LASTFM * 1000).toLong())
+                // (0.23.2, power P3 2.9, D2) every 15 s with the screen on or near the stop, else 30 s (`RideClock.musicEvery`)
+                val every = RideClock.musicEvery(RideClockNow.screenOn(c), RideClockNow.near(c, nl.haltewekker.ride.RideStore.state.value, now()))
+                delay((every * 1000).toLong())
                 if (!on.value || !from.value.viaLastfm) break
-                if (looking || !MusicShare.lookDue(lastLook, now(), MusicShare.LOOK_EVERY_LASTFM - 1)) continue
+                if (looking || !MusicShare.lookDue(lastLook, now(), every - 1)) continue
                 lastLook = now()
                 look(c)
             }

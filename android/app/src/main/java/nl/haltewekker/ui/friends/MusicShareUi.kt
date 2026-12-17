@@ -62,6 +62,7 @@ import nl.haltewekker.friends.MusicShareStore
 import nl.haltewekker.ui.QuietButton
 import nl.haltewekker.ui.screens.Toggle
 import nl.haltewekker.ui.theme.DS
+import androidx.compose.runtime.mutableStateOf
 
 // Listening now (relay 2026-11-27), the iOS `MusicShareViews.swift`: Settings › Friends' rows for sharing what you
 // listen to, and the strip on a travelling friend's page ("LISTENING NOW", the song, "💬 Message", "🎧 Listen too").
@@ -130,16 +131,26 @@ fun freshMusic(m: LiveMusic?, now: Double): LiveMusic? {
 }
 
 /** (0.10.18) The level meter by "LISTENING NOW": five bars, each on its own rhythm (`MusicMeter`), eased; still with
- *  animations off (Settings › Accessibility › Remove animations) and while the song may be old (`playing` false). */
+ *  animations off (Settings › Accessibility › Remove animations) and while the song may be old (`playing` false).
+ *  (0.23.2, P3 2.8) It moves for 6 s when a song shows, then rests. */
 @Composable
-private fun MusicBars(playing: Boolean) {
+private fun MusicBars(playing: Boolean, song: String = "") {
     val c = LocalContext.current
     val off = remember {
         try { android.provider.Settings.Global.getFloat(c.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f } catch (_: Exception) { false }
     }
-    val still = off || !playing
     var t by remember { mutableDoubleStateOf(0.0) }
-    if (!still) nl.haltewekker.ui.WhileShown(Unit) { while (true) { t = System.currentTimeMillis() / 1000.0; delay(60) } }   // (0.23.1) only on screen
+    // (0.23.2, power P3 2.8, D3) the bars move 6 s when the song shows (or plays again), then rest (`CalmMotion`)
+    var moving by remember(playing, song) { mutableStateOf(true) }
+    val still = off || !playing || !moving
+    if (!still) nl.haltewekker.ui.WhileShown(Unit) {                                      // (0.23.1) only on screen
+        val from = System.currentTimeMillis() / 1000.0
+        while (true) {
+            t = System.currentTimeMillis() / 1000.0
+            if (!nl.haltewekker.core.CalmMotion.moves(false, t - from, nl.haltewekker.core.CalmMotion.MUSIC_FOR)) { moving = false; break }
+            delay(60)
+        }
+    }
     val h = if (still) MusicMeter.rest else MusicMeter.heights(t)
     Row(Modifier.height(13.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
         for (i in 0 until 5) {
@@ -179,7 +190,7 @@ fun ListeningCard(m: LiveMusic) {
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val old = MusicShare.parseIso(m.at)?.let { System.currentTimeMillis() / 1000.0 - it > 180 } ?: false
-                MusicBars(!old)
+                MusicBars(!old, m.title)
                 Text(if (old) "LAST PLAYED" else "LISTENING NOW", color = DS.t.accentText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
             Text(m.title, color = DS.t.text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -156,15 +156,30 @@ fun WalkScreen(t: WalkTarget, onClose: () -> Unit) {
         try { v.vibrate(VibrationEffect.createWaveform(pattern, -1)) } catch (_: Exception) {}
     }
 
-    // GPS only while this screen is in front: GPS and network, every second, 3 m
+    // GPS only while this screen is in front: GPS and network, every second, 3 m. (0.23.2, power P3, and-gps-L5) the network
+    // only as the GPS's backup: it rests while the GPS gives fixes of 30 m or better, and is asked again 15 s after the
+    // last one (indoors, with no good GPS fix, it stays on as before)
     DisposableEffect(lifecycle) {
         val lm = context.getSystemService(LocationManager::class.java)
-        val listener = LocationListener { l ->
+        val main = android.os.Handler(Looper.getMainLooper())
+        var netOn = false
+        val netListener = LocationListener { l ->
             val cur = here
             // a network fix while GPS gives good ones adds nothing
-            if (l.provider == LocationManager.NETWORK_PROVIDER && cur != null && cur.provider == LocationManager.GPS_PROVIDER &&
-                l.time - cur.time < 15_000 && cur.accuracy <= 30) return@LocationListener
+            if (cur != null && cur.provider == LocationManager.GPS_PROVIDER && l.time - cur.time < 15_000 && cur.accuracy <= 30) return@LocationListener
             here = l
+        }
+        fun netStart() {
+            if (netOn) return
+            try { if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) { lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5000L, 3f, netListener, Looper.getMainLooper()); netOn = true } } catch (_: Exception) {}
+        }
+        val netAgain = Runnable { netStart() }
+        val listener = LocationListener { l ->
+            here = l
+            if (l.hasAccuracy() && l.accuracy <= 30) {
+                if (netOn) { try { lm.removeUpdates(netListener) } catch (_: Exception) {}; netOn = false }
+                main.removeCallbacks(netAgain); main.postDelayed(netAgain, 15_000L)
+            }
         }
         fun on() {
             val ok = ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
@@ -172,13 +187,18 @@ fun WalkScreen(t: WalkTarget, onClose: () -> Unit) {
             if (!ok) { trouble = "Location isn't allowed: the arrows need it."; return }
             try {
                 if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 3f, listener, Looper.getMainLooper())
-                if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5000L, 3f, listener, Looper.getMainLooper())
+                netStart()
                 nl.haltewekker.logs.BatteryLogStore.gps("walk", nl.haltewekker.logs.GPSMode.BEST, nl.haltewekker.logs.GPSReason.WALK)
                 (lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER))
                     ?.takeIf { System.currentTimeMillis() - it.time < 120_000 }?.let { if (here == null) here = it }
             } catch (_: Exception) {}
         }
-        fun stop() { try { lm.removeUpdates(listener) } catch (_: Exception) {}; nl.haltewekker.logs.BatteryLogStore.gps("walk", null, null) }
+        fun stop() {
+            main.removeCallbacks(netAgain)
+            try { lm.removeUpdates(listener); lm.removeUpdates(netListener) } catch (_: Exception) {}
+            netOn = false
+            nl.haltewekker.logs.BatteryLogStore.gps("walk", null, null)
+        }
         val obs = LifecycleEventObserver { _, e ->
             when (e) {
                 Lifecycle.Event.ON_START -> on()
@@ -327,6 +347,7 @@ private fun WalkMap(modifier: Modifier, route: WalkGuide.Route?, along: Double?,
         MapLibre.getInstance(context)
         MapView(context).apply {
             onCreate(null)
+            setMaximumFps(nl.haltewekker.core.CalmMotion.MAP_FPS)     // (0.23.2, power P3 2.8) a glide at 30 fps
             getMapAsync { m ->
                 m.uiSettings.isLogoEnabled = false
                 m.uiSettings.isCompassEnabled = true

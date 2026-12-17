@@ -4,10 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.EaseOut
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -82,6 +78,7 @@ import nl.haltewekker.ui.theme.DS
 import nl.haltewekker.ui.theme.HWTokens
 import nl.haltewekker.ui.theme.Tokens
 import nl.haltewekker.ui.theme.tokenColor
+import androidx.compose.ui.graphics.graphicsLayer
 
 /** (0.21.16, H3) The "you" dot's blue: the map's own blue for where you are (Jakob's law). */
 val HereBlue = Color(0xFF0A84FF)
@@ -161,9 +158,14 @@ private fun HereLineDrawing(parts: List<HereLine.Part>, legs: List<HereLine.Leg>
     HereLine.badges(parts, legs, tight, w).forEach { b -> HereBadge(b, reduce) }
     // you: the blue dot at the start, "you" over it
     Text(HereLine.YOU, color = c.secondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.offset((-4).dp, 2.dp).clearAndSetSemantics {})
-    val bob = if (reduce) 0f else rememberInfiniteTransition(label = "you").animateFloat(0f, -3f,
-        infiniteRepeatable(tween(600, easing = EaseInOut), RepeatMode.Reverse), label = "bob").value
-    Box(Modifier.offset((-6).dp, (28 + bob).dp).size(14.dp).clip(CircleShape).background(HereBlue).border(2.dp, Color.White, CircleShape))
+    // (0.23.2, power P3 2.8, D3) three bobs when it shows, then still (`CalmMotion`), in the draw layer only
+    val bob = remember { Animatable(0f) }
+    LaunchedEffect(reduce) {
+        bob.snapTo(0f)
+        if (reduce) return@LaunchedEffect
+        repeat(nl.haltewekker.core.CalmMotion.HERE_BOBS) { bob.animateTo(-3f, tween(600, easing = EaseInOut)); bob.animateTo(0f, tween(600, easing = EaseInOut)) }
+    }
+    Box(Modifier.offset((-6).dp, 28.dp).graphicsLayer { translationY = bob.value.dp.toPx() }.size(14.dp).clip(CircleShape).background(HereBlue).border(2.dp, Color.White, CircleShape))
     HereLine.times(parts, legs, end, w, fmt).forEach { t ->
         Text(t.text, color = if (t.late) c.warning else if (t.arrive) c.text else c.secondary, fontSize = 12.sp,
             fontWeight = if (t.arrive) FontWeight.ExtraBold else FontWeight.Normal, style = tnum, maxLines = 1,

@@ -257,6 +257,8 @@ object GpsLabel {
     fun mode(ms: Long, gps: Boolean, network: Boolean): GPSMode? {
         // (0.23.1, power P2) the watch's rough tier (`GoGPS.ROUGH_MS`) runs as the ride's: the network provider, or the chip once a minute
         if (ms == RideAccuracy.REDUCED_MS || ms == nl.haltewekker.ride.GoGPS.ROUGH_MS) return if (network) GPSMode.HUNDRED else if (gps) GPSMode.TEN else null
+        // (0.23.2, power P3 2.3) the look after leaving, on foot: the GPS chip every 10 s, as the far tier's 10 m
+        if (ms == nl.haltewekker.auto.RegionSlim.GPS_MS) return if (gps) GPSMode.TEN else if (network) GPSMode.HUNDRED else null
         if (!gps) return if (network) GPSMode.HUNDRED else null
         return if (ms >= RideGPS.intervalMs(true)) GPSMode.TEN else GPSMode.BEST
     }

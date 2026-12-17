@@ -53,6 +53,61 @@ class PowerSaveTest {
         assertEquals(c.d("spread")!!, GoGPS.SPREAD, 0.0)
         assertEquals(c.d("window")!!, GoGPS.WINDOW, 0.0)
         assertEquals(c.d("maxAccuracy")!!, GoGPS.MAX_ACCURACY, 0.0)
+        assertEquals(c.d("firstStopRoom")!!, GoGPS.FIRST_STOP_ROOM, 0.0)       // (P3 2.1)
+    }
+
+    /** (0.23.2, power P3 2.1) The first stop waits as at a change (`GoGPS.firstStop`, `ChangeWait.low`). */
+    @Test fun goGpsFirstStop() {
+        for (c in v.o("goGPS").list("firstStop")) assertEquals(c.s("name"), c.b("want"),
+            GoGPS.firstStop(c.d("standingFor"), c.d("departIn"), c.b("moving"), c.b("inVehicle"), c.d("metresToStop"), c.d("wakeMetres")))
+    }
+
+    /** (P3 2.1) The guard: never rough at the first stop while moving, in a vehicle, within 3 minutes of its time or near the
+     *  leg's stop, whatever else holds. */
+    @Test fun goGpsFirstStopNeverWhenMovingOrNear() {
+        for (dep in listOf(-600.0, -1.0, 0.0, 60.0, 179.0, 180.0)) assertFalse("$dep", GoGPS.firstStop(3600.0, dep, false, false, 50_000.0, 2000.0))
+        assertFalse(GoGPS.firstStop(3600.0, 3600.0, true, false, 50_000.0, 2000.0))
+        assertFalse(GoGPS.firstStop(3600.0, 3600.0, false, true, 50_000.0, 2000.0))
+        assertFalse(GoGPS.firstStop(3600.0, 3600.0, false, false, 3999.0, 2000.0))
+        assertTrue(GoGPS.firstStop(3600.0, 3600.0, false, false, 50_000.0, 2000.0))
+    }
+
+    /** android-safety-3 (Android only): the first stop's rough wait runs only with a network provider whose fixes can show a
+     *  move (a fix heard within 40 s, better than 200 m); a wait that ends only because the network went quiet holds the
+     *  best GPS 5 minutes, doubling (as the watch's, D12); without a network provider, the best as before. */
+    @Test fun goGpsFirstStopOnlyOnANetworkThatCanTell() {
+        val t0 = 100_000.0
+        val good = Fix(t0, GeoPoint(52.0, 5.0), 30.0, -1.0, -1.0)
+        // heard 10 s ago: trusted, rough
+        assertTrue(GoGPS.trusted(good, 10.0, network = true))
+        var st = GoGPS.firstStopStep(false, GoGPS.Hold(), wait = true, network = true, trusted = true, now = t0)
+        assertTrue(st.rough); assertFalse(st.untrusted)
+        // no network provider: never rough (the GPS chip's silence can't be read here as on the watch)
+        assertFalse(GoGPS.firstStopStep(false, GoGPS.Hold(), wait = true, network = false, trusted = true, now = t0).rough)
+        // the network goes quiet (nothing heard for 41 s): the best, held 5 minutes
+        assertFalse(GoGPS.trusted(good, 41.0, network = true))
+        st = GoGPS.firstStopStep(true, st.hold, wait = true, network = true, trusted = false, now = t0 + 60)
+        assertFalse(st.rough); assertTrue(st.untrusted)
+        assertEquals(t0 + 60 + GoGPS.HOLD, st.hold.until!!, 0.0)
+        // heard again, but held: still the best until the hold ends
+        assertFalse(GoGPS.firstStopStep(false, st.hold, wait = true, network = true, trusted = true, now = t0 + 200).rough)
+        assertTrue(GoGPS.firstStopStep(false, st.hold, wait = true, network = true, trusted = true, now = t0 + 60 + GoGPS.HOLD).rough)
+        // a second quiet stretch holds 10 minutes
+        val again = GoGPS.firstStopStep(true, st.hold, wait = true, network = true, trusted = false, now = t0 + 1000)
+        assertEquals(t0 + 1000 + 2 * GoGPS.HOLD, again.hold.until!!, 0.0)
+        // not waiting (moving, near the time, near the stop): the best, and no hold counted
+        val no = GoGPS.firstStopStep(true, GoGPS.Hold(), wait = false, network = true, trusted = false, now = t0)
+        assertFalse(no.rough); assertFalse(no.untrusted); assertEquals(0, no.hold.fails)
+        // a rough cell fix (200 m or worse) is not trusted: the distance it gives can't be read
+        assertFalse(GoGPS.trusted(Fix(t0, GeoPoint(52.0, 5.0), 600.0, -1.0, -1.0), 5.0, network = true))
+    }
+
+    /** docs/power-vectors.json `budgets.firstStopWait` (P3): a 15-minute first-stop wait standing still. */
+    @Test fun firstStopWaitBudget() {
+        var full = 0.0
+        for (s in 0 until 900) if (!GoGPS.firstStop(s.toDouble(), 900.0 - s, false, false, 9000.0, 2000.0)) full += 1
+        assertTrue("full GPS $full", full <= budgets.o("firstStopWait").d("maxFullGPS")!!)
+        assertEquals(360.0, full, 0.0)         // the first 3 minutes (standing not yet known) and the last 3
     }
 
     private fun fixes(o: JsonObject) = o.list("fixes").map { f ->
@@ -91,7 +146,7 @@ class PowerSaveTest {
     /**
      * (review fix) A real Take: the taken trip first (leaving in 40 min, its start 5 min before), then the rest of the
      * plan's list, here one that left 5 min ago and one leaving in 4 min. Standing still, the watch goes rough by the taken
-     * trip alone (`WatchedRide.watched`, as iOS `GoStore.best`), until 12 minutes before you leave for it. It used to take
+     * trip alone (`WatchedRide.watched`, as iOS `GoStore.best`), until 3 minutes (P3; P2: 12) before you leave for it. It used to take
      * the soonest of all the starts, so the one that had left kept the best GPS on for the whole watch.
      */
     @Test fun goGpsRoughByTheWatchedWay() {
@@ -106,7 +161,7 @@ class PowerSaveTest {
             if (t < now + 2100 - GoGPS.FAR_LEAD - 15) assertTrue("rough at ${t - now}", GoGPS.watchRough(lead, true, false, false))
             t += 15
         }
-        // rough until 12 minutes before you leave for the taken trip (its start: 5 min before it goes), not after
+        // rough until 3 minutes (P3) before you leave for the taken trip (its start: 5 min before it goes), not after
         assertEquals(now + 2100 - GoGPS.FAR_LEAD, lastRough!!, 15.0)
         // the old key (the soonest of all) would never have been rough
         assertFalse(GoGPS.coarse(ways.minOf { it.start } - now, true))
@@ -255,8 +310,8 @@ class PowerSaveTest {
         // moved (not standing): the best, no hold
         val moved = GoGPS.step(true, h0, 3600.0, standing = false, suspect = false, walking = false, fast = false, trusted = true, now = 100.0)
         assertFalse(moved.rough); assertEquals(h0, moved.hold); assertFalse(moved.untrusted)
-        // 12 minutes before you leave: the best, no hold
-        assertEquals(h0, GoGPS.step(true, h0, 600.0, true, false, false, false, false, 100.0).hold)
+        // 2 minutes before you leave (P3: within 3): the best, no hold
+        assertEquals(h0, GoGPS.step(true, h0, 120.0, true, false, false, false, false, 100.0).hold)
         // untrusted while rough: held for 5 minutes
         val held = GoGPS.step(true, h0, 3600.0, true, false, false, false, false, 100.0)
         assertFalse(held.rough); assertTrue(held.untrusted); assertEquals(1, held.hold.fails)
@@ -290,7 +345,7 @@ class PowerSaveTest {
 
     /**
      * The guard: moving breaks it at once. A walk away from where you stood (a fix 166 m on) or a fix at walking speed
-     * ends standing, and so the rough tier, whatever the time to go; and it is never rough within 12 minutes.
+     * ends standing, and so the rough tier, whatever the time to go; and it is never rough within 3 minutes (P3; P2: 12).
      */
     @Test fun goGpsNeverRoughWhenMovingOrNear() {
         val still = listOf(Fix(900.0, GeoPoint(52.0, 5.0), 30.0, 0.0, -1.0))
@@ -299,10 +354,10 @@ class PowerSaveTest {
         assertFalse(GoGPS.rough(3600.0, GoGPS.standing(walked, 1000.0), false))
         val pace = still + Fix(995.0, GeoPoint(52.0, 5.0), 30.0, 2.2, -1.0)
         assertFalse(GoGPS.rough(3600.0, GoGPS.standing(pace, 1000.0), false))
-        for (lead in listOf(0.0, 60.0, 300.0, 719.0, 720.0)) assertFalse("$lead", GoGPS.rough(lead, true, false))
+        for (lead in listOf(-60.0, 0.0, 60.0, 179.0, 180.0)) assertFalse("$lead", GoGPS.rough(lead, true, false))
     }
 
-    /** docs/power-vectors.json `budgets.watchStanding`: a 45-minute watch standing still runs the best GPS only for the last 12 minutes. */
+    /** docs/power-vectors.json `budgets.watchStanding`: a 45-minute watch standing still runs the best GPS only for the last 3 minutes (P3; P2: 12). */
     @Test fun watchStandingBudget() {
         val leave = 2700.0
         val fixes = ArrayList<Fix>()
@@ -314,7 +369,7 @@ class PowerSaveTest {
             s += 5
         }
         assertTrue("full GPS $full", full <= budgets.o("watchStanding").d("maxFullGPS")!!)
-        assertEquals(720.0, full, 0.0)         // the last 12 minutes, and nothing before
+        assertEquals(180.0, full, 0.0)         // (P3) the last 3 minutes, and nothing before
     }
 
     // MARK: TripUpdatesPace (1.3)
