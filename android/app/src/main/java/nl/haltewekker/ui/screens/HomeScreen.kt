@@ -177,7 +177,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
     LaunchedEffect(Unit) {
         if (model.here.value == null) model.here.value = Locator.last(context)
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            launch { Locator.updates(context, 5000, 25f).collect {
+            launch { Locator.updates(context, 5000, 25f, netBackup = true).collect {     // (0.23.2, P3) the network as the GPS's backup
                 model.here.value = GeoPoint(it.latitude, it.longitude); model.noteFix(it)
                 model.meFix = nl.haltewekker.live.WaitVehicle.Me(GeoPoint(it.latitude, it.longitude), it.time / 1000.0,
                     if (it.hasAccuracy()) it.accuracy.toDouble() else -1.0, if (it.hasSpeed()) it.speed.toDouble() else null)
