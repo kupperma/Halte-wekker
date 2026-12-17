@@ -1,114 +1,194 @@
 import Foundation
 
 /// (power P4, 3.1; DECISIONS D4, D21; Android `TripLines`, docs/trip-lines-vectors.json) OVapi's bus times for a few lines
-/// only, through the app's own relay (`/ov/v1/tripupdates?lines=…`): a GTFS-Realtime FeedMessage in OVapi's own format
-/// (OVapi's header and its time as they came, then only the entities on those lines, byte for byte), so it is read with
-/// exactly the code that reads the whole feed (`TripUpdates.parse`, an alarm input). A few KB instead of about 2 MB.
+/// only, through the app's own relay (`/ov/v1/tripupdates?lines=…`, relay/ov-lines.js): a GTFS-Realtime FeedMessage in
+/// OVapi's own format (OVapi's header and its time as they came, then only the entities on those lines, byte for byte),
+/// so it is read with exactly the code that reads the whole feed (`TripUpdates.parse`, an alarm input). A few KB instead
+/// of about 2 MB.
 ///
-/// The app asks by line only (OVapi's route id: what follows "nl-OpenOV_" in a Transitous routeId), never by trip, stop
-/// or place: the relay learns which lines you watch, nothing more. It takes OVapi's whole feed as before whenever it can't
-/// name every asked bus's line for sure, the relay's answer is missing, fails, is not a feed or is older than the whole
-/// feed would be (`verdict`), and (iPhone, `covers`) when an asked bus is neither in the answer nor its line seen there.
+/// The app asks by line only (OVapi's route id: what follows "nl-OpenOV_" in a Transitous routeId, learned only from the
+/// same Transitous answer as the trip: `TripRoutes`), never by trip, stop or place: the relay learns which lines you
+/// watch, nothing more. It takes OVapi's whole feed as before whenever it can't name the lines with certainty
+/// (`lineSet`), the relay's answer is missing, fails, is not a feed (`wellFormed`) or is older than the whole feed would
+/// be (`fresh`), and (iPhone, `answers`) when an asked bus is neither in the answer nor its line seen there.
 /// Plain values (tested: TripLinesTests, against the shared vectors).
 enum TripLines {
-    /// The relay's route.
+    /// The relay's route and its one parameter.
     static let path = "/ov/v1/tripupdates"
-    /// The most lines in one ask (the relay's own limit); more: the whole feed.
+    static let param = "lines"
+    /// The most lines one ask names (the relay's own limit); more: the whole feed.
     static let maxLines = 8
-    /// s: the relay ask's own timeout; then the whole feed in the same ask (so it is never much later).
-    static let timeout: TimeInterval = 4
-    /// s: the most the relay's answer may be older than the whole feed would be: its header time no more than this before
-    /// the newest whole feed's header time seen, and no more than `maxAge` before now (OVapi writes its feed about once a
-    /// minute; the relay checks it again after 15 s and keeps a copy at most 60 s).
+    /// s: a line asked for stays in the asks this long (so the dock's and the ride's asks share one relay ask).
+    static let wantFor: TimeInterval = 600
+    /// s: a relay answer's header time may be this old when the relay sent it…
     static let maxAge: TimeInterval = 120
-    /// s: after the relay failed, the whole feed only, for this long (`pause`).
-    static let pauseShort: TimeInterval = 120
-    /// s: after the relay gave something that is not a feed (a relay without the route), the whole feed only this long.
-    static let pauseLong: TimeInterval = 1800
-    /// s: an asked bus's line not in the whole feed either (`absent`): the relay's "not in it" is believed this long.
-    static let absentFor: TimeInterval = 300
-    /// s: lines asked this recently go into the next ask too (up to `maxLines`), so the dock's and the ride's asks share one.
-    static let recentFor: TimeInterval = 300
+    /// s: …and this far ahead of the relay's clock.
+    static let ahead: TimeInterval = 60
+    /// s: after a 400, 404, 410, 429 or 501 (no such route on today's relay, not set up, its day spent): the whole feed
+    /// alone this long.
+    static let pauseGone: TimeInterval = 21_600
+    /// s: after any other failure (no answer, 5xx, not a feed, too old).
+    static let pauseFail: TimeInterval = 600
+    /// s: the relay ask's own time limit, so the whole feed still has time after it (in the same ask).
+    static let relayWait: TimeInterval = 4
 
+    private static let openOV = "nl-OpenOV_"
     private static let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._:-")
 
-    /// The line key of a Transitous route id: "167860" of "nl-OpenOV_167860"; nil: not an OpenOV line, empty, longer than
-    /// 40 or with a character the relay doesn't take.
-    static func line(_ transitousRouteId: String?) -> String? {
-        guard let r = transitousRouteId, let at = r.range(of: "nl-OpenOV_") else { return nil }
+    /// Transitous's routeId → the OVapi route id the relay filters by: the text after the first "nl-OpenOV_", when it is
+    /// 1 to 40 of A-Z a-z 0-9 . _ : - ; else nil (not an OVapi line, or not one the app can name).
+    static func line(_ routeId: String?) -> String? {
+        guard let r = routeId, let at = r.range(of: openOV) else { return nil }
         let k = String(r[at.upperBound...])
-        guard !k.isEmpty, k.count <= 40, k.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
+        guard !k.isEmpty, k.unicodeScalars.count <= 40, k.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
         return k
     }
 
-    /// The line set of an ask: sorted, each once. Nil (the whole feed): no lines, one not known for sure, or more than
-    /// `maxLines`.
-    static func set(_ lines: [String?]) -> [String]? {
-        guard !lines.isEmpty else { return nil }
-        var out = Set<String>()
-        for l in lines {
-            guard let l, line("nl-OpenOV_" + l) == l else { return nil }
-            out.insert(l)
+    /// One ask of the feed: a Transitous trip, the routeId learned with that very trip (nil: none), when it asked.
+    struct Ask: Equatable, Sendable {
+        let trip: String
+        let route: String?
+        let at: Double
+    }
+
+    /// The key the relay is asked with ("7001,7002"); nil: ask OVapi's whole feed. Only asks of the last `wantFor` count
+    /// (one from a little in the future too); a trip that is not OVapi's (`RealPositions.key`) never reads this feed and is
+    /// left out. Any counted OVapi ask without a line: nil. Else its lines once each, sorted by their characters (byte
+    /// order), joined by ","; none, or more than `maxLines`: nil.
+    static func lineSet(_ asks: [Ask], now: Double) -> String? {
+        var lines = Set<String>()
+        for a in asks {
+            if now - a.at > wantFor { continue }
+            if RealPositions.key(a.trip) == nil { continue }
+            guard let l = line(a.route) else { return nil }
+            lines.insert(l)
         }
-        guard out.count <= maxLines else { return nil }
-        return out.sorted()
+        guard !lines.isEmpty, lines.count <= maxLines else { return nil }
+        return lines.sorted { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }.joined(separator: ",")
     }
 
-    /// The set to ask: `want` with the lines asked within `recentFor` before `now` (`recent`: line → when last asked), the
-    /// most recent first, while it stays within `maxLines`; `want` alone when it is full. Nil: `want` is nil.
-    static func ask(_ want: [String]?, recent: [String: Double], now: Double) -> [String]? {
-        guard let want else { return nil }
-        var out = Set(want)
-        let others = recent.filter { !out.contains($0.key) && now - $0.value <= recentFor && now >= $0.value - 1 }
-            .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
-        for (l, _) in others where out.count < maxLines { out.insert(l) }
-        return out.sorted()
+    /// The feed kept (asked with `keptLines`; nil: OVapi's whole feed) can answer an ask for `need` (nil: not known). An
+    /// ask it does not cover is fetched at once (a relay answer is a few KB), unless the last fetch failed and its
+    /// back-off is not over.
+    static func covers(keptLines: String?, need: String?) -> Bool {
+        guard let k = keptLines else { return true }
+        guard let n = need else { return false }
+        return k.split(separator: ",", omittingEmptySubsequences: false).contains { $0 == n }
     }
 
-    /// The query of a line set: "lines=167811,167860".
-    static func query(_ set: [String]) -> String { "lines=" + set.joined(separator: ",") }
-
-    /// The relay's URL for a line set; nil: no relay address, or an empty set.
-    static func url(relay: String, _ set: [String]) -> URL? {
-        guard !set.isEmpty else { return nil }
-        return URL(string: relay + path + "?" + query(set))
+    /// A relay answer is not older than the whole feed would be: its header time `feedTs` (nil: none), when the relay
+    /// sent it (`servedAt`: its Date header, else the phone's clock when it came), the newest header time read from either
+    /// feed (`newestSeen`, nil: none yet).
+    static func fresh(feedTs: Double?, servedAt: Double, newestSeen: Double?) -> Bool {
+        guard let t = feedTs else { return false }
+        if servedAt - t > maxAge || t - servedAt > ahead { return false }
+        return newestSeen.map { t >= $0 } ?? true
     }
 
-    /// What to do with the relay's answer.
-    enum Verdict: String, Equatable, Sendable {
-        case use                // read it as the feed
-        case failed             // no answer, a timeout, a 5xx: the whole feed, and only it for `pauseShort`
-        case notFeed            // a 200 that is no feed (a relay without the route), 400, 404, 429 (the relay's asks of
-                                // the day are spent), 501 (not set up): the whole feed, `pauseLong`
-        case old                // older than the whole feed would be: the whole feed, `pauseShort`
-    }
-
-    /// The fallback rule (D21). `status`: the HTTP status (nil: no answer); `protobuf`: its Content-Type says protobuf;
-    /// `bytes`: its size; `timestamp`: its header time (s since 1970; nil: none, or not a feed); `now`: the relay's own
-    /// clock when it gave one (its Date header), else the phone's; `newest`: the newest whole feed's header time seen (nil:
-    /// none yet).
-    static func verdict(status: Int?, protobuf: Bool, bytes: Int, timestamp: Double?, now: Double, newest: Double?) -> Verdict {
-        guard let s = status else { return .failed }
-        if s == 400 || s == 404 || s == 429 || s == 501 { return .notFeed }
-        guard s == 200 else { return .failed }
-        guard protobuf, bytes > 0, bytes < 4 << 20, let ts = timestamp, ts.isFinite, ts > 0 else { return .notFeed }
-        if now - ts > maxAge { return .old }
-        if let n = newest, n - ts > maxAge { return .old }
-        return .use
-    }
-
-    /// How long the whole feed alone is taken after a verdict (0: ask the relay again next time).
-    static func pause(_ v: Verdict) -> TimeInterval {
-        switch v {
-        case .use: return 0
-        case .failed, .old: return pauseShort
-        case .notFeed: return pauseLong
+    /// The answer is a FeedMessage the whole feed's parse can read: every top-level field reads exactly to the end (a
+    /// field number of 1 or more; wire types 0, 1, 2 or 5 only; each length within the bytes), and a header (field 1)
+    /// whose own fields read to its end holds a timestamp (field 3, a varint above 0 and below 2^40).
+    static func wellFormed(_ data: Data) -> Bool {
+        data.withUnsafeBytes { raw -> Bool in
+            var hasTs = false
+            var i = 0
+            while i < raw.count {
+                guard let key = varint(raw, i, raw.count) else { return false }
+                i = key.next
+                let f = key.value >> 3, w = key.value & 7
+                guard f > 0 else { return false }
+                if w == 2 {
+                    guard let n = varint(raw, i, raw.count), n.value <= UInt64(raw.count - n.next) else { return false }
+                    let e = n.next + Int(n.value)
+                    if f == 1 { hasTs = header(raw, n.next, e) || hasTs }
+                    i = e
+                } else {
+                    guard let j = skip(raw, i, raw.count, w) else { return false }
+                    i = j
+                }
+            }
+            return hasTs
         }
     }
 
-    /// (iPhone) What a kept relay answer holds: the lines it was asked for, the lines seen in it, the trips in it.
+    private static func header(_ raw: UnsafeRawBufferPointer, _ s: Int, _ e: Int) -> Bool {
+        var ts = false
+        var i = s
+        while i < e {
+            guard let key = varint(raw, i, e) else { return false }
+            i = key.next
+            let f = key.value >> 3, w = key.value & 7
+            guard f > 0 else { return false }
+            if f == 3, w == 0 {
+                guard let v = varint(raw, i, e) else { return false }
+                i = v.next
+                if v.value > 0, v.value < 1 << 40 { ts = true }
+            } else {
+                guard let j = skip(raw, i, e, w) else { return false }
+                i = j
+            }
+        }
+        return ts
+    }
+
+    private static func varint(_ raw: UnsafeRawBufferPointer, _ start: Int, _ end: Int) -> (value: UInt64, next: Int)? {
+        var r: UInt64 = 0, shift: UInt64 = 0
+        var i = start
+        while i < end, shift < 64 {
+            let c = raw[i]; i += 1
+            r |= UInt64(c & 0x7f) << shift
+            if c < 0x80 { return (r, i) }
+            shift += 7
+        }
+        return nil
+    }
+
+    private static func skip(_ raw: UnsafeRawBufferPointer, _ i: Int, _ end: Int, _ w: UInt64) -> Int? {
+        switch w {
+        case 0: return varint(raw, i, end)?.next
+        case 1: return end - i >= 8 ? i + 8 : nil
+        case 5: return end - i >= 4 ? i + 4 : nil
+        case 2:
+            guard let n = varint(raw, i, end), n.value <= UInt64(end - n.next) else { return nil }
+            return n.next + Int(n.value)
+        default: return nil
+        }
+    }
+
+    /// What one relay ask leads to: use its answer, or OVapi's whole feed now and for `pause` s.
+    struct After: Equatable, Sendable {
+        let use: Bool
+        let pause: Double
+    }
+
+    private static let gone: Set<Int> = [400, 404, 410, 429, 501]
+
+    /// `status`: the HTTP status (-1: no answer, or its time limit passed). 200, well formed and fresh: use it. 400, 404,
+    /// 410, 429 or 501: the whole feed now, and for `pauseGone`. Anything else: the whole feed now, and for `pauseFail`.
+    static func after(status: Int, wellFormed: Bool, fresh: Bool) -> After {
+        if status == 200, wellFormed, fresh { return After(use: true, pause: 0) }
+        if gone.contains(status) { return After(use: false, pause: pauseGone) }
+        return After(use: false, pause: pauseFail)
+    }
+
+    /// This fetch asks the relay first: a key, and no pause on (`pausedUntil`, nil: never paused).
+    static func useRelay(key: String?, pausedUntil: Double?, now: Double) -> Bool {
+        key != nil && (pausedUntil.map { now >= $0 } ?? true)
+    }
+
+    /// The relay's URL for a key ("7001,7002"); nil: no key.
+    static func url(relay: String, key: String?) -> URL? {
+        guard let k = key, !k.isEmpty else { return nil }
+        return URL(string: relay + path + "?" + param + "=" + k)
+    }
+
+    // MARK: (iPhone) on top of the shared rule: a relay answer answers a bus exactly as the whole feed would
+
+    /// s: an asked bus's line not in the whole feed either (`absent`): the relay's "not in it" is believed this long.
+    static let absentFor: TimeInterval = 300
+
+    /// What a kept relay answer holds: the lines seen in it and the trips in it (OVapi trip keys).
     struct Held: Equatable, Sendable {
-        var asked: Set<String>
         var seen: Set<String>
         var trips: Set<String>
     }
@@ -119,15 +199,15 @@ enum TripLines {
         let line: String?
     }
 
-    /// (iPhone, on top of the shared rule) The kept answer answers `want` exactly as the whole feed would: the whole feed
-    /// (`held` nil) answers everything; a relay answer only buses on lines it was asked for, each in it, or with its line
-    /// seen in it (other buses of that line are there: a bus missing from it is missing from the whole feed too), or with
-    /// its line found missing from the whole feed within `absentFor` (`absent`: line → when). Otherwise the whole feed:
-    /// a line OVapi files under another route id than Transitous's would lose its bus here, never at the alarm.
-    static func covers(_ held: Held?, want: [Want], absent: [String: Double], now: Double) -> Bool {
+    /// The kept answer answers `want` exactly as the whole feed would (with `covers` for its lines): the whole feed (`held`
+    /// nil) answers everything; a relay answer a bus that is in it, or whose line is seen in it (other buses of that line
+    /// are there: a bus missing from it is missing from the whole feed too), or whose line was found missing from the
+    /// whole feed within `absentFor` (`absent`: line -> when). Otherwise the whole feed: a bus OVapi files under another
+    /// route id than Transitous's would be lost here, and the alarm reads this feed.
+    static func answers(_ held: Held?, want: [Want], absent: [String: Double], now: Double) -> Bool {
         guard let h = held else { return true }
         for w in want {
-            guard let l = w.line, h.asked.contains(l) else { return false }
+            guard let l = w.line else { return false }
             if h.trips.contains(w.trip) || h.seen.contains(l) { continue }
             guard let a = absent[l], now - a <= absentFor, now >= a - 1 else { return false }
         }
@@ -187,20 +267,32 @@ enum TripLines {
         return d.timeIntervalSince1970
     }
 
-    /// The field log's line for where the bus times came from (no lines, trips or places: counts and reasons only).
-    /// `verdict`: the relay's (nil: not asked); `paused`: it was not asked because it failed a moment ago; `notSeen`: its
-    /// answer missed an asked bus and its line; `relay`: its answer is the feed now; `ok`: a feed came at all.
-    static func logLine(verdict: Verdict?, paused: Bool, notSeen: Bool, lines: Int, relay: Bool, ok: Bool, unsure: Bool) -> String {
-        if relay { return "bus times · from the relay, \(lines) line\(lines == 1 ? "" : "s")" }
-        let why: String
-        switch verdict {
-        case nil: why = paused ? "the relay paused after a failure" : "a line not known"
-        case .use?: why = unsure ? "a bus under another line id" : notSeen ? "a bus and its line not in the relay's answer" : "the relay"
-        case .failed?: why = "the relay failed"
-        case .notFeed?: why = "the relay's answer is not a feed"
-        case .old?: why = "the relay's answer is too old"
+    /// Why one fetch took the whole feed (or none: the relay's answer is the feed), for the field log.
+    enum Why: Equatable, Sendable {
+        case relay                  // the relay's answer is the feed
+        case noKey                  // a line not known for sure, none, or more than `maxLines` (`lineSet`)
+        case paused                 // the relay failed a while ago (`after`'s pause)
+        case status(Int)            // the relay said no (-1: no answer, or its time limit passed)
+        case notFeed                // a 200 that is not a feed (`wellFormed`)
+        case old                    // a 200 older than the whole feed would be (`fresh`)
+        case notSeen                // (iPhone) an asked bus and its line not in the relay's answer (`answers`)
+        case unsure                 // (iPhone) ...and the whole feed has that bus under another line id
+    }
+
+    /// The field log's line for where the bus times came from: counts and reasons only (no line, trip or place).
+    static func logLine(_ why: Why, lines: Int, ok: Bool) -> String {
+        let text: String
+        switch why {
+        case .relay: return "bus times · from the relay, \(lines) line\(lines == 1 ? "" : "s")" + (ok ? "" : " · failed")
+        case .noKey: text = "a line not known"
+        case .paused: text = "the relay paused after a failure"
+        case .status(let s): text = s < 0 ? "the relay didn't answer" : "the relay said \(s)"
+        case .notFeed: text = "the relay's answer is not a feed"
+        case .old: text = "the relay's answer is too old"
+        case .notSeen: text = "a bus and its line not in the relay's answer"
+        case .unsure: text = "a bus under another line id"
         }
-        return "bus times · the whole feed (\(why))" + (ok ? "" : " · failed")
+        return "bus times · the whole feed (\(text))" + (ok ? "" : " · failed")
     }
 
     /// What a light read of a feed finds: its header time, the route ids of its trip updates (`lines`) and, by trip key,
@@ -250,45 +342,46 @@ enum TripLines {
     }
 }
 
-/// (power P4, 3.1, iPhone) Each OpenOV trip's line as Transitous named it (its routeId), learned wherever the app reads a
-/// Transitous trip (plans, boards, the map's trips), so the trip-updates ask can name its lines (`TripLines.line`). Kept in
-/// memory only (at most `cap` trips, the oldest go first); a trip never learned asks the whole feed.
+/// (power P4, 3.1; Android `TripRoutes`) Which line each trip is on, learned only where Transitous names both in the same
+/// answer (a plan's leg, a board's departure, a trip, the map's trips when they say): `TripLines.Ask.route`. A trip never
+/// learned has no line, and its ask goes to OVapi's whole feed. Bounded (the oldest go first); in memory only (a new start
+/// learns again from the next plan, board or trip).
 final class TripRoutes: @unchecked Sendable {
     static let shared = TripRoutes()
     static let cap = 4000
 
     private let lock = NSLock()
-    private var lines: [String: String] = [:]       // OVapi trip key → line key
+    private var routes: [String: String] = [:]      // Transitous trip id -> its Transitous routeId
     private var order: [String] = []
 
-    /// Learns a Transitous trip's line from its JSON object (`tripId` and `routeId`, both OpenOV's); anything else is left.
+    /// From one Transitous object: its `tripId` and its `routeId` (either may be missing).
     func learn(_ o: [String: Any]) {
-        learn(tripId: o["tripId"] as? String, routeId: o["routeId"] as? String)
+        note(tripId: o["tripId"] as? String, routeId: o["routeId"] as? String)
     }
 
-    func learn(tripId: String?, routeId: String?) {
-        guard let t = tripId, let k = RealPositions.key(t), let l = TripLines.line(routeId) else { return }
+    func note(tripId: String?, routeId: String?) {
+        guard let t = tripId, !t.isEmpty, let r = routeId, !r.isEmpty else { return }
         lock.lock(); defer { lock.unlock() }
-        if lines[k] == l { return }
-        if lines[k] == nil { order.append(k) }
-        lines[k] = l
+        if routes[t] == r { return }
+        if routes[t] == nil { order.append(t) }
+        routes[t] = r
         if order.count > Self.cap {
             let drop = order.prefix(order.count - Self.cap * 3 / 4)
-            for d in drop { lines[d] = nil }
+            for d in drop { routes[d] = nil }
             order.removeFirst(drop.count)
         }
     }
 
-    /// The line of an OVapi trip key; nil: not learned.
-    func line(ofKey k: String) -> String? {
+    /// The routeId learned with this Transitous trip; nil: none.
+    func of(_ tripId: String) -> String? {
         lock.lock(); defer { lock.unlock() }
-        return lines[k]
+        return routes[tripId]
     }
 
     /// (tests) Forgets everything.
-    func reset() {
+    func clear() {
         lock.lock(); defer { lock.unlock() }
-        lines = [:]
+        routes = [:]
         order = []
     }
 }

@@ -33,15 +33,15 @@ private enum FeedPB {
 }
 
 /// (power P4, 3.1; D4, D21) The bus times for a few lines through the relay (`TripLines`), with made-up ids and times:
-/// the line key, the line set, the fallback rule and the age rule, and (iPhone) when a relay answer answers a bus exactly
-/// as the whole feed would. The relay's answer is the whole feed's header and only some of its entities, byte for byte:
-/// `TripUpdates.parse` reads an asked bus from it exactly as from the whole feed.
+/// the iPhone's own cases next to the shared vectors (TripLinesVectorTests), and (iPhone) when a relay answer answers a
+/// bus exactly as the whole feed would. The relay's answer is the whole feed's header and only some of its entities, byte
+/// for byte: `TripUpdates.parse` reads an asked bus from it exactly as from the whole feed.
 final class TripLinesTests: XCTestCase {
     private let t0: Double = 1_800_000_000
 
     private func feed(_ ts: UInt64, _ entities: [[UInt8]]) -> Data { Data(FeedPB.header(ts: ts) + entities.flatMap { $0 }) }
 
-    // MARK: the line key and the set
+    // MARK: the shared rule, a few cases of its own
 
     func test_lineKey() {
         XCTAssertEqual(TripLines.line("nl-OpenOV_100001"), "100001")
@@ -52,94 +52,80 @@ final class TripLinesTests: XCTestCase {
         XCTAssertNil(TripLines.line("de-OTHER_100001"), "not an OpenOV line: OVapi's feed doesn't have it")
         XCTAssertNil(TripLines.line("nl-OpenOV_1,2"), "a comma would split the ask")
         XCTAssertNil(TripLines.line("nl-OpenOV_1 2"))
+        XCTAssertNil(TripLines.line("nl-OpenOV_1é"))
         XCTAssertNil(TripLines.line("nl-OpenOV_" + String(repeating: "1", count: 41)))
         XCTAssertEqual(TripLines.line("nl-OpenOV_" + String(repeating: "1", count: 40))?.count, 40)
     }
 
-    func test_lineSet() {
-        XCTAssertEqual(TripLines.set(["200002", "100001", "200002"]), ["100001", "200002"])
-        XCTAssertNil(TripLines.set([]), "nothing asked")
-        XCTAssertNil(TripLines.set(["100001", nil]), "one bus's line not known: the whole feed")
-        XCTAssertNil(TripLines.set(["1,2"]))
-        let eight: [String?] = (1...8).map { "10000\($0)" }
-        XCTAssertEqual(TripLines.set(eight)?.count, 8)
-        XCTAssertNil(TripLines.set(eight + ["100009"]), "more than the relay takes: the whole feed")
-        XCTAssertEqual(TripLines.query(["100001", "200002"]), "lines=100001,200002")
-        XCTAssertEqual(TripLines.url(relay: "https://relay.invalid", ["100001"])?.absoluteString,
-                       "https://relay.invalid/ov/v1/tripupdates?lines=100001")
-        XCTAssertNil(TripLines.url(relay: "https://relay.invalid", []))
-    }
-
-    /// Lines asked lately ride along (the most recent first) while the set stays within 8; older ones don't.
-    func test_askAddsRecentLines() {
+    func test_lineSetAndUrl() {
         let now = t0
-        let recent: [String: Double] = ["300003": now - 10, "400004": now - 200, "500005": now - TripLines.recentFor - 1]
-        XCTAssertEqual(TripLines.ask(["100001"], recent: recent, now: now), ["100001", "300003", "400004"])
-        XCTAssertNil(TripLines.ask(nil, recent: recent, now: now))
-        let seven: [String] = (1...7).map { "10000\($0)" }
-        XCTAssertEqual(TripLines.ask(seven, recent: recent, now: now), (seven + ["300003"]).sorted(), "room for one: the newest")
-        let eight: [String] = (1...8).map { "10000\($0)" }
-        XCTAssertEqual(TripLines.ask(eight, recent: recent, now: now), eight)
+        func ask(_ trip: String, _ route: String?, _ ago: Double = 0) -> TripLines.Ask {
+            TripLines.Ask(trip: "20260101_10:00_nl-OpenOV_\(trip)", route: route, at: now - ago)
+        }
+        XCTAssertEqual(TripLines.lineSet([ask("9002", "nl-OpenOV_200002"), ask("9001", "nl-OpenOV_100001")], now: now), "100001,200002")
+        XCTAssertNil(TripLines.lineSet([ask("9001", "nl-OpenOV_100001"), ask("9002", nil, 30)], now: now),
+                     "a bus whose line is not known, asked lately: the whole feed")
+        XCTAssertEqual(TripLines.lineSet([ask("9001", "nl-OpenOV_100001"), ask("9002", nil, TripLines.wantFor + 1)], now: now), "100001")
+        XCTAssertNil(TripLines.lineSet([], now: now))
+        let key = TripLines.lineSet([ask("9001", "nl-OpenOV_100001"), ask("9002", "nl-OpenOV_200002")], now: now)
+        XCTAssertEqual(TripLines.url(relay: "https://relay.invalid", key: key)?.absoluteString,
+                       "https://relay.invalid/ov/v1/tripupdates?lines=100001,200002")
+        XCTAssertNil(TripLines.url(relay: "https://relay.invalid", key: nil))
+        XCTAssertTrue(TripLines.covers(keptLines: key, need: "200002"))
+        XCTAssertFalse(TripLines.covers(keptLines: key, need: "00002"))
+        XCTAssertTrue(TripLines.covers(keptLines: nil, need: nil), "the whole feed answers every ask")
     }
 
-    // MARK: the fallback rule and the age rule
-
-    /// The fallback rule with made-up times: an answer from `ts` 30 s before `now` unless said.
-    private func verdict(_ s: Int?, protobuf: Bool = true, bytes: Int = 500, ts: Double? = 1_800_000_000,
-                         now: Double = 1_800_000_030, newest: Double? = nil) -> TripLines.Verdict {
-        TripLines.verdict(status: s, protobuf: protobuf, bytes: bytes, timestamp: ts, now: now, newest: newest)
+    func test_afterAndPause() {
+        XCTAssertEqual(TripLines.after(status: 200, wellFormed: true, fresh: true), TripLines.After(use: true, pause: 0))
+        XCTAssertEqual(TripLines.after(status: 404, wellFormed: false, fresh: false).pause, TripLines.pauseGone,
+                       "a relay without the route: the whole feed for hours")
+        XCTAssertEqual(TripLines.after(status: -1, wellFormed: false, fresh: false).pause, TripLines.pauseFail)
+        XCTAssertEqual(TripLines.after(status: 200, wellFormed: true, fresh: false), TripLines.After(use: false, pause: TripLines.pauseFail))
+        XCTAssertLessThanOrEqual(TripLines.relayWait, 5, "a failed relay ask holds the whole feed back no more than this")
+        XCTAssertTrue(TripLines.useRelay(key: "100001", pausedUntil: nil, now: t0))
+        XCTAssertFalse(TripLines.useRelay(key: "100001", pausedUntil: t0 + 1, now: t0))
+        XCTAssertFalse(TripLines.useRelay(key: nil, pausedUntil: nil, now: t0))
     }
 
-    func test_verdict() {
-        let ts: Double = 1_800_000_000
-        XCTAssertEqual(verdict(200), .use)
-        XCTAssertEqual(verdict(nil), .failed, "no answer (offline, a timeout)")
-        XCTAssertEqual(verdict(500), .failed)
-        XCTAssertEqual(verdict(502), .failed, "the relay couldn't get OVapi's feed")
-        XCTAssertEqual(verdict(503), .failed)
-        XCTAssertEqual(verdict(404), .notFeed)
-        XCTAssertEqual(verdict(400), .notFeed)
-        XCTAssertEqual(verdict(429), .notFeed, "the relay's asks of the day are spent")
-        XCTAssertEqual(verdict(501), .notFeed, "the relay is not set up for it")
-        XCTAssertEqual(verdict(200, protobuf: false), .notFeed, "a relay without the route answers its text page")
-        XCTAssertEqual(verdict(200, ts: nil), .notFeed, "no header time: not a feed")
-        XCTAssertEqual(verdict(200, bytes: 0), .notFeed)
-        XCTAssertEqual(verdict(200, now: ts + TripLines.maxAge), .use)
-        XCTAssertEqual(verdict(200, now: ts + TripLines.maxAge + 1), .old)
-        XCTAssertEqual(verdict(200, newest: ts + TripLines.maxAge + 1), .old, "older than a feed already seen")
-        XCTAssertEqual(verdict(200, newest: ts + 60), .use)
-        XCTAssertEqual(verdict(200, newest: ts - 600), .use)
+    /// Today's relay has no such route: its fall-through answers a text page with a 200, which is not a feed.
+    func test_oldRelayTextIsNotAFeed() {
+        XCTAssertFalse(TripLines.wellFormed(Data("Haltewekker relay is running.".utf8)))
+        XCTAssertFalse(TripLines.wellFormed(Data()))
+        let e1 = FeedPB.entity(trip: "9001", route: "100001", stop: "s1", delay: 60, time: 1_800_000_600)
+        XCTAssertTrue(TripLines.wellFormed(feed(1_800_000_000, [e1])))
+        XCTAssertTrue(TripLines.wellFormed(feed(1_800_000_000, [])), "a line with no bus running now")
+        XCTAssertFalse(TripLines.wellFormed(Data(e1)), "entities without a header")
     }
 
-    func test_pause() {
-        XCTAssertEqual(TripLines.pause(.use), 0)
-        XCTAssertEqual(TripLines.pause(.failed), TripLines.pauseShort)
-        XCTAssertEqual(TripLines.pause(.old), TripLines.pauseShort)
-        XCTAssertEqual(TripLines.pause(.notFeed), TripLines.pauseLong)
-        XCTAssertLessThanOrEqual(TripLines.timeout, 5, "a failed relay ask holds the whole feed back no more than this")
+    func test_fresh() {
+        XCTAssertTrue(TripLines.fresh(feedTs: t0, servedAt: t0 + TripLines.maxAge, newestSeen: nil))
+        XCTAssertFalse(TripLines.fresh(feedTs: t0, servedAt: t0 + TripLines.maxAge + 1, newestSeen: nil))
+        XCTAssertFalse(TripLines.fresh(feedTs: nil, servedAt: t0, newestSeen: nil))
+        XCTAssertFalse(TripLines.fresh(feedTs: t0, servedAt: t0 + 30, newestSeen: t0 + 1), "older than a feed already read")
+        XCTAssertTrue(TripLines.fresh(feedTs: t0, servedAt: t0 + 30, newestSeen: t0))
     }
 
     // MARK: (iPhone) answers a bus as the whole feed would
 
-    func test_covers() {
-        let h = TripLines.Held(asked: ["100001", "200002"], seen: ["100001"], trips: ["9001"])
+    func test_answers() {
+        let h = TripLines.Held(seen: ["100001"], trips: ["9001"])
         let now = t0
         typealias W = TripLines.Want
-        XCTAssertTrue(TripLines.covers(nil, want: [W(trip: "9001", line: nil)], absent: [:], now: now), "the whole feed answers all")
-        XCTAssertTrue(TripLines.covers(h, want: [W(trip: "9001", line: "100001")], absent: [:], now: now))
-        XCTAssertTrue(TripLines.covers(h, want: [W(trip: "9002", line: "100001")], absent: [:], now: now),
+        XCTAssertTrue(TripLines.answers(nil, want: [W(trip: "9001", line: nil)], absent: [:], now: now), "the whole feed answers all")
+        XCTAssertTrue(TripLines.answers(h, want: [W(trip: "9001", line: "100001")], absent: [:], now: now))
+        XCTAssertTrue(TripLines.answers(h, want: [W(trip: "9002", line: "100001")], absent: [:], now: now),
                       "its line is there: a bus missing from it is missing from the whole feed too")
-        XCTAssertFalse(TripLines.covers(h, want: [W(trip: "9003", line: "200002")], absent: [:], now: now),
+        XCTAssertFalse(TripLines.answers(h, want: [W(trip: "9003", line: "200002")], absent: [:], now: now),
                        "neither the bus nor its line: maybe filed under another route id")
-        XCTAssertTrue(TripLines.covers(h, want: [W(trip: "9003", line: "200002")], absent: ["200002": now - 60], now: now),
+        XCTAssertTrue(TripLines.answers(h, want: [W(trip: "9003", line: "200002")], absent: ["200002": now - 60], now: now),
                       "its line not in the whole feed either, a minute ago")
-        XCTAssertFalse(TripLines.covers(h, want: [W(trip: "9003", line: "200002")],
-                                        absent: ["200002": now - TripLines.absentFor - 1], now: now))
-        XCTAssertFalse(TripLines.covers(h, want: [W(trip: "9001", line: "300003")], absent: [:], now: now), "not asked for")
-        XCTAssertFalse(TripLines.covers(h, want: [W(trip: "9001", line: nil)], absent: [:], now: now), "its line not known")
-        XCTAssertFalse(TripLines.covers(h, want: [W(trip: "9001", line: "100001"), W(trip: "9003", line: "200002")],
-                                        absent: [:], now: now), "every bus")
-        XCTAssertTrue(TripLines.covers(h, want: [], absent: [:], now: now))
+        XCTAssertFalse(TripLines.answers(h, want: [W(trip: "9003", line: "200002")],
+                                         absent: ["200002": now - TripLines.absentFor - 1], now: now))
+        XCTAssertFalse(TripLines.answers(h, want: [W(trip: "9001", line: nil)], absent: [:], now: now), "its line not known")
+        XCTAssertFalse(TripLines.answers(h, want: [W(trip: "9001", line: "100001"), W(trip: "9003", line: "200002")],
+                                         absent: [:], now: now), "every bus")
+        XCTAssertTrue(TripLines.answers(h, want: [], absent: [:], now: now))
     }
 
     func test_absentAndUnsure() {
@@ -174,6 +160,7 @@ final class TripLinesTests: XCTestCase {
         XCTAssertNil(TripLines.scan(text).timestamp)
         XCTAssertNil(TripLines.scan(Data()).timestamp)
         XCTAssertEqual(TripLines.scan(Data(d.prefix(d.count - 5))).timestamp, 1_800_000_000, "cut short: what was whole is read")
+        XCTAssertFalse(TripLines.wellFormed(Data(d.prefix(d.count - 5))), "but it is no feed to use")
     }
 
     /// The relay's answer (the header and only the asked line's entities, byte for byte) gives the asked bus exactly what
@@ -184,6 +171,7 @@ final class TripLinesTests: XCTestCase {
         let loose = FeedPB.entity(trip: "9003", route: nil, stop: "s3", delay: 0, time: 1_800_000_800)
         let whole = feed(1_800_000_000, [e1, e2, loose])
         let answer = feed(1_800_000_000, [e1, loose])
+        XCTAssertTrue(TripLines.wellFormed(answer))
         let a = TripUpdates.parse(answer, want: ["9001"]), w = TripUpdates.parse(whole, want: ["9001"])
         XCTAssertEqual(a, w)
         XCTAssertEqual(TripUpdates.arrival(a.trips["9001"], stopKey: "s1", scheduled: 1_800_000_540),
@@ -201,42 +189,34 @@ final class TripLinesTests: XCTestCase {
 
     /// The log line says where the times came from and why, with counts only: no line, trip or place.
     func test_logLine() {
-        XCTAssertEqual(TripLines.logLine(verdict: .use, paused: false, notSeen: false, lines: 2, relay: true, ok: true, unsure: false),
-                       "bus times · from the relay, 2 lines")
-        XCTAssertEqual(TripLines.logLine(verdict: .use, paused: false, notSeen: false, lines: 1, relay: true, ok: true, unsure: false),
-                       "bus times · from the relay, 1 line")
-        XCTAssertEqual(TripLines.logLine(verdict: nil, paused: false, notSeen: false, lines: 0, relay: false, ok: true, unsure: false),
-                       "bus times · the whole feed (a line not known)")
-        XCTAssertEqual(TripLines.logLine(verdict: nil, paused: true, notSeen: false, lines: 0, relay: false, ok: false, unsure: false),
-                       "bus times · the whole feed (the relay paused after a failure) · failed")
-        XCTAssertEqual(TripLines.logLine(verdict: .notFeed, paused: false, notSeen: false, lines: 1, relay: false, ok: true, unsure: false),
-                       "bus times · the whole feed (the relay's answer is not a feed)")
-        XCTAssertEqual(TripLines.logLine(verdict: .use, paused: false, notSeen: true, lines: 1, relay: false, ok: true, unsure: false),
-                       "bus times · the whole feed (a bus and its line not in the relay's answer)")
-        XCTAssertEqual(TripLines.logLine(verdict: .use, paused: false, notSeen: true, lines: 1, relay: false, ok: true, unsure: true),
-                       "bus times · the whole feed (a bus under another line id)")
-        XCTAssertEqual(TripLines.logLine(verdict: .old, paused: false, notSeen: false, lines: 1, relay: false, ok: true, unsure: false),
-                       "bus times · the whole feed (the relay's answer is too old)")
-        XCTAssertEqual(TripLines.logLine(verdict: .failed, paused: false, notSeen: false, lines: 1, relay: false, ok: true, unsure: false),
-                       "bus times · the whole feed (the relay failed)")
+        XCTAssertEqual(TripLines.logLine(.relay, lines: 2, ok: true), "bus times · from the relay, 2 lines")
+        XCTAssertEqual(TripLines.logLine(.relay, lines: 1, ok: true), "bus times · from the relay, 1 line")
+        XCTAssertEqual(TripLines.logLine(.noKey, lines: 0, ok: true), "bus times · the whole feed (a line not known)")
+        XCTAssertEqual(TripLines.logLine(.paused, lines: 0, ok: false), "bus times · the whole feed (the relay paused after a failure) · failed")
+        XCTAssertEqual(TripLines.logLine(.status(404), lines: 1, ok: true), "bus times · the whole feed (the relay said 404)")
+        XCTAssertEqual(TripLines.logLine(.status(-1), lines: 1, ok: true), "bus times · the whole feed (the relay didn't answer)")
+        XCTAssertEqual(TripLines.logLine(.notFeed, lines: 1, ok: true), "bus times · the whole feed (the relay's answer is not a feed)")
+        XCTAssertEqual(TripLines.logLine(.old, lines: 1, ok: true), "bus times · the whole feed (the relay's answer is too old)")
+        XCTAssertEqual(TripLines.logLine(.notSeen, lines: 1, ok: true), "bus times · the whole feed (a bus and its line not in the relay's answer)")
+        XCTAssertEqual(TripLines.logLine(.unsure, lines: 1, ok: true), "bus times · the whole feed (a bus under another line id)")
     }
 
-    // MARK: (iPhone) each trip's line, learned from Transitous
+    // MARK: each trip's line, learned from Transitous
 
     func test_tripRoutes() {
         let r = TripRoutes()
         r.learn(["tripId": "20260101_10:00_nl-OpenOV_9001", "routeId": "nl-OpenOV_100001"])
-        XCTAssertEqual(r.line(ofKey: "9001"), "100001")
-        r.learn(["tripId": "20260101_10:00_de-OTHER_9002", "routeId": "nl-OpenOV_100001"])
-        XCTAssertNil(r.line(ofKey: "9002"), "not an OpenOV trip")
+        XCTAssertEqual(r.of("20260101_10:00_nl-OpenOV_9001"), "nl-OpenOV_100001")
         r.learn(["tripId": "20260101_10:00_nl-OpenOV_9003"])
-        XCTAssertNil(r.line(ofKey: "9003"), "no routeId: not learned (the whole feed)")
-        r.learn(tripId: "20260101_10:00_nl-OpenOV_9001", routeId: "nl-OpenOV_200002")
-        XCTAssertEqual(r.line(ofKey: "9001"), "200002", "the newest answer wins")
-        for i in 0..<(TripRoutes.cap + 1) { r.learn(tripId: "x_nl-OpenOV_t\(i)", routeId: "nl-OpenOV_100001") }
-        XCTAssertNil(r.line(ofKey: "9001"), "the oldest go first")
-        XCTAssertEqual(r.line(ofKey: "t\(TripRoutes.cap)"), "100001")
-        r.reset()
-        XCTAssertNil(r.line(ofKey: "t\(TripRoutes.cap)"))
+        XCTAssertNil(r.of("20260101_10:00_nl-OpenOV_9003"), "no routeId: not learned (the whole feed)")
+        r.note(tripId: "20260101_10:00_nl-OpenOV_9001", routeId: "nl-OpenOV_200002")
+        XCTAssertEqual(r.of("20260101_10:00_nl-OpenOV_9001"), "nl-OpenOV_200002", "the newest answer wins")
+        r.note(tripId: "", routeId: "nl-OpenOV_200002")
+        XCTAssertNil(r.of(""))
+        for i in 0..<(TripRoutes.cap + 1) { r.note(tripId: "t\(i)", routeId: "nl-OpenOV_100001") }
+        XCTAssertNil(r.of("20260101_10:00_nl-OpenOV_9001"), "the oldest go first")
+        XCTAssertEqual(r.of("t\(TripRoutes.cap)"), "nl-OpenOV_100001")
+        r.clear()
+        XCTAssertNil(r.of("t\(TripRoutes.cap)"))
     }
 }
