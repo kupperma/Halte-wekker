@@ -85,7 +85,7 @@ enum StopBoardCore {
             let areas = (m["areas"] as? [[String: Any]]) ?? []
             let a = areas.first { ($0["default"] as? Bool) == true } ?? areas.first { ($0["matched"] as? Bool) == true } ?? areas.first
             let modes = (m["modes"] as? [String]) ?? []
-            let rail = modes.contains { $0.contains("RAIL") || $0 == "LONG_DISTANCE" || $0 == "HIGHSPEED" }
+            let rail = StopRail.isRail(modes: modes, id: id)
                 || (modes.isEmpty && name.lowercased().hasPrefix("station "))
             return Stop(id: id, name: name, town: (a?["name"] as? String) ?? "", lat: la, lon: lo, rail: rail)
         }

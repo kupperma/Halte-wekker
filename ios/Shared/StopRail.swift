@@ -44,4 +44,15 @@ enum StopRail {
         let st: String = (parentId?.isEmpty == false ? parentId : nil) ?? id
         return germanStation(st) ?? st
     }
+
+    /// One `/v1/map/stops` row as Nearby and the stops around you list it: whether it's rail, the id its board is asked
+    /// with (a rail stop's station, `parentId`, else its own id: as before) and the key its platforms are grouped by
+    /// (`nearKey` for a stop with a German station in its id, so a Berlin station's VBB, DELFI and other copies are one
+    /// row; any other stop's key is its board id, exactly as before).
+    static func nearRow(id: String, parentId: String?, modes: [String]) -> (rail: Bool, board: String, key: String) {
+        let rail: Bool = isRail(modes: modes, id: id)
+        let board: String = rail ? (parentId ?? id) : id
+        let key: String = germanStation(id) != nil ? nearKey(id: id, parentId: parentId, modes: modes) : board
+        return (rail, board, key)
+    }
 }

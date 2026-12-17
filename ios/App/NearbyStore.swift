@@ -31,11 +31,11 @@ enum NearbyFetch {
             guard let id = m["stopId"] as? String, let name = m["name"] as? String,
                   let la = m["lat"] as? Double, let lo = m["lon"] as? Double else { continue }
             let modes: [String] = (m["modes"] as? [String]) ?? []
-            let rail: Bool = modes.contains { $0.contains("RAIL") || $0 == "LONG_DISTANCE" || $0 == "HIGHSPEED" }
-            let key: String = rail ? ((m["parentId"] as? String) ?? id) : id           // one entry per station
-            guard seen.insert(key).inserted else { continue }
+            // one entry per station (Berlin: a German station's VBB, DELFI and other copies too), asked by a real id
+            let row = StopRail.nearRow(id: id, parentId: m["parentId"] as? String, modes: modes)
+            guard seen.insert(row.key).inserted else { continue }
             let metres: Double = Geo.metres(here, GeoPoint(lat: la, lon: lo))
-            out.append(Nearby.Stop(id: key, name: name, lat: la, lon: lo, rail: rail, metres: metres))
+            out.append(Nearby.Stop(id: row.board, name: name, lat: la, lon: lo, rail: row.rail, metres: metres))
         }
         return out
     }

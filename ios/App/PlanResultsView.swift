@@ -127,6 +127,19 @@ struct PlanResultsView: View {
     private var nowT: Double { now.timeIntervalSince1970 }
     private var off: Int { ResultsChart.offset(nowT) }
     private var all: [ResultsChart.Trip] { model.chartTrips.map(ResultsChart.trip) }
+    /// (Berlin, 0.57.0) The Plan goes to or from a plainly German place (`Country.german`, by its position; "My location"
+    /// by where you are), as Android has it.
+    private var german: Bool {
+        [model.from, model.to].contains { e in
+            guard let e, let p = model.place(e, here: near.position) else { return false }
+            return Country.german(id: "", lat: p.coordinate.latitude, lon: p.coordinate.longitude)
+        }
+    }
+    /// (Berlin, 0.57.0) The longest track: five hours as before; a plan to or from Germany whose every trip takes longer
+    /// (Utrecht to Berlin) gets room for them (`ResultsChart.cap`). Every Dutch plan keeps five hours.
+    private func chartCap(_ trips: [ResultsChart.Trip]) -> Double {
+        ResultsChart.cap(shortest: trips.map { $0.arrive - $0.start }.min(), german: german)
+    }
     private var lo: Double { max(origin, ResultsChart.minStart(now: nowT, off: off)) }
     /// (the planner's own answers only: the other ways don't move where the next batch starts)
     /// (0.54.20) where the next page starts (`ResultsPaging.askFrom`: a page whose trips were all dropped moves it too)
@@ -228,7 +241,8 @@ struct PlanResultsView: View {
         .task(id: model.pickedId) { await model.loadShapes(model.pickedId) }
         .onChange(of: startT) { old, new in
             guard old != new else { return }
-            let n: Int = ResultsChart.rows(all, start: new, now: nowT, best: bestId, open: canTake).count
+            let trips: [ResultsChart.Trip] = all
+            let n: Int = ResultsChart.rows(trips, start: new, now: nowT, best: bestId, open: canTake, cap: chartCap(trips)).count
             AccessibilityNotification.Announcement(ResultsChart.announcement(start: new, count: n, off: off)).post()
         }
         .sensoryFeedback(.selection, trigger: hourTicks)
@@ -504,17 +518,20 @@ struct PlanResultsView: View {
         .buttonStyle(.plain).disabled(!on)
     }
 
-    private func rowsNow() -> [ResultsChart.Trip] { ResultsChart.rows(all, start: startT, now: nowT, best: bestId, open: canTake) }
+    private func rowsNow() -> [ResultsChart.Trip] {
+        let trips: [ResultsChart.Trip] = all
+        return ResultsChart.rows(trips, start: startT, now: nowT, best: bestId, open: canTake, cap: chartCap(trips))
+    }
 
     /// (0.53.2) Points per second: the track fits the rows' whole bars (`ResultsChart.span`), the flag's room kept free.
-    private func scaleNow(_ w: Double) -> Double { ResultsChart.scale(width: w, span: ResultsChart.span(rowsNow(), start: startT)) }
+    private func scaleNow(_ w: Double) -> Double { ResultsChart.scale(width: w, span: ResultsChart.span(rowsNow(), start: startT, cap: chartCap(all))) }
 
     private var atEnd: Bool { startT >= hi }
 
     @ViewBuilder private func chartArea(width w: CGFloat, height h: CGFloat) -> some View {
         let rows: [ResultsChart.Trip] = rowsNow()
         // (0.53.2) the scale fits the rows: every bar whole, from the walk to the arrival flag
-        let k: Double = ResultsChart.scale(width: Double(w), span: ResultsChart.span(rows, start: startT))
+        let k: Double = ResultsChart.scale(width: Double(w), span: ResultsChart.span(rows, start: startT, cap: chartCap(all)))
         let tickW: CGFloat = CGFloat(k * ResultsChart.tick)
         // at most two days of half hours
         let nTicks: Int = min(96, max(4, Int(((hi + Double(w) / k - origin) / ResultsChart.tick).rounded(.up))))

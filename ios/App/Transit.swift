@@ -359,8 +359,8 @@ enum Transit {
     /// as `searchPlaces` finds them (every place of that name, nearest first, with its street), and first when they match
     /// the search better than any stop ("KW1C Veghel").
     static func findStopsAndPlaces(_ q: String, near: CLLocationCoordinate2D? = nil) async -> [StopHit] {
-        let c: CLLocationCoordinate2D = near ?? Place.home.coordinate
-        async let stopsAsk: [StopHit] = findStops(q)
+        let c: CLLocationCoordinate2D = near ?? HereNow.bias(home: Place.home.coordinate)    // (0.57.0: you, in Germany)
+        async let stopsAsk: [StopHit] = findStops(q, near: c)
         async let placesAsk: [PlaceSearchCore.Candidate] = searchPlaces(q, near: c, apple: true)
         let stops: [StopHit] = await stopsAsk
         let found: [PlaceSearchCore.Candidate] = await placesAsk
@@ -507,10 +507,12 @@ enum Transit {
         return s
     }
 
-    /// Stop search, closest to Home first.
-    static func findStops(_ q: String) async -> [StopHit] {
+    /// Stop search, closest to Home first. (0.57.0) `near`: closest to there; nil: to Home, or to you while you're plainly
+    /// in Germany (`SearchBias`: "Friedrichstraße" in Berlin finds Berlin's).
+    static func findStops(_ q: String, near: CLLocationCoordinate2D? = nil) async -> [StopHit] {
+        let c: CLLocationCoordinate2D = near ?? HereNow.bias(home: Place.home.coordinate)
         let items: [URLQueryItem] = [.init(name: "text", value: q), .init(name: "type", value: "STOP"), .init(name: "numResults", value: "12"),
-                                     .init(name: "place", value: "\(Place.home.coordinate.latitude),\(Place.home.coordinate.longitude)")]
+                                     .init(name: "place", value: "\(c.latitude),\(c.longitude)")]
         // (someone is typing and waiting for it)
         let answer = try? await Transit.$urgent.withValue(true) { () async throws -> Any in try await get("/v1/geocode", items) }
         guard let list = answer as? [[String: Any]] else { return [] }
@@ -548,7 +550,7 @@ enum Transit {
     /// nearest first, each with its town and street.
     static func findPlaces(_ q: String, near: CLLocationCoordinate2D?) async -> [PlaceHit] {
         // (near you, else near your home once one is set; never the built-in one before setup)
-        let bias: CLLocationCoordinate2D? = near ?? (RoleSnapshot.current.homeIsLegacy ? nil : Place.home.coordinate)
+        let bias: CLLocationCoordinate2D? = near ?? HereNow.germanHere ?? (RoleSnapshot.current.homeIsLegacy ? nil : Place.home.coordinate)
         let found: [PlaceSearchCore.Candidate] = await searchPlaces(q, near: bias, apple: true)
         return found.map { (c: PlaceSearchCore.Candidate) -> PlaceHit in
             let kind: PlaceHit.Kind = c.kind == "stop" ? .stop : c.kind == "address" ? .address : .place
@@ -567,7 +569,7 @@ enum Transit {
         let raw = list.compactMap { m -> SetupStopRaw? in
             guard let id = m["stopId"] as? String, let name = m["name"] as? String, let la = m["lat"] as? Double, let lo = m["lon"] as? Double else { return nil }
             let modes = (m["modes"] as? [String]) ?? []
-            let rail = modes.contains { $0.contains("RAIL") || $0 == "LONG_DISTANCE" || $0 == "HIGHSPEED" }
+            let rail = StopRail.isRail(modes: modes, id: id)
             return SetupStopRaw(id: id, name: name, parentId: m["parentId"] as? String, metres: Geo.metres(here, GeoPoint(lat: la, lon: lo)), rail: rail,
                                 lat: la, lon: lo)
         }
@@ -1090,7 +1092,7 @@ enum Transit {
         let stops: [S] = list.compactMap { s in
             guard let id = s["stopId"] as? String, let a = s["lat"] as? Double, let o = s["lon"] as? Double else { return nil }
             let modes = (s["modes"] as? [String]) ?? []
-            let rail = modes.contains { $0.contains("RAIL") || $0 == "LONG_DISTANCE" || $0 == "HIGHSPEED" }
+            let rail = StopRail.isRail(modes: modes, id: id)
             return S(id: rail ? ((s["parentId"] as? String) ?? id) : id, lat: a, lon: o, rail: rail,
                      m: here.distance(from: CLLocation(latitude: a, longitude: o)))
         }
@@ -1179,10 +1181,10 @@ enum Transit {
         return list.compactMap { m -> NearStop? in
             guard let id = m["stopId"] as? String, let name = m["name"] as? String, let la = m["lat"] as? Double, let lo = m["lon"] as? Double else { return nil }
             let modes = (m["modes"] as? [String]) ?? []
-            let rail = modes.contains { $0.contains("RAIL") || $0 == "LONG_DISTANCE" || $0 == "HIGHSPEED" }
-            let key = rail ? ((m["parentId"] as? String) ?? id) : id            // one entry per station
-            guard seen.insert(key).inserted else { return nil }
-            return NearStop(id: key, name: name, lat: la, lon: lo, rail: rail, meters: here.distance(from: CLLocation(latitude: la, longitude: lo)))
+            // one entry per station (Berlin: a German station's VBB, DELFI and other copies too), asked by a real id
+            let row = StopRail.nearRow(id: id, parentId: m["parentId"] as? String, modes: modes)
+            guard seen.insert(row.key).inserted else { return nil }
+            return NearStop(id: row.board, name: name, lat: la, lon: lo, rail: row.rail, meters: here.distance(from: CLLocation(latitude: la, longitude: lo)))
         }
         .sorted { $0.meters < $1.meters }
     }

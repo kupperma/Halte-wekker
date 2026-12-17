@@ -166,6 +166,57 @@ final class GermanyTests: XCTestCase {
         XCTAssertFalse(StopRail.isRail(modes: [], id: "de-VBB_de:11000:900100003::5"))
     }
 
+    /// Nearby's row (`nearRow`): every stop without a German station in its id gets exactly today's rail flag, board id
+    /// and key (the rows NearbyStore and the stops around you had inline); a German one groups by `nearKey`.
+    func test_nearRowKeepsDutchRows() throws {
+        let dutch: [(String, String?, [String])] = [
+            ("nl-OpenOV_9100001", "nl-OpenOV_stoparea:999001", ["SUBWAY"]),
+            ("nl-OpenOV_9100002", "nl-OpenOV_stoparea:999003", ["REGIONAL_RAIL"]),
+            ("nl-OpenOV_9100003", nil, ["BUS"]),
+            ("de-DELFI_000008400058", nil, ["HIGHSPEED_RAIL"]),
+            ("nl-OpenOV_9100004", "nl-OpenOV_stoparea:999004", ["LONG_DISTANCE", "BUS"]),
+        ]
+        for (id, parent, modes) in dutch {
+            let rail: Bool = modes.contains { $0.contains("RAIL") || $0 == "LONG_DISTANCE" || $0 == "HIGHSPEED" }
+            let was: String = rail ? (parent ?? id) : id
+            let row = StopRail.nearRow(id: id, parentId: parent, modes: modes)
+            XCTAssertEqual(row.rail, rail, id)
+            XCTAssertEqual(row.board, was, id)
+            XCTAssertEqual(row.key, was, id)
+        }
+        for c in try cases("nearKey") {
+            let row = StopRail.nearRow(id: s(c, "id"), parentId: c["parentId"] as? String, modes: (c["modes"] as? [String]) ?? [])
+            XCTAssertEqual(row.key, c["want"] as? String, s(c, "why"))
+        }
+    }
+
+    /// S+U Alexanderplatz in the v1 map's answer (its VBB U-/S-Bahn platforms, the DELFI copies of its RE platforms, trams
+    /// and buses; public stop ids, no times): one station, asked by a real id; trams and buses each as before.
+    func test_berlinStationIsOneStation() throws {
+        let url = Bundle(for: Self.self).url(forResource: "map-stops-alexanderplatz", withExtension: "json")
+            ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("map-stops-alexanderplatz.json")
+        let list = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])
+        var seen = Set<String>()
+        var out: [(id: String, name: String, rail: Bool)] = []
+        for m in list {
+            guard let id = m["stopId"] as? String, let name = m["name"] as? String else { continue }
+            let row = StopRail.nearRow(id: id, parentId: m["parentId"] as? String, modes: (m["modes"] as? [String]) ?? [])
+            guard seen.insert(row.key).inserted else { continue }
+            out.append((id: row.board, name: name, rail: row.rail))
+        }
+        let rail = out.filter(\.rail)
+        XCTAssertEqual(rail.count, 1, "\(rail)")
+        XCTAssertEqual(rail.first?.id, "de-VBB_de:11000:900100003")
+        XCTAssertEqual(rail.first?.name, "S+U Alexanderplatz Bhf (Berlin)")
+        XCTAssertEqual(out.filter { $0.name == "S+U Alexanderplatz Bhf (Berlin)" }.count, 1)
+        XCTAssertFalse(out.contains { $0.id.hasPrefix("de-DELFI_de:11000:900100003") })
+        XCTAssertTrue(out.contains { $0.id == "de-VBB_de:11000:900100026::1" && !$0.rail })
+        // the widget's list: the station's platforms are rail now ("Station"), its grouping as before
+        let near = WidgetSourceCore.nearest(json: list, lat: 52.5219, lon: 13.4132, maxMetres: 1500, count: 20)
+        XCTAssertTrue(near.contains { $0.stop.id == "de-VBB_de:11000:900100003" && $0.stop.rail })
+        XCTAssertTrue(near.contains { $0.stop.id.hasPrefix("de-VBB_de:11000:900100026::") && !$0.stop.rail })
+    }
+
     // MARK: B2 the time ring before a German stop
 
     func test_beforeArrival() throws {
@@ -284,5 +335,8 @@ final class GermanyTests: XCTestCase {
         // Bad Nieuweschans and Aachen: today's handling
         XCTAssertEqual(SearchBias.pick(here: GeoPoint(lat: 53.1844, lon: 7.19937), hereAge: 10, home: home), home)
         XCTAssertEqual(SearchBias.pick(here: GeoPoint(lat: 50.7678, lon: 6.0915), hereAge: 10, home: home), home)
+        XCTAssertTrue(SearchBias.usesHere(here: berlin, hereAge: 0))
+        XCTAssertFalse(SearchBias.usesHere(here: berlin, hereAge: -5))
+        XCTAssertFalse(SearchBias.usesHere(here: utrecht, hereAge: 0))
     }
 }

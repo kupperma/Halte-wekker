@@ -1733,6 +1733,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let loc = locations.last else { return }
         NoticeSweep.soon()                                         // old notifications off the lock screen (once a minute)
+        HereNow.note(loc)                                          // (0.57.0) search's bias in Germany
         Task { @MainActor in if !self.demo { DockWalker.shared.seen(loc); self.handle(loc) } }      // (0.54.9) the dock's walker
     }
 

@@ -111,7 +111,7 @@ enum WidgetSourceCore {
             guard let id = m["stopId"] as? String, let name = m["name"] as? String,
                   let la = (m["lat"] as? NSNumber)?.doubleValue, let lo = (m["lon"] as? NSNumber)?.doubleValue else { continue }
             let modes: [String] = (m["modes"] as? [String]) ?? []
-            let rail: Bool = modes.contains { $0.contains("RAIL") || $0 == "LONG_DISTANCE" || $0 == "HIGHSPEED" }
+            let rail: Bool = StopRail.isRail(modes: modes, id: id)
             let parent: String? = (m["parentId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             let key: String = parent.map { "p:" + $0 } ?? ("n:" + name.lowercased())
             let d: Double = metres(lat, lon, la, lo)

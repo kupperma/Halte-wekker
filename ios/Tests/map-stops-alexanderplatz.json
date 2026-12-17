@@ -1,0 +1,322 @@
+[
+{
+"name": "S+U Alexanderplatz Bhf/Grunerstr. (Berlin)",
+"stopId": "de-VBB_de:11000:900100006::1",
+"lat": 52.520283,
+"lon": 13.414046,
+"modes": [
+"BUS"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf (Berlin)",
+"stopId": "de-VBB_de:11000:900100003::5",
+"parentId": "de-VBB_de:11000:900100003",
+"lat": 52.520950000000006,
+"lon": 13.412565,
+"modes": [
+"SUBWAY"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf/Gontardstr. (Berlin)",
+"stopId": "de-VBB_de:11000:900100026::2",
+"lat": 52.521027,
+"lon": 13.411285,
+"modes": [
+"TRAM"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf/Gontardstr. (Berlin)",
+"stopId": "de-VBB_de:11000:900100026::1",
+"lat": 52.521046,
+"lon": 13.411325999999999,
+"modes": [
+"TRAM"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf (Berlin)",
+"stopId": "de-VBB_de:11000:900100003::6",
+"parentId": "de-VBB_de:11000:900100003",
+"lat": 52.52105,
+"lon": 13.412764000000001,
+"modes": [
+"SUBWAY"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf/Dircksenstr. (Berlin)",
+"stopId": "de-VBB_de:11000:900100024::2",
+"lat": 52.521435000000004,
+"lon": 13.411959,
+"modes": [
+"TRAM"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf (Berlin)",
+"stopId": "de-VBB_de:11000:900100003::4",
+"parentId": "de-VBB_de:11000:900100003",
+"lat": 52.521446,
+"lon": 13.413646000000002,
+"modes": [
+"SUBWAY"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf (Berlin)",
+"stopId": "de-VBB_de:11000:900100003:1:50",
+"parentId": "de-VBB_de:11000:900100003",
+"lat": 52.52145,
+"lon": 13.411009,
+"modes": [
+"REGIONAL_RAIL"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf/Dircksenstr. (Berlin)",
+"stopId": "de-VBB_de:11000:900100024::1",
+"lat": 52.521454,
+"lon": 13.411990999999999,
+"modes": [
+"TRAM"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf (Berlin)",
+"stopId": "de-VBB_de:11000:900100003:2:53",
+"parentId": "de-VBB_de:11000:900100003",
+"lat": 52.521587,
+"lon": 13.411356999999999,
+"modes": [
+"SUBURBAN"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf (Berlin)",
+"stopId": "de-VBB_de:11000:900100003::3",
+"parentId": "de-VBB_de:11000:900100003",
+"lat": 52.52149,
+"lon": 13.413583000000001,
+"modes": [
+"SUBWAY"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf (Berlin)",
+"stopId": "de-VBB_de:11000:900100003:1:51",
+"parentId": "de-VBB_de:11000:900100003",
+"lat": 52.521510000000006,
+"lon": 13.411126999999999,
+"modes": [
+"REGIONAL_RAIL"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf (Berlin)",
+"stopId": "de-VBB_de:11000:900100003:2:52",
+"parentId": "de-VBB_de:11000:900100003",
+"lat": 52.52152,
+"lon": 13.411226,
+"modes": [
+"SUBURBAN"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf/Memhardstr. (Berlin)",
+"stopId": "de-VBB_de:11000:900100030::6",
+"parentId": "de-VBB_de:11000:900100031",
+"lat": 52.52349,
+"lon": 13.411362999999998,
+"modes": [
+"TRAM"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf/Memhardstr. (Berlin)",
+"stopId": "de-VBB_de:11000:900100030::5",
+"parentId": "de-VBB_de:11000:900100031",
+"lat": 52.523506000000005,
+"lon": 13.411335,
+"modes": [
+"TRAM"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf/Memhardstr. (Berlin)",
+"stopId": "de-VBB_de:11000:900100003::11",
+"lat": 52.522780000000004,
+"lon": 13.410535000000001,
+"modes": [
+"BUS"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf/Memhardstr. (Berlin)",
+"stopId": "de-VBB_de:11000:900100031::4",
+"lat": 52.52311300000001,
+"lon": 13.411060999999998,
+"modes": [
+"BUS"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf/Memhardstr. (Berlin)",
+"stopId": "de-VBB_de:11000:900100031::6",
+"lat": 52.52333500000001,
+"lon": 13.411405,
+"modes": [
+"BUS"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf (Berlin)",
+"stopId": "de-VBB_de:11000:900100003::1",
+"parentId": "de-VBB_de:11000:900100003",
+"lat": 52.521633,
+"lon": 13.414010999999999,
+"modes": [
+"SUBWAY"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf (Berlin)",
+"stopId": "de-VBB_de:11000:900100003::2",
+"parentId": "de-VBB_de:11000:900100003",
+"lat": 52.521755000000006,
+"lon": 13.41425,
+"modes": [
+"SUBWAY"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf/Memhardstr. (Berlin)",
+"stopId": "de-VBB_de:11000:900100031::5",
+"lat": 52.523624,
+"lon": 13.411239,
+"modes": [
+"BUS"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf/Memhardstr. (Berlin)",
+"stopId": "de-VBB_de:11000:900100031::2",
+"lat": 52.522797000000004,
+"lon": 13.409934000000002,
+"modes": [
+"BUS"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf/Memhardstr. (Berlin)",
+"stopId": "de-VBB_de:11000:900100031::3",
+"lat": 52.522940000000006,
+"lon": 13.410162,
+"modes": [
+"BUS"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf/Memhardstr. (Berlin)",
+"stopId": "de-VBB_de:11000:900100031::1",
+"lat": 52.523083,
+"lon": 13.410385,
+"modes": [
+"BUS"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf/Grunerstr. (Berlin)",
+"stopId": "de-VBB_de:11000:900100006::5",
+"lat": 52.520203,
+"lon": 13.413872,
+"modes": [
+"BUS"
+]
+},
+{
+"name": "U Alexanderplatz (Berlin) [Tram]",
+"stopId": "de-VBB_de:11000:900100005::3",
+"lat": 52.52302,
+"lon": 13.414917999999998,
+"modes": [
+"BUS"
+]
+},
+{
+"name": "U Alexanderplatz (Berlin) [Tram]",
+"stopId": "de-VBB_de:11000:900100005::2",
+"lat": 52.52212000000001,
+"lon": 13.414676,
+"modes": [
+"TRAM"
+]
+},
+{
+"name": "U Alexanderplatz (Berlin) [Tram]",
+"stopId": "de-VBB_de:11000:900100005::1",
+"lat": 52.52214000000001,
+"lon": 13.414627999999999,
+"modes": [
+"TRAM"
+]
+},
+{
+"name": "U Alexanderplatz (Berlin) [Tram]",
+"stopId": "de-VBB_de:11000:900100005::5",
+"lat": 52.522648000000004,
+"lon": 13.414722999999999,
+"modes": [
+"BUS"
+]
+},
+{
+"name": "U Alexanderplatz (Berlin) [Tram]",
+"stopId": "de-VBB_de:11000:900100006::2",
+"lat": 52.52275000000001,
+"lon": 13.414507,
+"modes": [
+"BUS"
+]
+},
+{
+"name": "Berlin Alexanderplatz",
+"stopId": "eu-flixbus_dcbc32c3-9603-11e6-9066-549f350fcb0c",
+"lat": 52.523197,
+"lon": 13.414529,
+"modes": [
+"COACH"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf (Berlin)",
+"stopId": "de-DELFI_de:11000:900100003:1:51",
+"parentId": "de-DELFI_de:11000:900100003",
+"lat": 52.521510000000006,
+"lon": 13.411126999999999,
+"modes": [
+"REGIONAL_RAIL"
+]
+},
+{
+"name": "S+U Alexanderplatz Bhf (Berlin)",
+"stopId": "de-DELFI_de:11000:900100003:1:50",
+"parentId": "de-DELFI_de:11000:900100003",
+"lat": 52.52145,
+"lon": 13.411009,
+"modes": [
+"REGIONAL_RAIL"
+]
+},
+{
+"name": "U Alexanderplatz (Berlin) [Tram]",
+"stopId": "de-DELFI_de:11000:900100005::3",
+"lat": 52.52302,
+"lon": 13.414917999999998,
+"modes": [
+"BUS"
+]
+}
+]
