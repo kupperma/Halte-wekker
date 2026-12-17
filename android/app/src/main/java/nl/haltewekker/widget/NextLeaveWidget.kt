@@ -173,7 +173,7 @@ object NextLeaveStore {
         ids.forEach { m.updateAppWidget(it, v) }
         // the next moment it changes: the next minute ("Leave in 5 min"), just after a leave time, or the refresh.
         // (0.23.2, power P3 2.4, and-ui-L1) While the pick's leave is an hour or more off its words can't change by the
-        // minute ("Leave 08:12"): drawn again when it turns 60 minutes off (`WidgetPace.nextDraw`), and at midnight (the
+        // minute ("Leave HH:MM"): drawn again when it turns 60 minutes off (`WidgetPace.nextDraw`), and at midnight (the
         // way round can turn then)
         val change = LeaveCore.changes(list, now, b, until).drop(1).firstOrNull() ?: until
         val midnight = z.toLocalDate().plusDays(1).atStartOfDay(Timetable.amsterdam).toEpochSecond().toDouble()

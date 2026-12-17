@@ -44,7 +44,7 @@ object WidgetPace {
 
     /**
      * (Android only, and-ui-L1) Next leave's next redraw while its words can't change: the planned leave is an hour or more
-     * off ("Leave 08:12", not "Leave in 59 min"), so the next one is when it turns 60 minutes off (or the next leave-time
+     * off ("Leave HH:MM", not "Leave in 59 min"), so the next one is when it turns 60 minutes off (or the next leave-time
      * moment, or the reload, whichever comes first: the host's `min`), not the next minute. `leaveAt` null: the next minute.
      */
     fun nextDraw(now: Double, leaveAt: Double?): Double {
