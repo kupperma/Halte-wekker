@@ -187,6 +187,22 @@ object GoGPS {
         return Step(wait && ok && !h.held(now), h, failed)
     }
 
+    /**
+     * (0.23.3, power wave P4, carry-over from P3; Android only, as D12 / D18) The change's own rough wait (0.10.9,
+     * `ChangeWait.low`: stood 3 minutes at a change, the next ride more than 3 minutes off, not around one of its
+     * departures) gets the first stop's guard ([firstStopStep]): the network every 20 s with no distance filter
+     * ([ROUGH_MS]; it was the long ride's 300 m `RideAccuracy.REDUCED_MS`, whose silence can't tell a move), only with a
+     * network provider whose fixes can show a move ([trusted]), and a wait that ends only because the network went quiet
+     * holds the best GPS ([holdFor]: 5 minutes, doubling, at most 30). It only adds GPS: `low` false is the best as before;
+     * `low` true is rough only while trusted and not held. Not in the shared vectors (iOS's rough wait is GPS-fused).
+     */
+    fun changeStep(wasLow: Boolean, hold: Hold, low: Boolean, network: Boolean, trusted: Boolean, now: Double): Step =
+        firstStopStep(wasLow, hold, low, network, trusted, now)
+
+    /** The field log's line when the change's wait goes rough or back to the best. */
+    fun changeLine(low: Boolean): String =
+        if (low) "gps · waiting at a change: network location every 20 s until 3 min before the next one" else "gps · the best again at the change"
+
     /** The field log's line when the first stop's wait goes rough or back to the best. */
     fun firstStopLine(low: Boolean): String =
         if (low) "gps · waiting at the first stop: network location every 20 s until 3 min before it leaves" else "gps · the best again at the first stop"

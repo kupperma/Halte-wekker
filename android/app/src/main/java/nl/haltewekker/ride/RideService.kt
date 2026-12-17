@@ -838,8 +838,19 @@ class RideService : Service() {
             speed = fix.speed.takeIf { it >= 0 }, secondsToStop = cur.legArrival?.let { it - now }, wasFar = cur.roughGPS))
         // waiting at a change for the next ride (no vehicle yet, after a leg): rough once you've stood 3 minutes
         val atChange = st.roughGPSOnLongRides && cur.index > (cur.firstLeg ?: 0) && cur.vehicleTripId == null && asleep
-        val changeLow = atChange && !ChangeWait.nearDeparture(listOf(leg.departure), now) && ChangeWait.low(waitAnchor?.let { now - it.second }, leg.departure - now,
+        val changeWait = atChange && !ChangeWait.nearDeparture(listOf(leg.departure), now) && ChangeWait.low(waitAnchor?.let { now - it.second }, leg.departure - now,
             moving = fix.speed >= 2.0 && fix.accuracy in 0.0..150.0, inVehicle = false)
+        // (0.23.3, power P4, carry-over from P3) the change's rough wait with the first stop's guard (`GoGPS.changeStep`):
+        // the network every 20 s with no distance filter (`GoGPS.ROUGH_MS`), only while its fixes can show a move (a fix
+        // heard within 40 s, better than 200 m); a quiet network holds the best 5 minutes, doubling; without a network
+        // provider the best. Only adds GPS to the change's wait (0.10.9: the network every 300 m, silence not checked)
+        if (changeHoldFor != cur.startedAt) { changeHold = GoGPS.Hold(); changeHoldFor = cur.startedAt }      // a new trip: none held
+        val changeStep = GoGPS.changeStep(wasLow = atChange && cur.changeLowGPS, hold = changeHold, low = changeWait,
+            network = changeWait && try { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) } catch (_: Exception) { false },
+            trusted = GoGPS.trusted(fix, heardAt?.let { now - it }, network = true), now = now)
+        changeHold = changeStep.hold
+        val changeLow = atChange && changeStep.rough
+        if (changeStep.untrusted) rideLogOnce("change-untrusted", 600.0, "gps · the best again at the change: the network's fixes can't tell you stand")
         // (0.23.2, power P3 2.1, and-gps-L6) waiting at the FIRST stop (the first leg, no vehicle found, nothing picked by
         // hand): a rough wait, while the leg's stop is more than the wake distance and 2 km away (`GoGPS.firstStop`); the
         // best again at once on a move, walking (the step detector), a bus or train's speed, and from 3 minutes before it
@@ -863,17 +874,19 @@ class RideService : Service() {
         val low = changeLow || firstLow
         if (reduced != cur.reducedGPS) FieldLog.ride(if (reduced) "gps · rough on a long ride, the vehicle confirmed: network location, every 300 m (${Math.round(d)} m from the stop)"
             else "gps · rough off: the best again (${Math.round(d)} m from the stop)")
-        if (low != cur.changeLowGPS) FieldLog.ride(if (atFirst) GoGPS.firstStopLine(low)
-            else if (low) "gps · waiting at a change: network location until 3 min before the next one" else "gps · the best again at the change")
+        if (low != cur.changeLowGPS) FieldLog.ride(if (atFirst) GoGPS.firstStopLine(low) else GoGPS.changeLine(low))
         if (far != cur.roughGPS || reduced != cur.reducedGPS || low != cur.changeLowGPS)
             RideStore.update(this) { it.copy(roughGPS = far, reducedGPS = reduced, changeLowGPS = low) }
-        requestLocation(if (reduced || changeLow) RideAccuracy.REDUCED_MS else if (firstLow) GoGPS.ROUGH_MS else RideGPS.intervalMs(far))
+        requestLocation(if (reduced) RideAccuracy.REDUCED_MS else if (changeLow || firstLow) GoGPS.ROUGH_MS else RideGPS.intervalMs(far))
     }
 
     /** (0.23.2, power P3 2.1, review fix) The first stop's rough wait held on the best GPS after the network went quiet
      *  (`GoGPS.firstStopStep`), for this trip. */
     private var firstHold = GoGPS.Hold()
     private var firstHoldFor: Double? = null
+    /** (0.23.3, power P4, carry-over) The same for the change's rough wait (`GoGPS.changeStep`), for this trip. */
+    private var changeHold = GoGPS.Hold()
+    private var changeHoldFor: Double? = null
 
     /** The ride's network on one clock: a look for the vehicle while it isn't known, the arrival once it is. */
     private suspend fun tickLoop() {
