@@ -5,16 +5,16 @@ import nl.haltewekker.match.Fix
 
 /**
  * (0.23.1, power P2 and-gps-L1; iOS 0.20.7 `GoGPS` in Thrift.swift) Watching before a trip (Fastest trip, a docked trip,
- * Plan watching) runs rough location while you stand and leave more than 12 minutes from now: the network provider (and
+ * Plan watching) runs rough location while you stand and leave more than 3 minutes from now (0.23.2, power P3 2.1; P2: 12): the network provider (and
  * the passive one) every 20 s, the GPS chip only without a network provider (then once a minute). The best again the
- * moment you move (a fix at 2 m/s or more, or one further than 100 m plus accuracy from the newest), at 12 minutes before
+ * moment you move (a fix at 2 m/s or more, or one further than 100 m plus accuracy from the newest), at 3 minutes before
  * you leave, on a bus or train's speed (`VehicleSpeed.suspect`) or on walking by the step detector (when on). No ride
  * runs during a watch, and a ride that starts asks for its own GPS (the watch's end sets the pace back to none), so the
  * wake alarm is not touched. docs/power-save-vectors.json `goGPS`.
  */
 object GoGPS {
-    /** Further than this from when you leave: rough is enough while you stand. */
-    const val FAR_LEAD = 12 * 60.0
+    /** Further than this from when you leave: rough is enough while you stand. (0.23.2, power P3 2.1: 3 minutes, was 12) */
+    const val FAR_LEAD = 3 * 60.0
     const val MOVING_SPEED = 2.0            // m/s
     const val SPREAD = 100.0                // m beyond the fixes' accuracy
     const val WINDOW = 180.0
@@ -31,7 +31,7 @@ object GoGPS {
     /** The watch looks this often while rough (instead of every 6 s: `MotionRules.SLOW_LOOK`). */
     const val LOOK_EVERY = 15.0
 
-    /** Rough GPS now: you leave more than 12 minutes from now and you're standing. */
+    /** Rough GPS now: you leave more than 3 minutes from now (P2: 12) and you're standing. */
     fun coarse(leaveIn: Double?, standing: Boolean): Boolean {
         if (!standing) return false
         val l = leaveIn ?: return false
@@ -146,6 +146,30 @@ object GoGPS {
 
     /** The field log's line when the watch's GPS goes rough or back to the best. */
     fun line(rough: Boolean): String =
-        if (rough) "gps · watching, standing with more than 12 min to go: network location, every 20 s"
+        if (rough) "gps · watching, standing with more than 3 min to go: network location, every 20 s"
         else "gps · watching: the best again"
+
+    // MARK: (0.23.2, power P3 2.1: and-gps-L6, iOS ios-gps-L6) the first stop waits as at a change
+
+    /** m beyond the wake distance (with the time rule's reach) the leg's stop must be for the first stop's rough wait. */
+    const val FIRST_STOP_ROOM = 2000.0
+
+    /**
+     * A trip waiting at its FIRST stop (the first leg, no vehicle found yet, asleep, "Save battery on long rides" on: the
+     * host's part) waits on rough location as at a change: the leg's stop more than the wake distance and 2 km from your
+     * newest fix (both known), and `ChangeWait.low` (stood still 3 minutes by your fixes, the leg leaving more than 3
+     * minutes from now, not moving, not in a vehicle). The best again at once on any of those, and from 3 minutes before
+     * it leaves: an earlier bus is seen a network fix later (20-40 s); the leg's alarm needs the vehicle first, and then
+     * has the best GPS. docs/power-save-vectors.json `goGPS.firstStop`.
+     */
+    fun firstStop(standingFor: Double?, departIn: Double?, moving: Boolean, inVehicle: Boolean, metresToStop: Double?, wakeMetres: Double?): Boolean {
+        val m = metresToStop?.takeIf { it.isFinite() } ?: return false
+        val w = wakeMetres?.takeIf { it.isFinite() } ?: return false
+        if (m <= w + FIRST_STOP_ROOM) return false
+        return ChangeWait.low(standingFor, departIn, moving, inVehicle)
+    }
+
+    /** The field log's line when the first stop's wait goes rough or back to the best. */
+    fun firstStopLine(low: Boolean): String =
+        if (low) "gps · waiting at the first stop: network location until 3 min before it leaves" else "gps · the best again at the first stop"
 }
