@@ -640,6 +640,12 @@ class RideService : Service() {
         nl.haltewekker.match.DepartMatch.moment(fixes.toList())?.let { d -> if (d.t > (departure?.t ?: 0.0)) departure = d }
         if (fix.speed >= 0) nl.haltewekker.travel.TravelNotes.heardSpeed(fix.t, fix.speed)
         noteChangeWalk(fix)
+        // (0.23.2, power P3 2.3) the look after leaving on network location: a bus or train's speed brings the best at once
+        if (regionSlim.slim && RideStore.state.value == null && lookJob?.isActive == true && VehicleSpeed.suspect(fixes.toList(), now)) {
+            regionSlim = nl.haltewekker.auto.RegionSlim.wake(regionSlim)
+            FieldLog.ride(nl.haltewekker.auto.RegionSlim.line(false) + " (a bus or train's speed)")
+            requestLocation(3_000)
+        }
         val s = RideStore.state.value ?: return
         val leg = s.leg ?: return
         val to = leg.to ?: return
@@ -3200,6 +3206,9 @@ class RideService : Service() {
 
     // MARK: auto-start: the look after leaving a home stop or School (iOS TripManager.leftRegion)
 
+    /** (0.23.2, power P3 2.3) The look after leaving: on foot long enough for network location (`RegionSlim`). */
+    @Volatile private var regionSlim = nl.haltewekker.auto.RegionSlim.State()
+
     private fun startLook(region: String) {
         if (lookJob?.isActive == true) return
         lookRegion = region; lookFrom = Iso.now()
@@ -3207,20 +3216,35 @@ class RideService : Service() {
         regionWays = emptyMap(); regionWaysAt = null; lastRegion = null; gateToldAt = null
         // (0.23.0, power P1 M2) the look's cost in the battery and data log, from here until it ends (or a ride starts)
         nl.haltewekker.logs.BatteryLogStore.watchStart(nl.haltewekker.logs.PowerReport.AUTO_LOOK)
+        regionSlim = nl.haltewekker.auto.RegionSlim.State()
         requestLocation(3_000)
+        // (0.23.2, P3 2.3) the step detector for the look too, when on (cheap): walking is on foot at once
+        if (app.store.settings.value.motion) nl.haltewekker.motion.StepMotion.start(this)
         lookJob = scope.launch {
-            repeat(AutoRules.LOOKS) {
+            var done = 0
+            while (done < nl.haltewekker.auto.RegionSlim.looks(regionSlim)) {
+                done++
                 delay((AutoRules.LOOK_EVERY * 1000).toLong())
                 if (RideStore.state.value != null) return@launch                   // a ride started meanwhile
                 val now = Iso.now()
                 val mine = fixes.toList()
                 val real = app.store.settings.value.realPositions
                 // (0.23.1, power P2 miss-L1) no search while your good fixes say you stand or walk slowly (nothing found then)
+                val step = if (app.store.settings.value.motion) nl.haltewekker.motion.StepMotion.now(now) else null
                 val moving = nl.haltewekker.motion.MotionRules.movingLikeVehicle(OnBoardRules.movingByTrack(mine, now),
-                    if (app.store.settings.value.motion) nl.haltewekker.motion.StepMotion.now(now) else null, mine.lastOrNull()?.speed?.takeIf { it >= 0 })
+                    step, mine.lastOrNull()?.speed?.takeIf { it >= 0 })
                 val f = if (!RideThrift.looks(moving, mine.size, mine, now)) null
                     else withContext(Dispatchers.Default) { try { autoLook.look(mine, null, now, real) } catch (_: Exception) { null } }
                 if (RideStore.state.value != null) return@launch
+                // (0.23.2, power P3 2.3, and-gps-L7) on foot three looks in a row with nothing found: network location for
+                // the rest of the look (`RegionSlim`); the best again at once on a bus's speed, moving like one, or a find
+                val was = regionSlim.slim
+                regionSlim = nl.haltewekker.auto.RegionSlim.step(regionSlim, nl.haltewekker.auto.RegionSlim.afoot(mine, now, step != null),
+                    VehicleSpeed.suspect(mine, now), moving, f != null)
+                if (regionSlim.slim != was) {
+                    FieldLog.ride(nl.haltewekker.auto.RegionSlim.line(regionSlim.slim))
+                    requestLocation(if (regionSlim.slim) RideAccuracy.REDUCED_MS else 3_000L)
+                }
                 // (travel S2a, SPEC 4.6) the region's rule (the same best in two looks in a row, `AutoRules.mayStart`) is
                 // the start gate's `ready` for its own pick (`pick`, the find); the trip starts only on its `startRide`
                 // (`runRegion`)
@@ -3241,7 +3265,7 @@ class RideService : Service() {
             Notifications.cancelGateAsk(this@RideService)
             if (RideStore.state.value == null) stopRide()                          // nothing found: back to watching cheaply
         }
-        lookJob?.invokeOnCompletion { nl.haltewekker.logs.BatteryLogStore.watchEnd(nl.haltewekker.logs.PowerReport.AUTO_LOOK) }
+        lookJob?.invokeOnCompletion { regionSlim = nl.haltewekker.auto.RegionSlim.State(); nl.haltewekker.logs.BatteryLogStore.watchEnd(nl.haltewekker.logs.PowerReport.AUTO_LOOK) }
     }
 
     /**
