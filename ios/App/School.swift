@@ -562,8 +562,8 @@ final class SchoolAlarm: ObservableObject {
     /// Ask iOS to wake the app now and then (about every hour) to plan the alarms again.
     /// (power P3, 2.5, ios-net-L7) Every 50 minutes by day and from 3 hours before the next school alarm; at night (23:00
     /// to 06:00) every 2 hours at most, and never past 3 hours before that alarm (`BackgroundPace.wakeIn`); (P3 review)
-    /// every 50 minutes at night too while the last way home is due tonight (`BackgroundPace.phoneWakeIn`). Leave now's
-    /// and the morning check's earlier asks are as before.
+    /// every 50 minutes at night too while the last way home is due tonight or a calendar link is set (P3 ship, D20;
+    /// `BackgroundPace.phoneWakeIn`). Leave now's and the morning check's earlier asks are as before.
     static func scheduleBackground() {
         // (0.36) also for the works on your routes and the last way home, which look at the same wake-up
         guard UserDefaults.standard.bool(forKey: "school.on") || TravelNotes.wantsBackground else { return }
@@ -571,7 +571,8 @@ final class SchoolAlarm: ObservableObject {
         let now = Date()
         let alarm: Date? = shared.week.compactMap(\.alarm).filter { $0 > now }.min()
         let wait: TimeInterval = BackgroundPace.phoneWakeIn(alarmIn: alarm.map { $0.timeIntervalSince(now) }, minute: WidgetPace.minute(of: now),
-                                                            lastHomeDue: TravelNotes.shared.lastHomeDue)
+                                                            lastHomeDue: TravelNotes.shared.lastHomeDue,
+                                                            linked: CalLinkStore.shared.hasLinks)
         var at: Date = now.addingTimeInterval(wait)
         // (0.42.18) a look at the live times a little before "Leave now" is due (as far as iOS allows)
         if let due = LeaveNow.load()?.fireAt.addingTimeInterval(-12 * 60), due > Date().addingTimeInterval(60), due < at { at = due }

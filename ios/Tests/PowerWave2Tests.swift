@@ -183,6 +183,26 @@ final class PowerWave2Tests: XCTestCase {
         }
     }
 
+    /// (P3 ship, iPhone only, D20 as Android's `planEvery(classIn, linked)`) A calendar link keeps today's 50 minutes at
+    /// night; the alarm's own earlier ask still comes first, and by day nothing changes.
+    func test_backgroundPace_calendarLinkAtNight() {
+        XCTAssertEqual(BackgroundPace.phoneWakeIn(alarmIn: nil, minute: 0, lastHomeDue: false, linked: false), 7200)
+        XCTAssertEqual(BackgroundPace.phoneWakeIn(alarmIn: nil, minute: 0, lastHomeDue: false, linked: true), 3000)
+        XCTAssertEqual(BackgroundPace.phoneWakeIn(alarmIn: nil, minute: 1400, lastHomeDue: false, linked: true), 3000)
+        XCTAssertEqual(BackgroundPace.phoneWakeIn(alarmIn: 11_000, minute: 60, lastHomeDue: false, linked: true), 200)
+        XCTAssertEqual(BackgroundPace.phoneWakeIn(alarmIn: nil, minute: 600, lastHomeDue: false, linked: true), 3000)
+        XCTAssertEqual(BackgroundPace.phoneWakeIn(alarmIn: nil, minute: 0, lastHomeDue: true, linked: true), 3000)
+        for m in stride(from: 0, to: 24 * 60, by: 10) {
+            for a: TimeInterval? in [nil, 5000, 11_000, 30_000] {
+                let linked = BackgroundPace.phoneWakeIn(alarmIn: a, minute: m, lastHomeDue: false, linked: true)
+                XCTAssertLessThanOrEqual(linked, 3000, "\(String(describing: a)) \(m)")
+                XCTAssertLessThanOrEqual(linked, BackgroundPace.wakeIn(alarmIn: a, minute: m))
+                XCTAssertEqual(BackgroundPace.phoneWakeIn(alarmIn: a, minute: m, lastHomeDue: false),
+                               BackgroundPace.wakeIn(alarmIn: a, minute: m))
+            }
+        }
+    }
+
     // MARK: 2.6
 
     func test_replan_vectors() {

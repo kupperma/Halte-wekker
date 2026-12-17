@@ -172,15 +172,18 @@ enum BackgroundPace {
     }
 }
 
-// MARK: iPhone only (P3 review, not in docs/): the last way home at night
+// MARK: iPhone only (P3 review, not in docs/): the last way home and a calendar link at night
 
 extension BackgroundPace {
     /// The iPhone's next background refresh as the host asks it: `wakeIn`, but today's 50 minutes at night too while the
     /// last way home is due tonight (`lastHomeDue`: its switch on, the evening, away from Home or a way home pending;
     /// `TravelNotes.lastHomeDue`), which asks again hourly or after you moved a kilometre (`LastTrip.refreshEvery`).
-    static func phoneWakeIn(alarmIn: TimeInterval?, minute: Int, lastHomeDue: Bool) -> TimeInterval {
+    /// (P3 ship, D20 as on Android's `planEvery(classIn, linked)`) And while a calendar link is set (`linked`): the
+    /// background refresh is the link's only read with the app closed, so a changed link is seen within the hour, as
+    /// before.
+    static func phoneWakeIn(alarmIn: TimeInterval?, minute: Int, lastHomeDue: Bool, linked: Bool = false) -> TimeInterval {
         let w: TimeInterval = wakeIn(alarmIn: alarmIn, minute: minute)
-        return lastHomeDue ? min(w, wakeEvery) : w
+        return lastHomeDue || linked ? min(w, wakeEvery) : w
     }
 }
 
