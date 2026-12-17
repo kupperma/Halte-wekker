@@ -144,8 +144,11 @@ struct LeaveProvider: AppIntentTimelineProvider {
         let list: [LeaveCore.Option] = fresh ?? LeaveCache.load(l.key) ?? []
         let note: String? = fresh == nil ? "Not refreshed" : nil
         let w: WearForecast.Line? = await wear(list, leg: l, buffer: b, now: now)
-        // ask again in 12 minutes (10 without an answer), and at the hour it turns round
-        var reload: Date = now.addingTimeInterval(fresh == nil ? 10 * 60 : 12 * 60)
+        // ask again in 12 minutes (10 without an answer), and at the hour it turns round; (power P3, 2.4) while the leave
+        // is more than 90 minutes off an hour before it (an hour at most by day, 2 hours at night: `WidgetPace.leave`)
+        let picked: LeaveCore.Option? = LeaveCore.pick(list, now: now, buffer: b, beThere: nil)
+        let leaveIn: TimeInterval? = picked.map { LeaveCore.leaveAt($0, buffer: b).timeIntervalSince(now) }
+        var reload: Date = now.addingTimeInterval(WidgetPace.leave(leaveIn: leaveIn, minute: WidgetPace.minute(of: now), failed: fresh == nil))
         let cal = Calendar.current
         let hour: Int = min(23, max(0, configuration.switchHour))
         if let turn = cal.nextDate(after: now, matching: DateComponents(hour: hour, minute: 0), matchingPolicy: .nextTime), turn < reload {

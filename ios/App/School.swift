@@ -116,13 +116,18 @@ final class SchoolAlarm: ObservableObject {
 
     private var changeDebounce: Task<Void, Never>?
     /// TimeEdit (or anything) changed a calendar: wait until the changes stop, then plan once.
+    /// (power P3, 2.6, miss-L2) Right away, but only the days that changed (`Replan.forces(.calendar)` is false): a moved
+    /// or cancelled first class, or a new be-there time, is planned again at once (`Replan.due`), a day gone from the
+    /// timetable loses its alarm at once (`plan`), and the other days keep their plan until it is due (it planned every
+    /// class day again before).
     func timetableChanged() {
         guard on else { return }
         changeDebounce?.cancel()
         changeDebounce = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             guard !Task.isCancelled else { return }
-            await self?.refresh(force: true)
+            let force: Bool = Replan.forces(.calendar, jump: nil)
+            await self?.refresh(force: force, now: true, staleOnly: !force)
         }
     }
 
@@ -402,9 +407,9 @@ final class SchoolAlarm: ObservableObject {
             // (0.42.6) the day's own "Be there at …" when you changed it, else the timetable's
             let beThere: Date = SchoolArrive.beThere(classStart: e.startDate, early: earlyMinutes, override: arrive[k])
             // near days often (live times), far days now and then (the timetable); always when the class moved
-            let soon = e.startDate.timeIntervalSince(now) < 36 * 3600
-            let moved = old.map { $0.classStart != e.startDate || $0.beThere != beThere } ?? true
-            if !force && !moved, let old, now.timeIntervalSince(old.checked) < (soon ? 14 * 60 : 6 * 3600) { continue }
+            // (power P3, 2.6: the rule as `Replan.due`, docs/power-wave2-vectors.json `replan.due`, Android's the same)
+            let was: Replan.Old? = old.map { Replan.Old(classStart: $0.classStart, beThere: $0.beThere, checked: $0.checked) }
+            if !Replan.due(old: was, classStart: e.startDate, beThere: beThere, now: now, force: force) { continue }
             let all = await Transit.plan(from: homeStart(), to: .school, modes: nil, at: beThere, count: 6, maxTransfers: 4, arriveBy: true)
             guard on else { return }
             var seen = Set<String>()
@@ -555,11 +560,17 @@ final class SchoolAlarm: ObservableObject {
     static let backgroundId = "nl.haltewekker.app.plan"
 
     /// Ask iOS to wake the app now and then (about every hour) to plan the alarms again.
+    /// (power P3, 2.5, ios-net-L7) Every 50 minutes by day and from 3 hours before the next school alarm; at night (23:00
+    /// to 06:00) every 2 hours at most, and never past 3 hours before that alarm (`BackgroundPace.wakeIn`). Leave now's
+    /// and the morning check's earlier asks are as before.
     static func scheduleBackground() {
         // (0.36) also for the works on your routes and the last way home, which look at the same wake-up
         guard UserDefaults.standard.bool(forKey: "school.on") || TravelNotes.wantsBackground else { return }
         let r = BGAppRefreshTaskRequest(identifier: backgroundId)
-        var at: Date = Date().addingTimeInterval(50 * 60)
+        let now = Date()
+        let alarm: Date? = shared.week.compactMap(\.alarm).filter { $0 > now }.min()
+        let wait: TimeInterval = BackgroundPace.wakeIn(alarmIn: alarm.map { $0.timeIntervalSince(now) }, minute: WidgetPace.minute(of: now))
+        var at: Date = now.addingTimeInterval(wait)
         // (0.42.18) a look at the live times a little before "Leave now" is due (as far as iOS allows)
         if let due = LeaveNow.load()?.fireAt.addingTimeInterval(-12 * 60), due > Date().addingTimeInterval(60), due < at { at = due }
         // (0.54.11) and for the morning trip check, 25 minutes before you leave
@@ -574,9 +585,11 @@ final class SchoolAlarm: ObservableObject {
         NoticeSweep.soon()
         scheduleBackground()
         await shared.selfCheck("background")                       // (0.54.19) nothing set for a day that's off
-        // (0.54.5) the calendar links first (at most every 30 minutes): a changed one plans every day again
+        // (0.54.5) the calendar links first (at most every 30 minutes): a changed one plans again at once; (power P3,
+        // 2.6) only the days that changed (`Replan.forces(.link)` is false: `Replan.due` per day), not every day again
         let linksChanged = await CalLinkStore.shared.refresh()
-        await shared.refresh(force: linksChanged)
+        let force: Bool = linksChanged && Replan.forces(.link, jump: nil)
+        await shared.refresh(force: force, now: linksChanged, staleOnly: !force)
         await LeaveNow.recheck(skip: shared.leaveNowSkips)          // (0.42.18) its live times, even when nothing was planned
         await MorningCheckStore.tick(skip: shared.leaveNowSkips)    // (0.54.11) the morning trip check, once
         // (0.36) works on your routes and the last way home, at most every 4 h / hourly

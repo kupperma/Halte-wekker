@@ -51,6 +51,7 @@ final class PowerSaveTests: XCTestCase {
         XCTAssertEqual(num(c["spread"]), GoGPS.spread)
         XCTAssertEqual(num(c["window"]), GoGPS.window)
         XCTAssertEqual(num(c["maxAccuracy"]), GoGPS.maxAccuracy)
+        XCTAssertEqual(num(c["firstStopRoom"]), GoGPS.firstStopRoom)
         XCTAssertGreaterThan(items(g["standing"]).count, 5)
         for e in items(g["standing"]) {
             let fixes = items(e["fixes"]).map { f in
@@ -65,10 +66,17 @@ final class PowerSaveTests: XCTestCase {
             XCTAssertEqual(GoGPS.rough(leaveIn: num(e["leaveIn"]), standing: flag(e["standing"]), suspect: flag(e["suspect"])),
                            flag(e["want"]), name(e))
         }
+        // (power P3, 2.1) the first stop waits as at a change
+        XCTAssertGreaterThan(items(g["firstStop"]).count, 10)
+        for e in items(g["firstStop"]) {
+            XCTAssertEqual(GoGPS.firstStop(standingFor: num(e["standingFor"]), departIn: num(e["departIn"]), moving: flag(e["moving"]),
+                                           inVehicle: flag(e["inVehicle"]), metresToStop: num(e["metresToStop"]),
+                                           wakeMetres: num(e["wakeMetres"])), flag(e["want"]), name(e))
+        }
     }
 
     /// docs/power-vectors.json `budgets.watchStanding`: a 45-minute watch standing still runs the best GPS only for the
-    /// last 12 minutes.
+    /// last 3 minutes (power P3, 2.1; P2: 12).
     func test_watchStandingBudget() {
         let leave = 2700.0
         var fixes: [Fix] = []
@@ -80,7 +88,24 @@ final class PowerSaveTests: XCTestCase {
             s += 5
         }
         XCTAssertLessThanOrEqual(full, num(obj(budgets["watchStanding"])["maxFullGPS"]) ?? 0)
-        XCTAssertEqual(full, 720)
+        XCTAssertEqual(full, 180)
+    }
+
+    /// (power P3, 2.1) docs/power-vectors.json `budgets.firstStopWait`: waiting at the first stop standing still, the leg
+    /// leaving at 900 s and its stop 9 km off (wake 2 km), runs the best GPS only for the first 3 minutes (standing not yet
+    /// 3 minutes) and the last 3 (before P3: all 900 s).
+    func test_firstStopWaitBudget() {
+        let leave = 900.0
+        var full = 0.0
+        var s = 0.0
+        while s < leave {
+            if !GoGPS.firstStop(standingFor: s, departIn: leave - s, moving: false, inVehicle: false, metresToStop: 9000, wakeMetres: 2000) {
+                full += 1
+            }
+            s += 1
+        }
+        XCTAssertLessThanOrEqual(full, num(obj(budgets["firstStopWait"])["maxFullGPS"]) ?? 0)
+        XCTAssertEqual(full, 360)
     }
 
     // MARK: TripUpdatesPace (1.3)

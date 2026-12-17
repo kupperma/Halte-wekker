@@ -129,10 +129,11 @@ enum TravelAge {
         freshness(sent: s.sent, exp: s.exp, end: s.state.end ?? s.state.eta, now: now)
     }
 
-    /// Whether it's time for the next one (`last`: when the last went; a leg change sends at once).
-    static func due(last: Date?, now: Date) -> Bool {
+    /// Whether it's time for the next one (`last`: when the last went; a leg change sends at once). `gap`: (power P3,
+    /// 2.9) `RideClock.travelEvery`, 55 s as before with the screen on or near the stop, 110 s else.
+    static func due(last: Date?, now: Date, every gap: TimeInterval = TravelAge.every) -> Bool {
         guard let last else { return true }
-        return now.timeIntervalSince(last) >= every
+        return now.timeIntervalSince(last) >= gap
     }
 }
 

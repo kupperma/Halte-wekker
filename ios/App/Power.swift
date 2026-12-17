@@ -41,14 +41,17 @@ enum GPSPolicy {
     ///   - goWalk: (power P2) Fastest trip while you walk to the stop (`GoGPS.walking`): 10 m, every 15 m
     ///   - regionRough: (power P3, 2.3) the look after leaving one of your stations while Motion & Fitness says you are
     ///     on foot or stand and no fix says bus speed (`RegionLookGPS.rough`): 100 m, every 50 m
+    ///   - firstStopLow: (power P3, 2.1) waiting at the trip's first stop as at a change (`GoGPS.firstStop`): 100 m,
+    ///     every 100 m
     static func plan(phase: Phase, demo: Bool, going: Bool, lineWatch: Bool, regionLook: Bool,
                      rideFar: Bool = false, goCoarse: Bool = false, waitLow: Bool = false,
                      rideReduced: Bool = false, changeLow: Bool = false, goWalk: Bool = false,
-                     regionRough: Bool = false) -> Plan {
+                     regionRough: Bool = false, firstStopLow: Bool = false) -> Plan {
         if demo { return .off }
         switch phase {
         case .riding:
             if waitLow { return .coarse(50) }
+            if firstStopLow { return .coarse(ChangeWait.filter) }
             if rideReduced { return .coarse(RideAccuracy.reducedFilter) }
             return rideFar ? .ten(75) : .best(25)                   // the best near the stop, and whenever in doubt
         case .transfer:

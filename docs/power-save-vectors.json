@@ -1,9 +1,9 @@
 {
-  "_about": "Power wave P2, safe quick wins (Android 0.23.1, iOS 0.56.1): the saving rules both apps share, so both pace the same way. Android ride/GoGPS.kt, live/TripUpdatesPace.kt, logs/LogWrite.kt, logs/LogShareNet.kt (checked by PowerSaveTest); iOS Thrift.swift GoGPS, TripUpdates.swift, BatteryLog.swift / FieldLog.swift, LogShare.swift (checked by PowerSaveTests). Synthetic numbers only: no real days, clock times, places, coordinates or ids (t: seconds after a made-up start; lat/lon a made-up spot). None of these rules reads or writes a wake or alarm input: the ride's own arrival check (TripUpdates on a ride), the backup alarm, the wake rules and the GPS near the stop are as before.",
+  "_about": "Power wave P2, safe quick wins (Android 0.23.1, iOS 0.56.1), with goGPS extended in wave P3 (Android 0.23.2, iOS 0.56.2: 3 minutes, firstStop): the saving rules both apps share, so both pace the same way. Android ride/GoGPS.kt, live/TripUpdatesPace.kt, logs/LogWrite.kt, logs/LogShareNet.kt (checked by PowerSaveTest); iOS Thrift.swift GoGPS, TripUpdates.swift, BatteryLog.swift / FieldLog.swift, LogShare.swift (checked by PowerSaveTests). Synthetic numbers only: no real days, clock times, places, coordinates or ids (t: seconds after a made-up start; lat/lon a made-up spot). None of these rules reads or writes a wake or alarm input: the ride's own arrival check (TripUpdates on a ride), the backup alarm, the wake rules and the GPS near the stop are as before.",
 
   "goGPS": {
-    "_about": "(and-gps-L1; iOS 0.20.7 GoGPS, Android from 0.23.1) Watching before a trip (Fastest trip, a docked trip, Plan watching): rough location while you stand and leave more than 12 minutes from now; the best again the moment you move, at 12 minutes, or on bus or train speed. standing(fixes, now): the fixes with an accuracy of 0 up to (not including) maxAccuracy are usable; none usable: false (not known). Of them the ones at most `window` s old (now - t <= window) are recent; none recent (but older ones): true (nothing moved you far enough for a new fix). Any recent fix with a speed of movingSpeed or more (an unknown speed, -1, is no speed): false. Any recent fix further from the newest recent one than spread + the larger of their two accuracies: false. Else true. Distances: Geo.metres (flat earth, as both apps). coarse(leaveIn, standing): standing and leaveIn (seconds until you leave; null: not known) more than farLead. rough(leaveIn, standing, suspect): coarse and not VehicleSpeed.suspect (a bus or train's speed suspected: the best at once). Android also leaves rough on walking by its step detector (when on), and looks every 15 s instead of 6 s while rough.",
-    "constants": { "farLead": 720, "movingSpeed": 2.0, "spread": 100, "window": 180, "maxAccuracy": 200 },
+    "_about": "(and-gps-L1; iOS 0.20.7 GoGPS, Android from 0.23.1; P3 2.1 ios-gps-L1, ios-gps-L6, and-gps-L6: Android 0.23.2, iOS 0.56.2) Watching before a trip (Fastest trip, a docked trip, Plan watching): rough location while you stand and leave more than 3 minutes from now (P2: 12); the best again the moment you move, at 3 minutes, on bus or train speed, or (P3) when the phone says you are in a vehicle (iOS Motion automotive; Android, with no Play services: moving like a bus or train by the watch's own rule) or walking (iOS Motion; Android its step detector, when on). standing(fixes, now): the fixes with an accuracy of 0 up to (not including) maxAccuracy are usable; none usable: false (not known). Of them the ones at most `window` s old (now - t <= window) are recent; none recent (but older ones): true (nothing moved you far enough for a new fix). Any recent fix with a speed of movingSpeed or more (an unknown speed, -1, is no speed): false. Any recent fix further from the newest recent one than spread + the larger of their two accuracies: false. Else true. Distances: Geo.metres (flat earth, as both apps). coarse(leaveIn, standing): standing and leaveIn (seconds until you leave; null: not known) more than farLead. rough(leaveIn, standing, suspect): coarse and not VehicleSpeed.suspect (a bus or train's speed suspected: the best at once). Android also leaves rough on walking by its step detector (when on), and looks every 15 s instead of 6 s while rough. (P3) firstStop(standingFor, departIn, moving, inVehicle, metresToStop, wakeMetres): a trip waiting at its FIRST stop (the first leg, no vehicle found yet, asleep, 'Save battery on long rides' on) waits on rough location as at a change: metresToStop (from your newest fix to the leg's stop) and wakeMetres both known and metresToStop more than wakeMetres + firstStopRoom, and ChangeWait.low(standingFor, departIn, moving, inVehicle) of docs/battery-vectors.json (stood still at least 180 s by your fixes, the leg's departure (live, else planned) more than 180 s off, not moving, not in a vehicle). The best again at once on any of those, and from 3 minutes before it leaves. An earlier bus may be seen a network fix later (20-40 s); the leg's alarm needs the vehicle first and then has the best GPS, and the backup alarm by time is as before.",
+    "constants": { "farLead": 180, "movingSpeed": 2.0, "spread": 100, "window": 180, "maxAccuracy": 200, "firstStopRoom": 2000 },
     "standing": [
       { "name": "no fixes: not known", "now": 1000, "fixes": [], "want": false },
       { "name": "one still fix a minute ago", "now": 1000,
@@ -31,8 +31,11 @@
     ],
     "coarse": [
       { "name": "15 minutes to go, standing", "leaveIn": 900, "standing": true, "want": true },
-      { "name": "exactly 12 minutes: the best", "leaveIn": 720, "standing": true, "want": false },
-      { "name": "just over 12 minutes", "leaveIn": 721, "standing": true, "want": true },
+      { "name": "exactly 3 minutes: the best", "leaveIn": 180, "standing": true, "want": false },
+      { "name": "just over 3 minutes", "leaveIn": 181, "standing": true, "want": true },
+      { "name": "12 minutes to go, standing: rough now (P2 ran the best from 12 minutes)", "leaveIn": 720, "standing": true, "want": true },
+      { "name": "5 minutes to go, standing at home: rough", "leaveIn": 300, "standing": true, "want": true },
+      { "name": "2 minutes to go: the best", "leaveIn": 120, "standing": true, "want": false },
       { "name": "an hour to go but moving", "leaveIn": 3600, "standing": false, "want": false },
       { "name": "no leave time known", "leaveIn": null, "standing": true, "want": false },
       { "name": "you should have left already", "leaveIn": -60, "standing": true, "want": false }
@@ -40,7 +43,25 @@
     "rough": [
       { "name": "standing long before", "leaveIn": 1800, "standing": true, "suspect": false, "want": true },
       { "name": "bus or train speed suspected: the best at once", "leaveIn": 1800, "standing": true, "suspect": true, "want": false },
-      { "name": "near the leave time", "leaveIn": 600, "standing": true, "suspect": false, "want": false }
+      { "name": "near the leave time", "leaveIn": 150, "standing": true, "suspect": false, "want": false },
+      { "name": "8 minutes to go, standing, nothing suspected: rough (P3)", "leaveIn": 480, "standing": true, "suspect": false, "want": true },
+      { "name": "8 minutes to go, a bus or train's speed suspected: the best", "leaveIn": 480, "standing": true, "suspect": true, "want": false }
+    ],
+    "firstStop": [
+      { "name": "standing 4 minutes at the first stop, the bus 10 minutes off, far from the leg's stop", "standingFor": 240, "departIn": 600, "moving": false, "inVehicle": false, "metresToStop": 9000, "wakeMetres": 2000, "want": true },
+      { "name": "standing only 2 minutes: the best", "standingFor": 120, "departIn": 600, "moving": false, "inVehicle": false, "metresToStop": 9000, "wakeMetres": 2000, "want": false },
+      { "name": "exactly 3 minutes standing", "standingFor": 180, "departIn": 600, "moving": false, "inVehicle": false, "metresToStop": 9000, "wakeMetres": 2000, "want": true },
+      { "name": "the bus exactly 3 minutes off: the best", "standingFor": 600, "departIn": 180, "moving": false, "inVehicle": false, "metresToStop": 9000, "wakeMetres": 2000, "want": false },
+      { "name": "the bus 3 minutes and a second off", "standingFor": 600, "departIn": 181, "moving": false, "inVehicle": false, "metresToStop": 9000, "wakeMetres": 2000, "want": true },
+      { "name": "its time has passed (late, or gone): the best", "standingFor": 600, "departIn": -30, "moving": false, "inVehicle": false, "metresToStop": 9000, "wakeMetres": 2000, "want": false },
+      { "name": "moving: the best at once", "standingFor": 600, "departIn": 600, "moving": true, "inVehicle": false, "metresToStop": 9000, "wakeMetres": 2000, "want": false },
+      { "name": "in a vehicle by the phone's motion: the best at once", "standingFor": 600, "departIn": 600, "moving": false, "inVehicle": true, "metresToStop": 9000, "wakeMetres": 2000, "want": false },
+      { "name": "how long you stood not known: the best", "standingFor": null, "departIn": 600, "moving": false, "inVehicle": false, "metresToStop": 9000, "wakeMetres": 2000, "want": false },
+      { "name": "no departure known: the best", "standingFor": 600, "departIn": null, "moving": false, "inVehicle": false, "metresToStop": 9000, "wakeMetres": 2000, "want": false },
+      { "name": "exactly the wake distance plus 2 km from the leg's stop: the best", "standingFor": 600, "departIn": 600, "moving": false, "inVehicle": false, "metresToStop": 4000, "wakeMetres": 2000, "want": false },
+      { "name": "a metre further: rough", "standingFor": 600, "departIn": 600, "moving": false, "inVehicle": false, "metresToStop": 4001, "wakeMetres": 2000, "want": true },
+      { "name": "how far the leg's stop is not known: the best", "standingFor": 600, "departIn": 600, "moving": false, "inVehicle": false, "metresToStop": null, "wakeMetres": 2000, "want": false },
+      { "name": "the wake distance not known: the best", "standingFor": 600, "departIn": 600, "moving": false, "inVehicle": false, "metresToStop": 9000, "wakeMetres": null, "want": false }
     ]
   },
 

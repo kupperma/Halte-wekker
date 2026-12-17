@@ -151,15 +151,18 @@ final class MusicShareStore: ObservableObject {
     }
 
     /// (2026-12-06) Spotify / Last.fm: one look every 15 s, only while you travel with sharing on (`tick` starts it,
-    /// `stop` and the switch end it).
+    /// `stop` and the switch end it). (power P3, 2.9, ios-net-L5; DECISIONS D2) Every 30 s with the phone locked far
+    /// from the stop (`RideClock.musicEvery`, `ScreenState`): a song at most 30 s late; 15 s as before otherwise.
     private func loopLastfm() {
         guard fmLoop == nil else { return }
         fmLoop = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: UInt64(MusicShare.lookEveryLastfm * 1_000_000_000))
+                let gap: TimeInterval = max(MusicShare.lookEveryLastfm,
+                                            RideClock.musicEvery(screenOn: ScreenState.on, near: GoStore.shared.trip?.rideClockNear ?? true))
+                try? await Task.sleep(nanoseconds: UInt64(gap * 1_000_000_000))
                 guard !Task.isCancelled, let self else { return }
                 guard self.on, self.from.viaLastfm else { self.fmLoop = nil; return }
-                guard !self.looking, MusicShare.lookDue(last: self.lastLook, now: Date(), every: MusicShare.lookEveryLastfm - 1) else { continue }
+                guard !self.looking, MusicShare.lookDue(last: self.lastLook, now: Date(), every: gap - 1) else { continue }
                 self.lastLook = Date()
                 await self.look()
             }

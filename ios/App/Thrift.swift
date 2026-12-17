@@ -90,10 +90,12 @@ enum GoPace {
 }
 
 /// Fastest trip's GPS (0.20.7): rough (100 m) while you have long to go and stand still; the best at once when you move
-/// or it's nearly time.
+/// or it's nearly time. (power P3, 2.1, ios-gps-L1) "Nearly time" is 3 minutes before you leave (it was 12), and Motion &
+/// Fitness saying you walk or are in a vehicle brings the best at once (`TripManager.goCoarseNow`).
 enum GoGPS {
-    /// Further than this from when you leave: rough is enough while you stand.
-    static let farLead: TimeInterval = 12 * 60
+    /// Further than this from when you leave: rough is enough while you stand. (power P3, 2.1: 3 minutes, was 12;
+    /// docs/power-save-vectors.json `goGPS`, Android's `GoGPS.FAR_LEAD` the same)
+    static let farLead: TimeInterval = 3 * 60
     static let movingSpeed = 2.0                  // m/s
     static let spread = 100.0                     // m beyond the fixes' accuracy
     /// (power P2, docs/power-save-vectors.json `goGPS`, Android's `GoGPS` the same numbers) The fixes of this many
@@ -101,7 +103,7 @@ enum GoGPS {
     static let window: TimeInterval = 180
     static let maxAccuracy = 200.0
 
-    /// Rough GPS now: you leave more than 12 minutes from now and you're standing.
+    /// Rough GPS now: you leave more than 3 minutes from now (P2: 12) and you're standing.
     static func coarse(leaveIn: TimeInterval?, standing: Bool) -> Bool {
         guard standing, let l = leaveIn, l.isFinite else { return false }
         return l > farLead
@@ -145,6 +147,29 @@ enum GoGPS {
         guard let last = recent.last else { return true }
         if recent.contains(where: { $0.speed.isFinite && $0.speed >= movingSpeed }) { return false }
         return !recent.contains { Geo.metres($0.p, last.p) > spread + max($0.accuracy, last.accuracy) }
+    }
+
+    // MARK: (power P3, 2.1, ios-gps-L6; Android and-gps-L6) the first stop waits as at a change
+
+    /// m beyond the wake distance the leg's stop must be for the first stop's rough wait.
+    static let firstStopRoom = 2000.0
+
+    /// A trip waiting at its FIRST stop (the first leg, no vehicle found yet, asleep, "Save battery on long rides" on: the
+    /// host's part) waits on rough location as at a change: the leg's stop more than the wake distance and 2 km from your
+    /// newest fix (both known), and `ChangeWait.low` (stood still 3 minutes by your fixes, the leg leaving more than 3
+    /// minutes from now, not moving, not in a vehicle). The best again at once on any of those, and from 3 minutes before
+    /// it leaves: an earlier bus is seen a network fix later; the leg's alarm needs the vehicle first, and then has the
+    /// best GPS. docs/power-save-vectors.json `goGPS.firstStop` (Android's `GoGPS.firstStop` the same).
+    static func firstStop(standingFor: TimeInterval?, departIn: TimeInterval?, moving: Bool, inVehicle: Bool,
+                          metresToStop: Double?, wakeMetres: Double?) -> Bool {
+        guard let m = metresToStop, m.isFinite, let w = wakeMetres, w.isFinite else { return false }
+        guard m > w + firstStopRoom else { return false }
+        return ChangeWait.low(standingFor: standingFor, nextIn: departIn, moving: moving, inVehicle: inVehicle)
+    }
+
+    /// The field log's line when the first stop's wait goes rough or back to the best.
+    static func firstStopLine(_ low: Bool) -> String {
+        low ? "gps · waiting at the first stop: network location until 3 min before it leaves" : "gps · the best again at the first stop"
     }
 }
 

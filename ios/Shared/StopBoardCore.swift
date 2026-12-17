@@ -159,12 +159,13 @@ enum StopBoardCore {
 
     /// A timeline from one answer: an entry now, then one just after each departure leaves (so the list moves up
     /// without asking again), until the next refresh — every `refresh` seconds (WidgetKit's budget: some 10–15 min),
-    /// sooner when the answer runs out of departures to show, later (30 min) with nothing leaving at all.
+    /// sooner when the answer runs out of departures to show, later (30 min, or `refresh` when that is longer: power
+    /// P3, 2.4, `WidgetPace.stop`) with nothing leaving at all.
     static func timeline(_ deps: [Departure], now: Date, count: Int, refresh: TimeInterval = 12 * 60,
                          maxEntries: Int = 12) -> (entries: [Entry], reloadAt: Date) {
         let sorted = deps.sorted { $0.time < $1.time }
         let first = upcoming(sorted, at: now, count: count)
-        guard !first.isEmpty else { return ([Entry(date: now, departures: [])], now.addingTimeInterval(30 * 60)) }
+        guard !first.isEmpty else { return ([Entry(date: now, departures: [])], now.addingTimeInterval(max(30 * 60, refresh))) }
         var reload = now.addingTimeInterval(refresh)
         // the answer only knows so far: ask again before the list would run short
         let known = sorted.filter { $0.time.addingTimeInterval(30) > now }

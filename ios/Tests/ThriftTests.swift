@@ -113,8 +113,8 @@ final class ThriftTests: XCTestCase {
     }
 
     func test_goCoarse() {
-        XCTAssertTrue(GoGPS.coarse(leaveIn: 13 * 60, standing: true))
-        XCTAssertFalse(GoGPS.coarse(leaveIn: 12 * 60, standing: true))                       // nearly time: the best
+        XCTAssertTrue(GoGPS.coarse(leaveIn: 4 * 60, standing: true))                         // (power P3, 2.1: 3 minutes, was 12)
+        XCTAssertFalse(GoGPS.coarse(leaveIn: 3 * 60, standing: true))                        // nearly time: the best
         XCTAssertFalse(GoGPS.coarse(leaveIn: 30 * 60, standing: false))                      // moving: the best
         XCTAssertFalse(GoGPS.coarse(leaveIn: nil, standing: true))                           // nothing to catch known
         XCTAssertFalse(GoGPS.coarse(leaveIn: .nan, standing: true))

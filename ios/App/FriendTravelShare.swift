@@ -119,7 +119,7 @@ final class FriendTravelShare: ObservableObject {
         LiveLinkStore.shared.tick()
         if let t = trip { FriendTogetherStore.shared.rideTick(t) }
         let store = FriendStore.shared
-        guard store.hasFriends, !sending, TravelAge.due(last: lastFetch, now: Date()) else { return }
+        guard store.hasFriends, !sending, TravelAge.due(last: lastFetch, now: Date(), every: travelGap()) else { return }
         lastFetch = Date()
         // (0.27) the whole check (the mailbox too, so messages come in on a trip), at most once a minute
         Task { await store.sync(.tick) }
@@ -127,6 +127,15 @@ final class FriendTravelShare: ObservableObject {
 
     /// The switches changed (the one-time screen, the pause, a friend's switch).
     func settingsChanged() { evaluate(force: true) }
+
+    /// (power P3, 2.9, ios-net-L6; DECISIONS D2) The next put and the friends' trips read on the ride's clock
+    /// (`RideClock.travelEvery`): every 55 s as before with the screen on (as far as the app can tell: `ScreenState`) or
+    /// near the stop, every 110 s with the phone locked far from it (a card at most 110 + 30 s old: under the 150 s it
+    /// counts as now). A new leg, vehicle, stage or coach still goes at once.
+    private func travelGap() -> TimeInterval {
+        guard let t = trip else { return TravelAge.every }
+        return RideClock.travelEvery(screenOn: ScreenState.on, near: t.rideClockNear)
+    }
 
     private func evaluate(force: Bool) {
         guard let t = trip else { return }
@@ -136,7 +145,7 @@ final class FriendTravelShare: ObservableObject {
         needsAnswer = d == .ask
         switch d {
         case .share(let ids):
-            if force || TravelAge.due(last: lastSent, now: Date()) { send(ids, t) }
+            if force || TravelAge.due(last: lastSent, now: Date(), every: travelGap()) { send(ids, t) }
         case .clear:
             clear()
         case .ask, .none:

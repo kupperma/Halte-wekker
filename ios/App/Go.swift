@@ -349,6 +349,7 @@ final class GoStore: ObservableObject {
         told = [:]; toldEnd = nil; missed = nil
         toldBeats = []
         since = Date()
+        suspectAt = nil                         // (power P3, 2.2)
         let again: Bool = watching
         watching = true
         waitState = WaitStart.State(); reachKnown = [:]; routeStops = [:]; lastWatched = nil; heldPlan = nil; waitLogged = nil; atVehicleSpeed = false; fastSince = nil; movingSome = false
@@ -680,12 +681,70 @@ final class GoStore: ObservableObject {
     /// nothing else is wanted (no deadline, or it has passed). It went by the departure it watched first, which never
     /// moved: watching stopped while the late or the next bus you were waiting for still came.
     private func stopIfMissed(now: Date) -> Bool {
-        let effects: [TC.Effect] = TravelHost.shared.send(.watch(watchInput(now: now)))
-        guard effects.contains(where: TC.Inv.isStop) else { return false }
+        let input: TC.WatchIn = watchInput(now: now)
+        let effects: [TC.Effect] = TravelHost.shared.send(.watch(input))
+        guard effects.contains(where: TC.Inv.isStop) else { return stopIfAway(input, now: now) }
         stopWatching(why: TC.Watch.goneWhy)
         tell("Stopped watching", "The trip you were waiting for has gone and you stayed here · open Fastest trip again when you need it",
              kind: "info", sound: false)
         return true
+    }
+
+    // MARK: (power P3, 2.2, ios-gps-L3; Android and-gps-L2) a watch you went away from ends
+
+    /// When a bus or train's speed was last suspected by the trip engine's fixes (`VehicleSpeed.suspect`), this watching.
+    private var suspectAt: Date?
+
+    /// The watch you went away from ends by itself, as the core's own end (`TC.Watch`) but also when you moved 300 m or
+    /// more (`WatchEnd.away`, docs/power-wave2-vectors.json `watchEnd`): the ride the core judges (the docked one) left
+    /// 20 minutes ago and nothing holds it (the look just sent), no deadline ahead, your newest fix (at most 2 minutes
+    /// old) under 200 m, more than 400 m beyond it from every stop of the watch's ways (`watchStops`), and calm for 10
+    /// minutes (`calmFor`). It ends with the quiet "Stopped watching" notice, as the core's end does. Nothing docked: the
+    /// watched ride is the fastest you can still catch, which has not left, so this never ends it.
+    private func stopIfAway(_ w: TC.WatchIn, now: Date) -> Bool {
+        let left: Bool = w.watching && w.idle && w.verdict == .left && w.hold == .none
+        guard left, !demo else { return false }
+        let fix: CLLocation? = [trip?.lastFix, here].compactMap { $0 }.max { $0.timestamp < $1.timestamp }
+        guard let f = fix else { return false }
+        let fresh: Bool = now.timeIntervalSince(f.timestamp) <= 120
+        let p = GeoPoint(f.coordinate)
+        let nearest: Double? = watchStops().flatMap { stops in stops.map { Geo.metres(p, $0) }.min() }
+        let sinceAnchor: TimeInterval? = w.anchor.map { now.timeIntervalSince1970 - $0 }
+        guard WatchEnd.away(left: left, sinceAnchor: sinceAnchor, nearestStop: nearest, accuracy: fresh ? f.horizontalAccuracy : -1,
+                            calmFor: calmFor(now: now), deadlineIn: deadline.map { $0.timeIntervalSince(now) }) else { return false }
+        stopWatching(why: WatchEnd.why)
+        tell("Stopped watching", WatchEnd.notice + " · open Fastest trip again when you need it", kind: "info", sound: false)
+        return true
+    }
+
+    /// The stops of the watch's ways: the trip you took or docked (`chosen`) and the ways on screen (`best`, `others`,
+    /// `sameWays`, planned again from where you are), each ride's stop and where it gets off, the ride the core watches,
+    /// and where you're going. Nil (not known: it watches on) when a ride's stop is not known.
+    private func watchStops() -> [GeoPoint]? {
+        var out: [GeoPoint] = [GeoPoint(dest.coordinate)]
+        if let r = watchSeen {
+            guard let a = r.lat, let o = r.lon else { return nil }
+            out.append(GeoPoint(lat: a, lon: o))
+        }
+        let ways: [DoorTrip] = [chosen, best].compactMap { $0 } + others + sameWays
+        for t in ways {
+            for r in t.rides {
+                guard let a = r.fromLat, let o = r.fromLon, let ta = r.toLat, let to = r.toLon else { return nil }
+                out.append(GeoPoint(lat: a, lon: o))
+                out.append(GeoPoint(lat: ta, lon: to))
+            }
+        }
+        return out
+    }
+
+    /// Seconds since you were last at a bus or train's speed, moving like one by the watch's own rule, or with a vehicle
+    /// (the signs `boardingNow` notes in `boardingAt`; a bus or train's speed by the trip engine's fixes), or since the
+    /// watching began if never; 0 while one of those is on now.
+    private func calmFor(now: Date) -> TimeInterval {
+        if boardingNow { return 0 }
+        if let t = trip, VehicleSpeed.suspect(t.speedFixes, now: now) { suspectAt = now; return 0 }
+        let last: Date = [since, boardingAt, suspectAt].compactMap { $0 }.max() ?? since
+        return max(0, now.timeIntervalSince(last))
     }
 
     /// (travel S1a) The watch look for the core: the ride docked now (`GoWatch.current`: the dock's own trip as the

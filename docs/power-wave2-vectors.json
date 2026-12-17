@@ -1,0 +1,225 @@
+{
+  "_about": "Power wave P3, PLAN wave 2 (Android 0.23.2, iOS 0.56.2): the saving rules both apps share, so both pace the same way. Android ride/WatchEnd.kt, ride/TripEnd.kt, widget/WidgetPace.kt, work/BackgroundPace.kt, school/Replan.kt, core/QuietExtras.kt, friends/RideClock.kt (checked by PowerWave2Test); iOS the same names in Power2.swift (checked by PowerWave2Tests). Synthetic numbers only: no real days, clock times, places, coordinates or ids (t and times: seconds after a made-up start; minute: minutes after midnight of a made-up day; metres made up). None of these rules reads or writes a wake or alarm input: the wake alarm, the backup alarm, the wake rules, the GPS near the stop, the ride's own arrival checks and the Live Activity / ride notification near the stop are as before. Where a rule cannot tell (an input null), it keeps the old behaviour.",
+
+  "watchEnd": {
+    "_about": "(2.2: ios-gps-L3, and-gps-L2) A watch before a trip (Fastest trip, a docked trip, Plan watching) you went away from ends by itself, also when you moved 300 m or more (the travel core's own rule, TC.Watch / travelcore Watch, ends it only when you stayed): away(left, sinceAnchor, nearestStop, accuracy, calmFor, deadlineIn) is true only when ALL hold: left (the watched way, the current docked one, has left: its verdict `left` and nothing holds it; with every way left the watched one is the one that left last); sinceAnchor (s since its anchor, DueLeft.departure) at least `after`; no deadline ahead (deadlineIn null or 0 or less; iOS only, Android has none); your newest fix usable (accuracy at least 0 and under maxAccuracy); nearestStop (m from your fix to the nearest stop of any of the watch's ways: where each first ride leaves and gets off, the later rides' stops, and the destination; null: not known) less your fix's accuracy more than awayMetres; and calmFor (s since you were last at a bus or train's speed (VehicleSpeed.suspect, or moving like one by the watch's own rule) or a vehicle moved with you (a candidate), or since the watch began if never) at least `calm`. It ends with the existing quiet 'Stopped watching' notice and its own words. Never at a stop of the trip, never at bus speed.",
+    "constants": { "after": 1200, "awayMetres": 400, "calm": 600, "maxAccuracy": 200 },
+    "away": [
+      { "name": "left 25 minutes ago, 1.2 km from every stop, calm 15 minutes: ends", "left": true, "sinceAnchor": 1500, "nearestStop": 1200, "accuracy": 20, "calmFor": 900, "deadlineIn": null, "want": true },
+      { "name": "the watched way is still to come", "left": false, "sinceAnchor": 1500, "nearestStop": 1200, "accuracy": 20, "calmFor": 900, "deadlineIn": null, "want": false },
+      { "name": "it left only 19 minutes ago", "left": true, "sinceAnchor": 1140, "nearestStop": 1200, "accuracy": 20, "calmFor": 900, "deadlineIn": null, "want": false },
+      { "name": "exactly 20 minutes", "left": true, "sinceAnchor": 1200, "nearestStop": 1200, "accuracy": 20, "calmFor": 900, "deadlineIn": null, "want": true },
+      { "name": "300 m from a stop of the trip: keeps watching", "left": true, "sinceAnchor": 1500, "nearestStop": 300, "accuracy": 20, "calmFor": 900, "deadlineIn": null, "want": false },
+      { "name": "450 m with a rough 60 m fix: not clearly away", "left": true, "sinceAnchor": 1500, "nearestStop": 450, "accuracy": 60, "calmFor": 900, "deadlineIn": null, "want": false },
+      { "name": "450 m with a 20 m fix: away", "left": true, "sinceAnchor": 1500, "nearestStop": 450, "accuracy": 20, "calmFor": 900, "deadlineIn": null, "want": true },
+      { "name": "at a bus's speed 5 minutes ago: keeps watching", "left": true, "sinceAnchor": 1500, "nearestStop": 1200, "accuracy": 20, "calmFor": 300, "deadlineIn": null, "want": false },
+      { "name": "exactly 10 minutes calm", "left": true, "sinceAnchor": 1500, "nearestStop": 1200, "accuracy": 20, "calmFor": 600, "deadlineIn": null, "want": true },
+      { "name": "how long calm not known", "left": true, "sinceAnchor": 1500, "nearestStop": 1200, "accuracy": 20, "calmFor": null, "deadlineIn": null, "want": false },
+      { "name": "no usable fix (250 m)", "left": true, "sinceAnchor": 1500, "nearestStop": 1200, "accuracy": 250, "calmFor": 900, "deadlineIn": null, "want": false },
+      { "name": "accuracy not known", "left": true, "sinceAnchor": 1500, "nearestStop": 1200, "accuracy": -1, "calmFor": 900, "deadlineIn": null, "want": false },
+      { "name": "a deadline ahead (iOS): keeps watching", "left": true, "sinceAnchor": 1500, "nearestStop": 1200, "accuracy": 20, "calmFor": 900, "deadlineIn": 600, "want": false },
+      { "name": "the deadline passed", "left": true, "sinceAnchor": 1500, "nearestStop": 1200, "accuracy": 20, "calmFor": 900, "deadlineIn": -60, "want": true },
+      { "name": "where the stops are not known", "left": true, "sinceAnchor": 1500, "nearestStop": null, "accuracy": 20, "calmFor": 900, "deadlineIn": null, "want": false },
+      { "name": "how long since it left not known", "left": true, "sinceAnchor": null, "nearestStop": 1200, "accuracy": 20, "calmFor": 900, "deadlineIn": null, "want": false }
+    ]
+  },
+
+  "tripEnd": {
+    "_about": "(2.2: and-gps-L3, and-gps-L4) A trip nobody is on ends by itself, with a visible 'Trip ended' notice (a sound, as iOS's). giveUp(since, firstKnown, standingSince, listed, now): at a change waiting for the next ride (iOS TransferPolicy.giveUp, ported to Android): you stood still since standingSince (the change anchor: a fix with a speed over 2 km/h, or further than 60 m (more for a fix over 50 m) starts a new one) for at least standFor; now is not within graceBefore before to graceAfter after any departure listed for the next leg (you may be sitting on it); and now is at least giveUpAfter after the later of since (you got there) and firstKnown (the planned one or the first listed after you got there, null: none). notBoarded(departure, standingSince, fromStart, listed, now): the FIRST leg never boarded (no vehicle found, asleep): fromStart (m from your newest fix to the nearer of where the trip began and the leg's first stop; null: not known) at most nearStart, and giveUp(since: departure (the leg's live departure, else planned), firstKnown: null, standingSince, listed, now). afterAlarm(awake, standingFor, metresToStop, wakeMetres, offRoad, fromStart): the leg's alarm rang and you stopped it ('awake', waiting to ring again at the stop), you stood still for at least alarmStandFor by your fixes, the leg's stop is more than wakeMetres + stopRoom away (both known), and you are clearly not on it: more than offRoadMetres from the leg's road (null: road not known) or within nearStart of where the trip began. Standing on the leg's road (a train held up) never ends it. Never while a vehicle is found for the leg (the host passes no such case).",
+    "constants": { "giveUpAfter": 3600, "standFor": 600, "graceBefore": 60, "graceAfter": 180, "nearStart": 500, "alarmStandFor": 1200, "offRoadMetres": 1000, "stopRoom": 2000 },
+    "giveUp": [
+      { "name": "an hour after the last you could take, standing 10 minutes and more: ends", "since": 1000, "firstKnown": 1600, "standingSince": 1700, "listed": [], "now": 5200, "want": true },
+      { "name": "a second short of the hour", "since": 1000, "firstKnown": 1600, "standingSince": 1700, "listed": [], "now": 5199, "want": false },
+      { "name": "moved 5 minutes ago: not standing 10 minutes", "since": 1000, "firstKnown": 1600, "standingSince": 4900, "listed": [], "now": 5300, "want": false },
+      { "name": "no fix to tell: never", "since": 1000, "firstKnown": 1600, "standingSince": null, "listed": [], "now": 9000, "want": false },
+      { "name": "nothing known for the next leg: an hour from getting there", "since": 1000, "firstKnown": null, "standingSince": 1100, "listed": [], "now": 4600, "want": true },
+      { "name": "a minute before one listed leaves: not now", "since": 1000, "firstKnown": null, "standingSince": 1100, "listed": [6000], "now": 5940, "want": false },
+      { "name": "a minute and a second before it", "since": 1000, "firstKnown": null, "standingSince": 1100, "listed": [6000], "now": 5939, "want": true },
+      { "name": "3 minutes after it: not now", "since": 1000, "firstKnown": null, "standingSince": 1100, "listed": [6000], "now": 6180, "want": false },
+      { "name": "3 minutes and a second after it", "since": 1000, "firstKnown": null, "standingSince": 1100, "listed": [6000], "now": 6181, "want": true },
+      { "name": "a late one known moves the hour on", "since": 1000, "firstKnown": 5200, "standingSince": 1000, "listed": [], "now": 8799, "want": false },
+      { "name": "an hour after the late one", "since": 1000, "firstKnown": 5200, "standingSince": 1000, "listed": [], "now": 8800, "want": true }
+    ],
+    "notBoarded": [
+      { "name": "an hour after its time, standing 10 minutes where the trip began: ends", "departure": 2000, "standingSince": 2500, "fromStart": 80, "listed": [], "now": 5600, "want": true },
+      { "name": "59 minutes after it", "departure": 2000, "standingSince": 2500, "fromStart": 80, "listed": [], "now": 5599, "want": false },
+      { "name": "2 km from where it began: never", "departure": 2000, "standingSince": 2500, "fromStart": 2000, "listed": [], "now": 9000, "want": false },
+      { "name": "exactly 500 m", "departure": 2000, "standingSince": 2500, "fromStart": 500, "listed": [], "now": 5600, "want": true },
+      { "name": "where you are not known: never", "departure": 2000, "standingSince": 2500, "fromStart": null, "listed": [], "now": 9000, "want": false },
+      { "name": "walked about 4 minutes ago", "departure": 2000, "standingSince": 5400, "fromStart": 80, "listed": [], "now": 5640, "want": false },
+      { "name": "the next one listed leaves in 30 s: not now", "departure": 2000, "standingSince": 2500, "fromStart": 80, "listed": [5630], "now": 5600, "want": false }
+    ],
+    "afterAlarm": [
+      { "name": "rang and stopped; standing 20 minutes where the trip began, far from the stop: ends", "awake": true, "standingFor": 1200, "metresToStop": 15000, "wakeMetres": 2000, "offRoad": null, "fromStart": 100, "want": true },
+      { "name": "a second short of 20 minutes", "awake": true, "standingFor": 1199, "metresToStop": 15000, "wakeMetres": 2000, "offRoad": null, "fromStart": 100, "want": false },
+      { "name": "the alarm has not rung and been stopped", "awake": false, "standingFor": 3600, "metresToStop": 15000, "wakeMetres": 2000, "offRoad": null, "fromStart": 100, "want": false },
+      { "name": "standing 30 minutes 1.5 km off the leg's road: ends", "awake": true, "standingFor": 1800, "metresToStop": 15000, "wakeMetres": 2000, "offRoad": 1500, "fromStart": 9000, "want": true },
+      { "name": "standing on the leg's road (a train held up): never", "awake": true, "standingFor": 3600, "metresToStop": 15000, "wakeMetres": 2000, "offRoad": 200, "fromStart": 9000, "want": false },
+      { "name": "the road not known and away from where it began: never", "awake": true, "standingFor": 3600, "metresToStop": 15000, "wakeMetres": 2000, "offRoad": null, "fromStart": 9000, "want": false },
+      { "name": "exactly 1000 m off the road: never", "awake": true, "standingFor": 3600, "metresToStop": 15000, "wakeMetres": 2000, "offRoad": 1000, "fromStart": 9000, "want": false },
+      { "name": "within the wake distance plus 2 km of the stop: never", "awake": true, "standingFor": 3600, "metresToStop": 4000, "wakeMetres": 2000, "offRoad": null, "fromStart": 100, "want": false },
+      { "name": "how far the stop is not known: never", "awake": true, "standingFor": 3600, "metresToStop": null, "wakeMetres": 2000, "offRoad": 1500, "fromStart": 100, "want": false },
+      { "name": "how long standing not known: never", "awake": true, "standingFor": null, "metresToStop": 15000, "wakeMetres": 2000, "offRoad": 1500, "fromStart": 100, "want": false }
+    ]
+  },
+
+  "widgetPace": {
+    "_about": "(2.4: ios-gps-L10, ios-net-L13, ios-ui-L3, and-net-L5, and-ui-L1, and-ui-L2, and-net-L8, and-ui-L4) How long until a widget asks the network again (the per-minute redraws that ask nothing stay as they are; the ' · not refreshed' note shows as before when a reload was due and failed). night(minute): minute at least nightFrom or under nightTo (minutes after local midnight). leave(leaveIn, minute, failed): Next leave's planner reload: `failed` (the last ask gave no answer) -> failed; else with leaveIn (s until the picked leave time; null: nothing picked) null -> nightMost at night, else near; leaveIn at most farFrom -> near; else the larger of near and (the smaller of leaveIn - lead and dayMost, nightMost at night). The host still reloads at the morning/afternoon switch and never later than this. stop(firstIn, minute): the stop board's own refresh (StopBoardCore.timeline's `refresh`; its earlier reloads when the board runs short stay): firstIn (s until the first departure on the board; null: none) at most stopWithin -> stopNear; else dayMost, nightMost at night. A Near me widget keeps its own 15 minute cap.",
+    "constants": { "near": 720, "failed": 600, "farFrom": 5400, "lead": 3600, "dayMost": 3600, "nightMost": 7200, "nightFrom": 1380, "nightTo": 360, "stopNear": 720, "stopWithin": 3600 },
+    "night": [
+      { "minute": 0, "want": true }, { "minute": 359, "want": true }, { "minute": 360, "want": false },
+      { "minute": 720, "want": false }, { "minute": 1379, "want": false }, { "minute": 1380, "want": true }, { "minute": 1439, "want": true }
+    ],
+    "leave": [
+      { "name": "leave in 30 minutes", "leaveIn": 1800, "minute": 480, "failed": false, "want": 720 },
+      { "name": "exactly 90 minutes", "leaveIn": 5400, "minute": 480, "failed": false, "want": 720 },
+      { "name": "leave in 100 minutes by day: at 60 minutes before it", "leaveIn": 6000, "minute": 480, "failed": false, "want": 2400 },
+      { "name": "leave in 5 hours by day: an hour", "leaveIn": 18000, "minute": 600, "failed": false, "want": 3600 },
+      { "name": "leave in 8 hours at night: 2 hours", "leaveIn": 28800, "minute": 1410, "failed": false, "want": 7200 },
+      { "name": "night, 2.5 hours to go: at an hour before it", "leaveIn": 9000, "minute": 240, "failed": false, "want": 5400 },
+      { "name": "night, 65 minutes to go: almost due", "leaveIn": 3900, "minute": 300, "failed": false, "want": 720 },
+      { "name": "the last ask failed: 10 minutes", "leaveIn": 18000, "minute": 600, "failed": true, "want": 600 },
+      { "name": "nothing picked by day", "leaveIn": null, "minute": 600, "failed": false, "want": 720 },
+      { "name": "nothing picked at night", "leaveIn": null, "minute": 30, "failed": false, "want": 7200 },
+      { "name": "06:00 is day", "leaveIn": 18000, "minute": 360, "failed": false, "want": 3600 },
+      { "name": "23:00 is night", "leaveIn": 28800, "minute": 1380, "failed": false, "want": 7200 },
+      { "name": "22:59 is day", "leaveIn": 28800, "minute": 1379, "failed": false, "want": 3600 },
+      { "name": "91 minutes by day: at an hour before it, in 31 minutes", "leaveIn": 5460, "minute": 600, "failed": false, "want": 1860 }
+    ],
+    "stop": [
+      { "name": "a departure in 10 minutes", "firstIn": 600, "minute": 600, "want": 720 },
+      { "name": "the first in exactly an hour", "firstIn": 3600, "minute": 600, "want": 720 },
+      { "name": "nothing within the hour by day", "firstIn": 3601, "minute": 600, "want": 3600 },
+      { "name": "nothing on the board by day", "firstIn": null, "minute": 600, "want": 3600 },
+      { "name": "nothing on the board at night", "firstIn": null, "minute": 120, "want": 7200 },
+      { "name": "the first in 80 minutes at night", "firstIn": 4800, "minute": 1400, "want": 7200 },
+      { "name": "a departure in 5 minutes at night", "firstIn": 300, "minute": 1400, "want": 720 }
+    ]
+  },
+
+  "backgroundPace": {
+    "_about": "(2.5: ios-net-L7, measure-L13, ios-ui-L11, and-net-L2, and-net-L4) Background wakes only as often as something is due. Both apps test both rules; each runs its own. planEvery(classIn): Android's school-plan job (WorkManager, periodic): every planEvery while the next class day's first class is at most planSoon away (SchoolPlan.SOON 36 h + FAR_AGAIN 6 h, so a day entering the near window is planned on time), else planQuiet (far days are re-planned only every 6 h anyway; a phone calendar change, Works.early (75 minutes before the alarm), the morning check and Leave now are as before). classIn null (none known): planQuiet. wakeIn(alarmIn, minute): iOS's next background refresh ask (BGAppRefreshTask earliestBeginDate, before the host's earlier Leave now and morning check asks): alarmIn (s until the next school alarm; null: none) more than 0 and at most alarmNear: wakeEvery (today's pace); by day (not night(minute), the widgetPace night): wakeEvery; at night: the smaller of nightMost and alarmIn - alarmNear (alarmIn known and more than alarmNear), at least 60. A moved class may be seen later; the alarm is planned from 3 hours before it at today's pace.",
+    "constants": { "planEvery": 3600, "planQuiet": 21600, "planSoon": 151200, "wakeEvery": 3000, "alarmNear": 10800, "nightMost": 7200, "wakeLeast": 60 },
+    "planEvery": [
+      { "name": "class in an hour", "classIn": 3600, "want": 3600 },
+      { "name": "class in exactly 42 hours", "classIn": 151200, "want": 3600 },
+      { "name": "a second over 42 hours: every 6 hours", "classIn": 151201, "want": 21600 },
+      { "name": "a weekend: class in 60 hours", "classIn": 216000, "want": 21600 },
+      { "name": "no class known", "classIn": null, "want": 21600 }
+    ],
+    "wakeIn": [
+      { "name": "by day: 50 minutes", "alarmIn": null, "minute": 600, "want": 3000 },
+      { "name": "night, no alarm: 2 hours", "alarmIn": null, "minute": 60, "want": 7200 },
+      { "name": "night, the alarm in 8 hours: 2 hours", "alarmIn": 28800, "minute": 0, "want": 7200 },
+      { "name": "night, the alarm in 4 hours: at 3 hours before it", "alarmIn": 14400, "minute": 120, "want": 3600 },
+      { "name": "night, the alarm in 3 hours 10: in 10 minutes", "alarmIn": 11400, "minute": 180, "want": 600 },
+      { "name": "night, the alarm in exactly 3 hours: today's 50 minutes", "alarmIn": 10800, "minute": 200, "want": 3000 },
+      { "name": "night, the alarm 3 hours and 30 s off: a minute", "alarmIn": 10830, "minute": 200, "want": 60 },
+      { "name": "by day, the alarm in 2 hours: 50 minutes", "alarmIn": 7200, "minute": 900, "want": 3000 },
+      { "name": "night, the alarm already past: 2 hours", "alarmIn": -600, "minute": 120, "want": 7200 }
+    ]
+  },
+
+  "replan": {
+    "_about": "(2.6: miss-L2, and-net-L1, and-net-L17) A change re-plans only the days that changed. forces(cause, jump): which causes plan EVERY class day again: boot, update (the app updated), timezone, early (75 minutes before the alarm, for the morning's live times) and a clock change of more than clockJump s either way (jump null: not known, so it forces); a calendar change (the phone's calendars), a calendar link whose text changed, an hourly plan and a small clock change do not: then due() decides per day. due(old, classStart, beThere, now, force): force or no plan yet (old null): true; a moved first class or be-there time (a cancelled first class moves it, or drops the day, which is cancelled at once outside due()): true at once; else the day is planned again after nearAgain while its first class is less than soon away, else after farAgain (old.checked: when it was planned). The alarm is never set later for a moved class.",
+    "constants": { "clockJump": 600, "nearAgain": 840, "farAgain": 21600, "soon": 129600 },
+    "forces": [
+      { "cause": "boot", "jump": null, "want": true },
+      { "cause": "update", "jump": null, "want": true },
+      { "cause": "timezone", "jump": null, "want": true },
+      { "cause": "early", "jump": null, "want": true },
+      { "cause": "clock", "jump": 30, "want": false },
+      { "cause": "clock", "jump": 600, "want": false },
+      { "cause": "clock", "jump": 601, "want": true },
+      { "cause": "clock", "jump": -900, "want": true },
+      { "cause": "clock", "jump": null, "want": true },
+      { "cause": "calendar", "jump": null, "want": false },
+      { "cause": "link", "jump": null, "want": false },
+      { "cause": "hourly", "jump": null, "want": false }
+    ],
+    "due": [
+      { "name": "a new day", "old": null, "classStart": 100000, "beThere": 99400, "now": 50000, "force": false, "want": true },
+      { "name": "forced", "old": { "classStart": 100000, "beThere": 99400, "checked": 49900 }, "classStart": 100000, "beThere": 99400, "now": 50000, "force": true, "want": true },
+      { "name": "the first class moved earlier: at once", "old": { "classStart": 100000, "beThere": 99400, "checked": 49900 }, "classStart": 96400, "beThere": 95800, "now": 50000, "force": false, "want": true },
+      { "name": "the first class cancelled: the next one starts later, at once", "old": { "classStart": 100000, "beThere": 99400, "checked": 49900 }, "classStart": 103600, "beThere": 103000, "now": 50000, "force": false, "want": true },
+      { "name": "only the be-there time moved: at once", "old": { "classStart": 100000, "beThere": 99400, "checked": 49900 }, "classStart": 100000, "beThere": 98800, "now": 50000, "force": false, "want": true },
+      { "name": "unchanged, near, planned 10 minutes ago", "old": { "classStart": 100000, "beThere": 99400, "checked": 49400 }, "classStart": 100000, "beThere": 99400, "now": 50000, "force": false, "want": false },
+      { "name": "unchanged, near, planned 14 minutes ago", "old": { "classStart": 100000, "beThere": 99400, "checked": 49160 }, "classStart": 100000, "beThere": 99400, "now": 50000, "force": false, "want": true },
+      { "name": "unchanged, far (40 hours), planned 5 hours ago", "old": { "classStart": 200000, "beThere": 199400, "checked": 38000 }, "classStart": 200000, "beThere": 199400, "now": 56000, "force": false, "want": false },
+      { "name": "unchanged, far, planned 6 hours ago", "old": { "classStart": 200000, "beThere": 199400, "checked": 34400 }, "classStart": 200000, "beThere": 199400, "now": 56000, "force": false, "want": true },
+      { "name": "exactly 36 hours off is far", "old": { "classStart": 179600, "beThere": 179000, "checked": 49000 }, "classStart": 179600, "beThere": 179000, "now": 50000, "force": false, "want": false }
+    ]
+  },
+
+  "quietExtras": {
+    "_about": "(2.7: ios-net-L14, and-net-L14, and-net-L21, and-ui-L9; DECISIONS D1) Low Power Mode (iOS) and Battery Saver (Android) quiet the extras on a fixed list, and only while no trip is docked, starting or riding. quiet(saver, docked, starting, riding): saver and none of the three (docked: a trip in the dock or a watch before a trip; starting: the look after leaving a place, or a trip starting; riding: a ride). While quiet: widgetReload(quiet, reload): a widget's network reload no sooner than widgetMost (the larger of the two); friendsEvery(quiet, every): Friends polling (the Friends screen, the chat) at half speed (every × friendsFactor); musicLooks(quiet, screenOn): the music lookups off while the screen is off; mapDots(quiet, mapShown): the map's live vehicle dots ask only while the map is on screen. Not quiet: as each rule is today. `list.quiets` is the whole list, in this order; nothing in `list.never` is ever on it (those are never slowed by Low Power Mode or Battery Saver).",
+    "constants": { "widgetMost": 1800, "friendsFactor": 2 },
+    "list": { "quiets": ["widgets", "friends", "music", "mapDots"], "never": ["dock", "boarding", "ride", "alarm", "rideNotification", "watch", "regionLook", "tripUpdates", "schoolAlarm"] },
+    "quiet": [
+      { "name": "Battery Saver, nothing going on", "saver": true, "docked": false, "starting": false, "riding": false, "want": true },
+      { "name": "no Battery Saver", "saver": false, "docked": false, "starting": false, "riding": false, "want": false },
+      { "name": "a trip docked", "saver": true, "docked": true, "starting": false, "riding": false, "want": false },
+      { "name": "a trip starting", "saver": true, "docked": false, "starting": true, "riding": false, "want": false },
+      { "name": "riding", "saver": true, "docked": false, "starting": false, "riding": true, "want": false },
+      { "name": "riding without Battery Saver", "saver": false, "docked": false, "starting": false, "riding": true, "want": false }
+    ],
+    "widgetReload": [
+      { "quiet": true, "reload": 720, "want": 1800 },
+      { "quiet": true, "reload": 600, "want": 1800 },
+      { "quiet": true, "reload": 3600, "want": 3600 },
+      { "quiet": false, "reload": 720, "want": 720 }
+    ],
+    "friendsEvery": [
+      { "quiet": true, "every": 30, "want": 60 },
+      { "quiet": true, "every": 8, "want": 16 },
+      { "quiet": false, "every": 30, "want": 30 }
+    ],
+    "musicLooks": [
+      { "quiet": true, "screenOn": false, "want": false },
+      { "quiet": true, "screenOn": true, "want": true },
+      { "quiet": false, "screenOn": false, "want": true }
+    ],
+    "mapDots": [
+      { "quiet": true, "mapShown": true, "want": true },
+      { "quiet": true, "mapShown": false, "want": false },
+      { "quiet": false, "mapShown": false, "want": true }
+    ]
+  },
+
+  "rideClock": {
+    "_about": "(2.9: ios-net-L5, ios-ui-L7, miss-L3, ios-net-L6, and-net-L16, ios-ui-L8, and-ui-L10; DECISIONS D2) Music, Friends and the lock screen on the ride's clock. near(metresToStop, wakeMetres, secondsToStop, awake): nothing slows: awake (the alarm rang, or later); or secondsToStop (to the leg's stop, null: not known) at most cadenceNear (ActivityCadence.near's 5 minutes); or metresToStop or wakeMetres not known; or metresToStop at most wakeMetres + nearExtra. travelEvery(screenOn, near): the friends trip put and the friends' trips read on the ride's tick: travelEvery with the screen on or near, else travelEveryOff (a change of leg, vehicle, stage or coach still goes at once). With the ride's tick (15 or 30 s) on top, a friend's card is at most travelEveryOff + 30 s old: within freshFor. musicEvery(screenOn, near): a Spotify or Last.fm look every musicFront s with the screen on or near, else musicBehind (a song at most 30 s late; a music app on the phone tells its songs itself, as before). lockGap(change, cadenceNear, near, screenOn): seconds before the ride notification / Live Activity is sent again for a change (none: null; say: 0; meaningful: the arrival minute, the next stop, the delay, the vehicle; look: the distance): with the screen on or near, ActivityCadence.gap(change, cadenceNear) of docs/battery-vectors.json as before (say 0, meaningful 60 / 20 near, look 180 / 20 near); far with the screen off: say 0, meaningful lockFarOff, look lockFarOff, and sent again at once when the screen comes on (Android). Never fewer near the stop. screenOn: Android PowerManager.isInteractive; iOS what the app can tell (unknown: on).",
+    "constants": { "nearExtra": 2000, "cadenceNear": 300, "travelEvery": 55, "travelEveryOff": 110, "freshFor": 150, "tickMost": 30, "musicFront": 15, "musicBehind": 30, "lockFarOff": 180 },
+    "near": [
+      { "name": "5 km out, wake 2 km, far in time", "metresToStop": 5000, "wakeMetres": 2000, "secondsToStop": 900, "awake": false, "want": false },
+      { "name": "exactly the wake distance plus 2 km", "metresToStop": 4000, "wakeMetres": 2000, "secondsToStop": 900, "awake": false, "want": true },
+      { "name": "a metre further", "metresToStop": 4001, "wakeMetres": 2000, "secondsToStop": 900, "awake": false, "want": false },
+      { "name": "distance not known: near", "metresToStop": null, "wakeMetres": 2000, "secondsToStop": 900, "awake": false, "want": true },
+      { "name": "wake distance not known: near", "metresToStop": 20000, "wakeMetres": null, "secondsToStop": 900, "awake": false, "want": true },
+      { "name": "4 minutes from the stop by time", "metresToStop": 20000, "wakeMetres": 2000, "secondsToStop": 240, "awake": false, "want": true },
+      { "name": "exactly 5 minutes", "metresToStop": 20000, "wakeMetres": 2000, "secondsToStop": 300, "awake": false, "want": true },
+      { "name": "awake", "metresToStop": 20000, "wakeMetres": 2000, "secondsToStop": 900, "awake": true, "want": true },
+      { "name": "time not known, far by distance", "metresToStop": 20000, "wakeMetres": 2000, "secondsToStop": null, "awake": false, "want": false }
+    ],
+    "travelEvery": [
+      { "screenOn": true, "near": false, "want": 55 },
+      { "screenOn": false, "near": true, "want": 55 },
+      { "screenOn": true, "near": true, "want": 55 },
+      { "screenOn": false, "near": false, "want": 110 }
+    ],
+    "musicEvery": [
+      { "screenOn": true, "near": false, "want": 15 },
+      { "screenOn": false, "near": true, "want": 15 },
+      { "screenOn": false, "near": false, "want": 30 }
+    ],
+    "lockGap": [
+      { "name": "far, screen off, the minute moved", "change": "meaningful", "cadenceNear": false, "near": false, "screenOn": false, "want": 180 },
+      { "name": "far, screen on", "change": "meaningful", "cadenceNear": false, "near": false, "screenOn": true, "want": 60 },
+      { "name": "near by distance, screen off: as before", "change": "meaningful", "cadenceNear": false, "near": true, "screenOn": false, "want": 60 },
+      { "name": "the last 5 minutes, screen off: as before", "change": "meaningful", "cadenceNear": true, "near": true, "screenOn": false, "want": 20 },
+      { "name": "what it says changed: at once, always", "change": "say", "cadenceNear": false, "near": false, "screenOn": false, "want": 0 },
+      { "name": "far, screen off, distance only", "change": "look", "cadenceNear": false, "near": false, "screenOn": false, "want": 180 },
+      { "name": "the last 5 minutes, distance only", "change": "look", "cadenceNear": true, "near": true, "screenOn": false, "want": 20 },
+      { "name": "nothing changed", "change": "none", "cadenceNear": false, "near": false, "screenOn": false, "want": null }
+    ]
+  }
+}

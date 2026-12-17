@@ -245,6 +245,15 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private var samples: [CLLocation] = []
     private var detectTask: Task<Void, Never>?
     private var watchLeft: (place: Place, at: Date)?      // auto-start: which station you just left (while it looks)
+    /// (power P3, 2.7) The look after leaving one of your stations runs (`PowerQuiet`).
+    var lookingAfterLeaving: Bool { watchLeft != nil }
+    /// (power P3, 2.9, `RideClock.near`) Near the leg's stop for the extras on the ride's clock: within the wake distance
+    /// and 2 km, the last 5 minutes, or not known; anything but asleep on a leg (awake, ringing, at a change, arrived)
+    /// counts as near, so nothing slows there.
+    var rideClockNear: Bool {
+        RideClock.near(metresToStop: distance ?? metresToLegStop, wakeMetres: gpsWakeMetres,
+                       secondsToStop: (legArrival ?? legTo).map { $0.timeIntervalSinceNow }, awake: phase != .sleeping)
+    }
     private var gpsApplied: GPSPolicy.Plan?               // what GPS was last set to (`applyGPS`)
     private var gpsAppliedAt: Date?                       // (travel S6a fix) when `gpsApplied` was set
     /// (travel S6a fix) The distance filter the GPS has run with since a fix taken at `fix` (nil: off, or its plan changed
@@ -318,6 +327,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private var waitLowOn = false                          // the rough GPS while you wait for the one you get on
     private var regionRoughOn = false                      // (power P3, 2.3) the look after leaving a station on rough GPS
     private var regionMotionOn = false                     // (power P3, 2.3) Motion's live updates asked for that look
+    private var firstStopAnchor: TransferPolicy.Anchor?    // (power P3, 2.1) at the first stop: where you've stood, since when
+    private var firstStopLowOn = false                     // (power P3, 2.1) the rough GPS while you wait there (`GoGPS.firstStop`)
     private var detectWake: (id: Int, c: CheckedContinuation<Void, Never>)?
     private var detectWakeN = 0
     private var idleBest: String?
@@ -779,6 +790,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         cands = []; choosing = []; candSince = nil; candLead = nil; candSwitch = SwitchState(); candMisses = [:]; candTimedOut = nil; candGPS = GPSChoice()
         legClosest = nil; awayLooked = false
         transferAnchor = nil; changeSince = nil; finishedAt = nil; finishTask?.cancel(); finishTask = nil
+        firstStopAnchor = nil                             // (power P3, 2.1)
         backstopHit = false; sameOK = nil; sameOKAt = nil
         smoother = SpeedSmoother(); lastSpeedFix = nil; wakeLive = nil; wakeRoute = []; etaTripReset()
         whichTrain = []; whichTrainTo = [:]; whichTrainAsked = false; trainSeen = [:]; rivalLookAt = Date().addingTimeInterval(60)
@@ -1208,6 +1220,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         legFrom = nil; legTo = nil; maxDistance = nil
         handLock = nil; stillOnAsk = nil; pickAgain = false; headsignOf = [:]
         smoother = SpeedSmoother(); lastSpeedFix = nil; wakeLive = nil; wakeRoute = []; etaTripReset(); waitLowOn = false
+        firstStopAnchor = nil; firstStopLowOn = false     // (power P3, 2.1)
         stopReckon(); whichTrain = []; whichTrainTo = [:]; changeArrived = nil; changeToRecord = false
         changeGuide = nil; switchingChange = false; arrivePlatform = nil; legDelay = nil; nextOptions = []; readyTold = false; ringNote = nil
         missHold = MissCall.Hold(); quietLeg = false; ringInUse = false; headsign = ""; stayOnTo = nil
@@ -1257,11 +1270,17 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let reduced = rideReducedNow()
         let changeLow = changeLowNow()
         let regionRough = regionRoughNow()
+        let firstStopLow = firstStopLowNow()
         let p = GPSPolicy.plan(phase: gpsPhase, demo: demo, going: going, lineWatch: !LineWatchStore.shared.watches.isEmpty,
                                regionLook: watchLeft != nil, rideFar: far, goCoarse: goCoarseNow(), waitLow: low,
-                               rideReduced: reduced, changeLow: changeLow, goWalk: goWalkNow(), regionRough: regionRough)
+                               rideReduced: reduced, changeLow: changeLow, goWalk: goWalkNow(), regionRough: regionRough,
+                               firstStopLow: firstStopLow)
         updateBeat(gpsOn: p.on)
         noteRegionLook(rough: regionRough)
+        if firstStopLow != firstStopLowOn {
+            firstStopLowOn = firstStopLow
+            rideLog(GoGPS.firstStopLine(firstStopLow), once: "firstStop|\(firstStopLow)", every: 60)
+        }
         if low != waitLowOn {
             waitLowOn = low
             rideLog(low ? "gps · waiting, standing or walking about (motion): 100 m, every 50 m"
@@ -1419,7 +1438,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             rideLog(changeLow ? "gps · waiting at a change: 100 m, every 100 m, until 3 min before the next one"
                               : "gps · the best again at the change", once: "changeLow|\(changeLow)", every: 60)
         }
-        let wanted = !demo && (rideFarOn || rideReducedOn || phase == .transfer)
+        // (power P3, 2.1) also while rough at the first stop: time alone brings its 3 minutes before the leg leaves
+        let wanted = !demo && (rideFarOn || rideReducedOn || phase == .transfer || firstStopLowOn)
         guard wanted else { farTask?.cancel(); farTask = nil; return }
         guard farTask == nil else { return }
         farTask = Task { [weak self] in
@@ -1429,6 +1449,24 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 self.applyGPS()
             }
         }
+    }
+
+    /// (power P3, 2.1, ios-gps-L6; Android and-gps-L6) Rough GPS while you wait at the trip's FIRST stop, as at a change
+    /// (`GoGPS.firstStop`, docs/power-save-vectors.json `goGPS.firstStop`): the first leg, nothing found or picked yet,
+    /// asleep, its look for the one you get on running, "Save battery on long rides" on; you stood 3 minutes by your
+    /// fixes (`firstStopAnchor`), the leg leaves (live, else planned) more than 3 minutes from now, no fix or Motion &
+    /// Fitness says you move or ride, and the leg's stop is more than the wake distance and 2 km away. The best again at
+    /// once on any of those, and from 3 minutes before it leaves (a 30 s look: `noteSaverTiers`). Nothing it decides
+    /// reads or writes a wake input: the leg's alarm needs the vehicle first, and then has the best GPS.
+    private func firstStopLowNow() -> Bool {
+        guard phase == .sleeping, !demo, index == 0, waitingToBoard, detectTask != nil, RideGPS.enabled(),
+              let p = plannedRide(0) else { return false }
+        let now = Date()
+        let departIn: TimeInterval = liveDeparture(of: p, leg: 0).at.timeIntervalSince(now)
+        let moving: Bool = movedRecently || RideGuards.movingNow(recentFixes, now: now)
+        return GoGPS.firstStop(standingFor: firstStopAnchor.map { now.timeIntervalSince($0.since) }, departIn: departIn,
+                               moving: moving, inVehicle: MotionRules.inVehicle(Motion.shared.now()),
+                               metresToStop: metresToLegStop, wakeMetres: gpsWakeMetres)
     }
 
     /// The rough GPS while you wait for the one you get on (`MotionRules.waitLow`, 0.33): at a leg's first stop with
@@ -1493,7 +1531,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         w.c.resume()
     }
 
-    /// Fastest trip's rough GPS now: you leave more than 12 minutes from now, standing (`GoGPS`).
+    /// Fastest trip's rough GPS now: you leave more than 3 minutes from now (P2: 12), standing (`GoGPS`).
     private func goCoarseNow() -> Bool {
         guard going, phase == .idle, !demo, let b = GoStore.shared.best else { return false }
         let fixes = samples.map { Fix($0) }
@@ -1743,6 +1781,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         if vehicle != nil, !demo { startReckon() }
         startDistance = loc.distance(from: CLLocation(latitude: leg.from.coordinate.latitude, longitude: leg.from.coordinate.longitude))
+        // (power P3, 2.1) waiting at the first stop: where you've stood since when, for its rough wait (`GoGPS.firstStop`)
+        if phase == .sleeping, index == 0, waitingToBoard { firstStopAnchor = TransferPolicy.update(firstStopAnchor, with: Fix(loc)) }
+        else { firstStopAnchor = nil }
         if vehicle == nil { if handLock == nil, tick { Task { await loadUpcoming() }; checkOtherAtStop() } }
         else if tick, now.timeIntervalSince(lastVehicleRefresh) >= rideTripEvery - 1 { lastVehicleRefresh = now; Task { await refreshVehicle() } }
         // (choosing between buses is doubt: on its own 12 s clock)

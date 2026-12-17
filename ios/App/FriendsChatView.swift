@@ -114,13 +114,15 @@ struct FriendChatView: View {
             chats.read(key)
         }
         .onDisappear { if chats.onScreen == key { chats.onScreen = nil } }
-        // while it's open and the app in front: the mailbox every 8 s (friends' trips every 30 s of those)
+        // while it's open and the app in front: the mailbox every 8 s (friends' trips every 30 s of those); (power P3,
+        // 2.7) every 16 s in Low Power Mode while no trip is docked, starting or riding (`QuietExtras.friendsEvery`)
         .task(id: scene == .active) {
             guard scene == .active else { return }
             chats.read(key)
             await store.sync(.now)
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                let every: TimeInterval = QuietExtras.friendsEvery(quiet: PowerQuiet.now, every: 8)
+                try? await Task.sleep(nanoseconds: UInt64(every * 1_000_000_000))
                 if Task.isCancelled { break }
                 await store.sync(.chat)
             }

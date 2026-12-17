@@ -246,11 +246,15 @@ struct StopBoardProvider: AppIntentTimelineProvider {
         }
         let n: Int = Self.count(context.family)
         let all: [StopBoardCore.Departure] = a.boards.flatMap(\.departures)
-        let t = StopBoardCore.timeline(all, now: now, count: n)
+        // (power P3, 2.4) the board's own refresh: 12 minutes with a departure within the hour, else an hour by day and
+        // 2 hours at night (`WidgetPace.stop`); its earlier reloads when the board runs short stay
+        let firstIn: TimeInterval? = StopBoardCore.upcoming(all, at: now, count: 1).first.map { $0.time.timeIntervalSince(now) }
+        let refresh: TimeInterval = WidgetPace.stop(firstIn: firstIn, minute: WidgetPace.minute(of: now))
+        let t = StopBoardCore.timeline(all, now: now, count: n, refresh: refresh)
         var reload: Date = t.reloadAt
         let per: Int = max(1, n / max(1, a.boards.count))
         for b in a.boards {
-            let r: Date = StopBoardCore.timeline(b.departures, now: now, count: per).reloadAt
+            let r: Date = StopBoardCore.timeline(b.departures, now: now, count: per, refresh: refresh).reloadAt
             if r < reload { reload = r }
         }
         // no answer, or nothing near you yet: try again in 10 minutes, not at the end of what it had

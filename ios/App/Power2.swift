@@ -1,0 +1,229 @@
+import Foundation
+
+// (0.56.2, power wave P3 "medium effort", PLAN wave 2) The saving rules both apps share, as Android has them (ride/
+// WatchEnd.kt, ride/TripEnd.kt, work/BackgroundPace.kt, school/Replan.kt, core/QuietExtras.kt, friends/RideClock.kt;
+// Shared/WidgetPace.swift here): the same names and numbers, against docs/power-wave2-vectors.json (checked by
+// PowerWave2Tests). Foundation only, plain values. None of them reads or writes a wake or alarm input.
+
+/// (2.2: ios-gps-L3, Android and-gps-L2) A watch before a trip you went away from ends by itself, also when you moved
+/// 300 m or more (the travel core's own rule, `TC.Watch.mayStop`, ends one only when you stayed): the watched way (the
+/// docked one) left 20 minutes ago and nothing holds it, no deadline is ahead, your newest fix is usable, you are more
+/// than 400 m (beyond its accuracy) from every stop of the watch's ways, and you were not at a bus or train's speed, and
+/// nothing moved with you, for 10 minutes. Never at a stop of the trip, never at bus speed; the host ends it with the
+/// quiet "Stopped watching" notice. The watch only looks for the bus you get on: no ride runs, so no alarm is touched.
+enum WatchEnd {
+    static let after: TimeInterval = 20 * 60
+    static let awayMetres = 400.0
+    static let calm: TimeInterval = 10 * 60
+    static let maxAccuracy = 200.0
+
+    /// The reason the host logs, and the notice's words.
+    static let why = "you went elsewhere"
+    static let notice = "The trip you were waiting for has gone and you went elsewhere"
+
+    static func away(left: Bool, sinceAnchor: TimeInterval?, nearestStop: Double?, accuracy: Double, calmFor: TimeInterval?,
+                     deadlineIn: TimeInterval?) -> Bool {
+        guard left else { return false }
+        guard let since = sinceAnchor, since.isFinite, since >= after else { return false }
+        if let d = deadlineIn, !d.isFinite || d > 0 { return false }
+        guard accuracy.isFinite, accuracy >= 0, accuracy < maxAccuracy else { return false }
+        guard let m = nearestStop, m.isFinite, m - accuracy > awayMetres else { return false }
+        guard let c = calmFor, c.isFinite else { return false }
+        return c >= calm
+    }
+}
+
+/// (2.2: Android and-gps-L3, and-gps-L4) A trip nobody is on ends by itself, with a visible "Trip ended" notice. The
+/// iPhone has ended a trip at a change this way since 0.42.25 (`TransferPolicy.giveUp`, which `giveUp` is); the first
+/// leg never boarded (`notBoarded`) and the alarm stopped far from the ride (`afterAlarm`) are Android's levers, kept
+/// here as the shared rule (tested against the same vectors) and not wired on the iPhone.
+enum TripEnd {
+    static let giveUpAfter: TimeInterval = TransferPolicy.giveUpAfter
+    static let standFor: TimeInterval = TransferPolicy.standFor
+    static let graceBefore: TimeInterval = TransferPolicy.departureGrace.before
+    static let graceAfter: TimeInterval = TransferPolicy.departureGrace.after
+    static let nearStart = 500.0
+    static let alarmStandFor: TimeInterval = 20 * 60
+    static let offRoadMetres = 1000.0
+    static let stopRoom = 2000.0
+
+    static let whyChange = "no ride an hour after the change"
+    static let whyFirst = "not on board an hour after it left"
+    static let whyAlarm = "the alarm rang, and you stood still 20 minutes away from the ride"
+
+    /// At a change: `TransferPolicy.giveUp` itself.
+    static func giveUp(since: Date, firstKnown: Date?, standingSince: Date?, listed: [Date], now: Date) -> Bool {
+        TransferPolicy.giveUp(since: since, firstKnown: firstKnown, standingSince: standingSince, listed: listed, now: now)
+    }
+
+    /// The first leg never boarded: within 500 m of where the trip began (or the leg's first stop, the nearer:
+    /// `fromStart`) and `giveUp` from its departure (live, else planned).
+    static func notBoarded(departure: Date, standingSince: Date?, fromStart: Double?, listed: [Date], now: Date) -> Bool {
+        guard let m = fromStart, m.isFinite, m <= nearStart else { return false }
+        return giveUp(since: departure, firstKnown: nil, standingSince: standingSince, listed: listed, now: now)
+    }
+
+    /// The leg's alarm rang and you stopped it (`awake`), you stood still 20 minutes, the leg's stop is more than the
+    /// wake distance and 2 km away, and you are clearly not on it: more than 1 km from the leg's road (nil: not known),
+    /// or within 500 m of where the trip began. Standing on the leg's road (a train held up) never ends it.
+    static func afterAlarm(awake: Bool, standingFor: TimeInterval?, metresToStop: Double?, wakeMetres: Double?,
+                           offRoad: Double?, fromStart: Double?) -> Bool {
+        guard awake, let st = standingFor, st.isFinite, st >= alarmStandFor else { return false }
+        guard let m = metresToStop, m.isFinite, let w = wakeMetres, w.isFinite, m > w + stopRoom else { return false }
+        let off: Bool = offRoad.map { $0.isFinite && $0 > offRoadMetres } ?? false
+        let home: Bool = fromStart.map { $0.isFinite && $0 <= nearStart } ?? false
+        return off || home
+    }
+}
+
+/// (2.5: ios-net-L7, ios-ui-L11, measure-L13; Android and-net-L2) Background wakes only as often as something is due.
+/// Both apps test both rules; the iPhone runs `wakeIn` (its next background refresh ask, `SchoolAlarm.scheduleBackground`,
+/// before the earlier Leave now and morning check asks), Android `planEvery`. The school alarm itself, Leave now, the
+/// morning check and a calendar change seen in front are as before.
+enum BackgroundPace {
+    /// (the vectors' `planEvery`: named apart from the rule `planEvery(classIn:)`)
+    static let planOften: TimeInterval = 3600
+    static let planQuiet: TimeInterval = 6 * 3600
+    /// `SchoolPlan` soon (36 h) and far again (6 h): a day entering the near window is planned on time.
+    static let planSoon: TimeInterval = 42 * 3600
+    static let wakeEvery: TimeInterval = 50 * 60
+    static let alarmNear: TimeInterval = 3 * 3600
+    static let nightMost: TimeInterval = 2 * 3600
+    static let wakeLeast: TimeInterval = 60
+
+    /// Android's school-plan job: hourly while the next class day's first class is at most 42 hours off, else every 6.
+    static func planEvery(classIn: TimeInterval?) -> TimeInterval {
+        guard let c = classIn, c.isFinite else { return planQuiet }
+        return c <= planSoon ? planOften : planQuiet
+    }
+
+    /// The iPhone's next background refresh (s from now): today's 50 minutes from 3 hours before the next school alarm
+    /// (`alarmIn`, nil: none) and by day; at night 2 hours at most, and never past 3 hours before the alarm.
+    static func wakeIn(alarmIn: TimeInterval?, minute: Int) -> TimeInterval {
+        let a: TimeInterval? = alarmIn.flatMap { $0.isFinite ? $0 : nil }
+        if let a, a > 0, a <= alarmNear { return wakeEvery }
+        if !WidgetPace.night(minute: minute) { return wakeEvery }
+        var w: TimeInterval = nightMost
+        if let a, a > alarmNear { w = min(w, a - alarmNear) }
+        return max(wakeLeast, w)
+    }
+}
+
+/// (2.6: miss-L2; Android and-net-L1, and-net-L17) A change re-plans only the days that changed. Every class day is
+/// planned again (`forces`) only after a restart, an update, a time zone change, a clock change of more than 10 minutes
+/// and 75 minutes before the alarm (Android's morning live times); a calendar change, a calendar link's new text or an
+/// hourly plan go through `due` per day: a moved first class or be-there time (a cancelled first class moves it, or
+/// drops the day, which is cancelled at once outside `due`) is planned again at once, so the alarm is never set later
+/// for a moved class. `due` is the per-day rule `SchoolAlarm.plan` has used since 0.20.7.
+enum Replan {
+    static let clockJump: TimeInterval = 600
+    static let nearAgain: TimeInterval = 14 * 60
+    static let farAgain: TimeInterval = 6 * 3600
+    static let soon: TimeInterval = 36 * 3600
+
+    enum Cause: String, CaseIterable {
+        case boot, update, timezone, early, clock, calendar, link, hourly
+    }
+
+    /// Plan every class day again for this cause (`jump`: how far the clock moved, s; nil: not known, so it forces).
+    static func forces(_ cause: Cause, jump: TimeInterval?) -> Bool {
+        switch cause {
+        case .boot, .update, .timezone, .early: return true
+        case .clock:
+            guard let j = jump, j.isFinite else { return true }
+            return abs(j) > clockJump
+        case .calendar, .link, .hourly: return false
+        }
+    }
+
+    /// A day as it was planned last.
+    struct Old: Equatable {
+        let classStart: Date
+        let beThere: Date
+        let checked: Date
+    }
+
+    /// Plan this day now: forced, or not planned yet, or its first class or be-there time moved; else after 14 minutes
+    /// while its first class is less than 36 hours off, after 6 hours further out.
+    static func due(old: Old?, classStart: Date, beThere: Date, now: Date, force: Bool) -> Bool {
+        if force { return true }
+        guard let o = old else { return true }
+        if o.classStart != classStart || o.beThere != beThere { return true }
+        let near: Bool = classStart.timeIntervalSince(now) < soon
+        return now.timeIntervalSince(o.checked) >= (near ? nearAgain : farAgain)
+    }
+}
+
+/// (2.7: ios-net-L14; Android and-net-L14, and-net-L21, and-ui-L9; DECISIONS D1) Low Power Mode quiets the extras on a
+/// fixed list (`What`), and only while no trip is docked, starting or riding. Nothing that feeds the dock, boarding, the
+/// ride, the alarm or the Live Activity is on the list (`never`); those never read `quiet`.
+enum QuietExtras {
+    static let widgetMost: TimeInterval = 30 * 60
+    static let friendsFactor = 2.0
+
+    /// The whole list, in the shared order.
+    enum What: String, CaseIterable {
+        case widgets, friends, music, mapDots
+    }
+
+    /// Never slowed by Low Power Mode.
+    static let never = ["dock", "boarding", "ride", "alarm", "rideNotification", "watch", "regionLook", "tripUpdates", "schoolAlarm"]
+
+    /// Quiet: Low Power Mode on and no trip docked (a docked trip or a watch), starting (the look after leaving a place,
+    /// a trip starting) or riding.
+    static func quiet(saver: Bool, docked: Bool, starting: Bool, riding: Bool) -> Bool { saver && !docked && !starting && !riding }
+
+    /// A widget's network reload: no sooner than 30 minutes while quiet.
+    static func widgetReload(quiet: Bool, reload: TimeInterval) -> TimeInterval { quiet ? max(reload, widgetMost) : reload }
+
+    /// Friends polling (the Friends screen, the chat): half speed while quiet.
+    static func friendsEvery(quiet: Bool, every: TimeInterval) -> TimeInterval { quiet ? every * friendsFactor : every }
+
+    /// Music lookups: off with the screen off while quiet.
+    static func musicLooks(quiet: Bool, screenOn: Bool) -> Bool { !(quiet && !screenOn) }
+
+    /// The map's live vehicle dots: only while the map is on screen while quiet.
+    static func mapDots(quiet: Bool, mapShown: Bool) -> Bool { !quiet || mapShown }
+}
+
+/// (2.9: ios-net-L5, ios-net-L6, ios-ui-L7, ios-ui-L8; Android miss-L3, and-net-L16, and-ui-L10; DECISIONS D2) Music,
+/// Friends and the lock screen on the ride's clock: with the screen off and far from the stop, a friend's card may be up
+/// to 150 s old, a song up to 30 s late, and the Live Activity's times and distance go a little less often (what it
+/// says, at once, always). Near the stop (`near`: within the wake distance and 2 km, the last 5 minutes, awake, or not
+/// known) nothing slows. Never a wake input.
+enum RideClock {
+    static let nearExtra = 2000.0
+    static let cadenceNear: TimeInterval = ActivityCadence.nearWithin
+    /// (the vectors' `travelEvery`: named apart from the rule `travelEvery(screenOn:near:)`)
+    static let travelOften: TimeInterval = 55
+    static let travelEveryOff: TimeInterval = 110
+    static let freshFor: TimeInterval = 150
+    static let tickMost: TimeInterval = 30
+    static let musicFront: TimeInterval = 15
+    static let musicBehind: TimeInterval = 30
+    static let lockFarOff: TimeInterval = 180
+
+    static func near(metresToStop: Double?, wakeMetres: Double?, secondsToStop: TimeInterval?, awake: Bool) -> Bool {
+        if awake { return true }
+        if let s = secondsToStop, s.isFinite, s <= cadenceNear { return true }
+        guard let m = metresToStop, m.isFinite, let w = wakeMetres, w.isFinite else { return true }
+        return m <= w + nearExtra
+    }
+
+    /// The friends trip put and the friends' trips read: every 55 s with the screen on or near, else 110 s.
+    static func travelEvery(screenOn: Bool, near: Bool) -> TimeInterval { screenOn || near ? travelOften : travelEveryOff }
+
+    /// A Spotify or Last.fm look: every 15 s with the screen on or near, else 30 s.
+    static func musicEvery(screenOn: Bool, near: Bool) -> TimeInterval { screenOn || near ? musicFront : musicBehind }
+
+    /// The Live Activity's gap for a change: `ActivityCadence.gap` with the screen on or near; far with the screen off,
+    /// the times and the distance every 3 minutes, what it says at once.
+    static func lockGap(_ c: ActivityCadence.Change, cadenceNear: Bool, near: Bool, screenOn: Bool) -> TimeInterval? {
+        if screenOn || near { return ActivityCadence.gap(c, near: cadenceNear) }
+        switch c {
+        case .none: return nil
+        case .say: return 0
+        case .meaningful, .look: return lockFarOff
+        }
+    }
+}
