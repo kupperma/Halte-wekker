@@ -153,15 +153,30 @@ object ResultsChart {
      * (`TripVariety.pick`); by when they leave. (travel S8a review) `open`: whether a trip can still be taken (Plan:
      * `takeable`, the core's states), always given (no clock rule of its own).
      */
-    fun rows(trips: List<Trip>, start: Double, open: (Trip) -> Boolean, best: String? = null, max: Int = MAX_ROWS): List<Trip> {
-        val inWin = trips.filter { it.start >= start && it.depart < start + WINDOW && it.arrive <= start + MAX_SPAN }
+    fun rows(trips: List<Trip>, start: Double, open: (Trip) -> Boolean, best: String? = null, max: Int = MAX_ROWS,
+             cap: Double = MAX_SPAN): List<Trip> {
+        val inWin = trips.filter { it.start >= start && it.depart < start + WINDOW && it.arrive <= start + cap }
         return TripVariety.pick(inWin, open, best, max)
     }
 
     /** (0.20.2) The track's time for these rows: to the half hour after the last arrival, two hours to `MAX_SPAN`. */
-    fun span(rows: List<Trip>, start: Double): Double {
+    fun span(rows: List<Trip>, start: Double, cap: Double = MAX_SPAN): Double {
         val end = rows.maxOfOrNull { it.arrive } ?: return WINDOW
-        return min(MAX_SPAN, max(WINDOW, ceil((end - start) / TICK) * TICK))
+        return min(cap, max(WINDOW, ceil((end - start) / TICK) * TICK))
+    }
+
+    /** (Berlin) The longest track ever: 16 hours. */
+    const val MAX_CAP = 57600.0
+
+    /**
+     * (Berlin, 0.24.0, iOS 0.57.0) The longest track for a plan, in place of `MAX_SPAN`: five hours as before, unless the
+     * plan's from or to is German (`german`) and even its shortest trip (`shortest`, the least arrive − start) takes
+     * longer, as Utrecht to Berlin (7 to 7.5 h): then whole half hours past it plus the two-hour window, 16 h at most.
+     * Every Dutch plan keeps five hours (a night search with only long trips too). docs/germany-vectors.json `chartCap`.
+     */
+    fun cap(shortest: Double?, german: Boolean): Double {
+        if (!german || shortest == null || shortest <= MAX_SPAN) return MAX_SPAN
+        return min(MAX_CAP, ceil(shortest / TICK) * TICK + WINDOW)
     }
 
     /** (0.20.2) Px per second on a chart `width` wide showing `span` (the flag's room kept free on the right). */

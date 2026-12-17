@@ -24,6 +24,8 @@ object RideTabs {
         val stand: String? = null, val alternative: String? = null, val tightAfter: Boolean = false,
         /** (travel S1c, ride-8) The leg you're on: the frame's delay and label (`Project.tab`, as iOS); null: its own times. */
         val shown: Shown? = null,
+        /** (Berlin, 0.24.0) The leg is in Germany (`Country.onlyGermany` of its from and to): no NS in its words. */
+        val german: Boolean = false,
     )
 
     /**
@@ -125,9 +127,15 @@ object RideTabs {
         if (index < current || isCancelled(l)) return way
         val d = l.dep ?: return way
         val m = floor((d - now) / 60).toInt()
-        val src = if (l.shown?.stale == true) "last known times" else if (l.live) (if (l.train) "NS live times" else "live times") else "times from the timetable"
+        val src = if (l.shown?.stale == true) "last known times" else if (l.live) liveWords(l.train, l.german) else "times from the timetable"
         return if (m >= 1) "leaves in $m min · $src" else "$way · $src"
     }
+
+    /**
+     * (Berlin, 0.24.0, iOS 0.57.0) A live leg's source in words: "NS live times" for a train (Dutch or Belgian, as
+     * before), "live times" for a bus and for a German leg (NS knows nothing of it). docs/germany-vectors.json `liveWords`.
+     */
+    fun liveWords(train: Boolean, german: Boolean): String = if (train && !german) "NS live times" else "live times"
 
     fun banners(l: LegIn, current: Boolean, clock: (Double) -> String): List<Banner> {
         val out = ArrayList<Banner>()

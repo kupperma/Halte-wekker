@@ -8,6 +8,10 @@ package nl.haltewekker.core
  * and SNCB's `be-sncb_S8821006`); a Belgian feed (`be-…`); inside a rough outline of Belgium (a little inside the Dutch
  * border, so a Dutch stop near it stays Dutch); else the Netherlands. NS's own station list is asked first wherever a
  * train's data is looked up, so nothing Dutch changes.
+ *
+ * (Berlin, 0.24.0, iOS 0.57.0) Germany is added beside these, never inside them: `of` is unchanged (Frankfurt stays
+ * OTHER, Berlin stays NL there), and the German rules ask `german`, "plainly German", checked on
+ * docs/germany-vectors.json. Anything not plainly German keeps today's handling.
  */
 /** A stop as `Country.onlyBelgium` takes it. */
 data class CountryStop(val id: String, val lat: Double?, val lon: Double?)
@@ -51,6 +55,32 @@ enum class Country(val code: String) {
         fun onlyBelgium(stops: List<CountryStop>): Boolean = stops.isNotEmpty() && stops.all { of(it.id, it.lat, it.lon) == BE }
 
         /**
+         * (Berlin) A plainly German stop, in this order: a UIC number in its id says (80 German; 84, 88 and others not);
+         * a Belgian feed is not; a position inside the Belgian outline is not (whatever `of` calls BE is never German);
+         * a known position is German only inside the Germany outline, which keeps about 8 km off the Dutch border, so a
+         * Dutch stop never turns German and border towns keep today's handling; with no position, a German station
+         * (DHID) in its id. A `de-` feed alone never counts: Amsterdam Centraal is `de-DELFI_000008400058`.
+         */
+        fun german(id: String, lat: Double?, lon: Double?): Boolean {
+            uic(id)?.let { return it.startsWith("80") }
+            if (id.startsWith("be-")) return false
+            if (lat != null && lon != null) {
+                if (inBelgium(lat, lon)) return false
+                return inGermany(lat, lon)
+            }
+            return StopRail.germanStation(id) != null
+        }
+
+        /** (Berlin) Every stop plainly German (none: false), as `onlyBelgium`. */
+        fun onlyGermany(stops: List<CountryStop>): Boolean = stops.isNotEmpty() && stops.all { german(it.id, it.lat, it.lon) }
+
+        /** (Berlin) A stop outside the Netherlands for the Dutch rules: Belgian (as before) or plainly German. */
+        fun abroad(id: String, lat: Double?, lon: Double?): Boolean = of(id, lat, lon) == BE || german(id, lat, lon)
+
+        /** (Berlin) Every stop Belgian (as before) or every stop German; a mixed Belgian and German trip: today's handling. */
+        fun allAbroad(stops: List<CountryStop>): Boolean = onlyBelgium(stops) || onlyGermany(stops)
+
+        /**
          * Where a train's live data at a station comes from: the NS code ("BD"), or "be:<UIC>" / "be:<name>" for iRail
          * (by name for the international 8800… codes iRail doesn't know). Null: neither. `ns`: NS's own lookup, asked
          * first, as before, for every stop that isn't plainly Belgian.
@@ -65,7 +95,8 @@ enum class Country(val code: String) {
                     if (n.isEmpty()) null else "be:$n"
                 }
                 OTHER -> null
-                NL -> ns(id, name)
+                // (Berlin) a plainly German stop: no NS lookup (no name match by chance), no iRail
+                NL -> if (german(id, lat, lon)) null else ns(id, name)
             }
         }
 
@@ -87,6 +118,39 @@ enum class Country(val code: String) {
             49.90 to 4.85, 50.17 to 4.88, 49.95 to 4.40, 50.00 to 4.13, 50.32 to 4.02, 50.40 to 3.65, 50.55 to 3.25, 50.72 to 3.05,
             50.80 to 2.85, 50.75 to 2.60,
         )
+
+        /**
+         * (Berlin) Germany, roughly (lat, lon), as iOS and docs/germany-vectors.json `outline`: the west edge keeps about
+         * 8 km inside the Dutch and Belgian borders (Emden, Gronau, Bad Bentheim and Aachen fall outside).
+         */
+        val GERMANY_OUTLINE: List<Pair<Double, Double>> = listOf(
+            54.95 to 8.20, 54.82 to 8.60, 54.80 to 9.80, 54.55 to 11.30, 54.75 to 13.40, 54.25 to 14.00,
+            53.90 to 14.20, 53.30 to 14.35, 52.85 to 14.10, 52.35 to 14.58, 52.00 to 14.70, 51.55 to 14.70,
+            51.15 to 15.05, 51.00 to 14.85, 50.85 to 14.30, 50.70 to 13.60, 50.45 to 12.95, 50.40 to 12.30,
+            50.25 to 12.05, 50.05 to 12.25, 49.75 to 12.45, 49.40 to 12.70, 49.15 to 13.10, 48.80 to 13.60,
+            48.60 to 13.40, 48.25 to 12.95, 47.92 to 12.85, 47.75 to 12.20, 47.60 to 11.00, 47.55 to 10.20,
+            47.70 to 9.60, 47.75 to 9.00, 47.65 to 7.70, 48.10 to 7.70, 48.60 to 7.90, 49.00 to 8.25,
+            49.08 to 7.95, 49.20 to 7.05, 49.30 to 6.70, 49.50 to 6.55, 49.85 to 6.60, 50.30 to 6.50,
+            50.55 to 6.40, 50.80 to 6.25, 51.00 to 6.30, 51.25 to 6.40, 51.55 to 6.45, 51.80 to 6.65,
+            51.95 to 7.05, 52.10 to 7.35, 53.70 to 7.35,
+        )
+
+        /** (Berlin) Inside the Germany outline (a box first, then even-odd, as `inBelgium`). */
+        fun inGermany(lat: Double, lon: Double): Boolean {
+            if (lat !in 47.2..55.1 || lon !in 5.8..15.1) return false
+            var inside = false
+            var j = GERMANY_OUTLINE.size - 1
+            for (i in GERMANY_OUTLINE.indices) {
+                val (yi, xi) = GERMANY_OUTLINE[i]
+                val (yj, xj) = GERMANY_OUTLINE[j]
+                if ((yi > lat) != (yj > lat)) {
+                    val x = xj + (lat - yj) / (yi - yj) * (xi - xj)
+                    if (lon < x) inside = !inside
+                }
+                j = i
+            }
+            return inside
+        }
 
         fun inBelgium(lat: Double, lon: Double): Boolean {
             if (lat !in 49.4..51.6 || lon !in 2.4..6.5) return false

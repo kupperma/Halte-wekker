@@ -27,7 +27,7 @@ object TransitParse {
 
     fun isTrainMode(mode: String) = !(mode.contains("BUS") || mode.contains("COACH"))
 
-    fun isRailStop(modes: List<String>) = modes.any { it.contains("RAIL") || it == "LONG_DISTANCE" || it == "HIGHSPEED" }
+    fun isRailStop(modes: List<String>) = nl.haltewekker.core.StopRail.railToday(modes)
 
     /** "IC", "ICD", "SPR", else the first four letters (iOS `Transit.trainLabel`); (0.19.3) `LineLabel.trainLabel`. */
     fun trainLabel(n: String): String = LineLabel.trainLabel(n)

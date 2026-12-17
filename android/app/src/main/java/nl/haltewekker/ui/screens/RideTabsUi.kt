@@ -359,7 +359,8 @@ private fun legIn(s: RideState, k: Int, r: Ride, code: String?, rows: Map<String
     val line = if (cur) ride?.vehicle?.line ?: r.line else r.line
     // (travel S1c, match-12) the leg you're on by its own vehicle's title: never "Intercity" for the bus that runs instead
     val name = if (cur && ride?.known == true) ride.vehicle.title else if (r.isTrain) trainName(line) else if (line.isEmpty()) "Bus" else "Bus $line"
-    var l = RideTabs.LegIn(r.isTrain, line, name, r.fromStop, r.toStop, walkBefore = if (k == 0) 0 else r.walkBefore, depPlatform = r.platform ?: r.plannedPlatform)
+    var l = RideTabs.LegIn(r.isTrain, line, name, r.fromStop, r.toStop, walkBefore = if (k == 0) 0 else r.walkBefore, depPlatform = r.platform ?: r.plannedPlatform,
+        german = nl.haltewekker.core.Country.onlyGermany(nl.haltewekker.live.LiveNeed.stops(r)))
     if (cur) {
         // (0.21.28) live also by its live times alone (a train by its times, NS's time at your stop)
         val tracked = s.legTracked

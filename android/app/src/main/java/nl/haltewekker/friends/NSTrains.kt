@@ -75,10 +75,13 @@ class NSCodes(val stations: List<NSStation>) {
         /** A Dutch station's UIC in a DELFI id, or (0.10.13) an SNCB one's (`be-sncb_8400131`: Breda in SNCB's feed). */
         fun uic(id: String): String? = nl.haltewekker.core.Country.uic(id)?.takeIf { it.startsWith("84") }
 
-        /** (0.10.13) A stop plainly outside the Netherlands by its id: never an NS station by its name. */
+        /**
+         * (0.10.13) A stop plainly outside the Netherlands by its id: never an NS station by its name. (Berlin, 0.24.0)
+         * Also a German station's id (`de-VBB_de:11000:900100003::5`, a DHID), checked on docs/germany-vectors.json.
+         */
         fun notDutch(id: String): Boolean {
             nl.haltewekker.core.Country.uic(id)?.let { return !it.startsWith("84") }
-            return id.startsWith("be-")
+            return id.startsWith("be-") || nl.haltewekker.core.StopRail.germanStation(id) != null
         }
 
         /** Lower case, no accents, every other mark a space ("’s-Hertogenbosch" → "s hertogenbosch"). */
