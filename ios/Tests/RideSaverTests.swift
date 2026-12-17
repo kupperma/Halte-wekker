@@ -376,6 +376,32 @@ final class RideSaverTests: XCTestCase {
         XCTAssertGreaterThan(sent, 0)
     }
 
+    /// (power P3, 2.9, D2) `test_cadenceReplay`'s leg with the screen off: its gap by `RideClock.lockGap` (far: the times
+    /// and the distance every 3 minutes), the same replay as Android's `cadenceScreenOffBudget`. 48 sends instead of 72,
+    /// and the last 5 minutes keep their 25 s gap. (The rule is tested here; the iOS Live Activity keeps its own cadence,
+    /// as iOS can't tell the screen is off.)
+    func test_cadenceScreenOffBudget() throws {
+        var sent = 0
+        var last = -1000.0
+        var shownStop = 0, shownMinute = 0, shownStep = 0
+        var nearGapMax = 0.0
+        let legEnd = 100 * 60.0
+        for s in stride(from: 0.0, to: legEnd, by: 5) {
+            let m = 40_000 * (1 - s / legEnd)
+            let stop = Int(s / 150), minute = Int(s / 240), step = ActivityCadence.distanceStep(m)
+            let c = ActivityCadence.change(say: false, meaningful: stop != shownStop || minute != shownMinute, look: step != shownStep)
+            let near = ActivityCadence.near(secondsToStop: legEnd - s, awake: false)
+            let rideNear = RideClock.near(metresToStop: m, wakeMetres: 2000, secondsToStop: legEnd - s, awake: false)
+            guard let g = RideClock.lockGap(c, cadenceNear: near, near: rideNear, screenOn: false), s - last >= g else { continue }
+            if near, last > legEnd - 300 { nearGapMax = max(nearGapMax, s - last) }
+            sent += 1; last = s; shownStop = stop; shownMinute = minute; shownStep = step
+        }
+        XCTAssertEqual(sent, 48)
+        XCTAssertLessThanOrEqual(Double(sent), try budget("cadenceScreenOff", "maxSends"), "sent \(sent)")
+        XCTAssertLessThan(Double(sent), try budget("cadence", "maxSends"), "sent \(sent)")
+        XCTAssertLessThanOrEqual(nearGapMax, try budget("cadenceScreenOff", "maxNearGap"), "near gap \(nearGapMax)")
+    }
+
     /// (iOS only: Android's ride notification has no stale date) A quiet 100-minute leg where only the stale-date refresh
     /// (`LiveStale`) keeps the lock screen fresh: a stop passed every 15 minutes, the arrival minute and the distance never
     /// changing (none shown). Today that's 20 updates, 13 of them kept fresh; a refresh more often (a shorter stale date,

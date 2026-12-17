@@ -1,10 +1,10 @@
 import XCTest
 
-/// (0.56.2, power wave P3 "medium effort") The iPhone's own P3 rules with their guards: the look after leaving a station
-/// on rough GPS only on foot by Motion & Fitness (`RegionLookGPS`, 2.3), the lively bits that calm down (`CalmMotion`,
-/// 2.8) and the maps' pace (`MapPace`, 2.8). The rules both apps share are checked against docs/ in PowerSaveTests.
-/// Made-up numbers only.
-final class PowerWave3Tests: XCTestCase {
+/// (0.56.2, power wave P3 "medium effort", PLAN wave 2) The iPhone's own P3 rules with their guards: the look after
+/// leaving a station on rough GPS only on foot by Motion & Fitness (`RegionLookGPS`, 2.3), the first stop's rough wait
+/// in the GPS plan (2.1), the lively bits that calm down (`CalmMotion`, 2.8) and the maps' pace (`MapPace`, 2.8). The
+/// rules both apps share are checked against docs/ in PowerSaveTests and PowerWave2Tests. Made-up numbers only.
+final class PowerWave2PhoneTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_000_000)
     private func at(_ s: Double) -> Date { t0.addingTimeInterval(s) }
     private func fix(_ t: Double, accuracy: Double = 30, speed: Double = 0) -> Fix {
@@ -90,6 +90,22 @@ final class PowerWave3Tests: XCTestCase {
     }
 
     // MARK: CalmMotion (2.8)
+
+    // MARK: the first stop's rough wait (2.1)
+
+    func test_firstStop_gpsPolicy() {
+        func plan(_ ph: GPSPolicy.Phase, demo: Bool = false, waitLow: Bool = false, rideReduced: Bool = false, low: Bool) -> GPSPolicy.Plan {
+            GPSPolicy.plan(phase: ph, demo: demo, going: false, lineWatch: false, regionLook: false, waitLow: waitLow,
+                           rideReduced: rideReduced, firstStopLow: low)
+        }
+        XCTAssertEqual(plan(.riding, low: true), .coarse(ChangeWait.filter))
+        XCTAssertTrue(plan(.riding, low: true).background)
+        XCTAssertEqual(plan(.riding, low: false), .best(25))
+        XCTAssertEqual(plan(.riding, waitLow: true, low: true), .coarse(50))           // Motion's own wait as before
+        XCTAssertEqual(plan(.transfer, low: true), .best(25))                          // only a leg's first stop
+        XCTAssertEqual(plan(.idle, low: true), .off)
+        XCTAssertEqual(plan(.riding, demo: true, low: true), .off)
+    }
 
     func test_calmMotion_stopsAfterAFewSeconds() {
         XCTAssertTrue(CalmMotion.moving(reduceMotion: false, startedAgo: 0))
