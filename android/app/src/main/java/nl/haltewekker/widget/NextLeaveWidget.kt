@@ -35,7 +35,8 @@ import kotlin.math.roundToInt
  * ride of your commute (to school in the morning, by the school alarm's be-there time when there's one today; home
  * from 12:00), its line, departure, arrival and live delay; once its leave time has gone, the next one. From your Home
  * and School (the app's own: the widget is part of the app) and the planner (`Transit.plan`), asked again every 12
- * minutes and redrawn each minute and just after each leave time, by an inexact AlarmManager broadcast to itself: no
+ * minutes (P3: rarer while the leave is far and at night, `WidgetPace`) and redrawn each minute (P3: not while its words
+ * can't change) and just after each leave time, by an inexact AlarmManager broadcast to itself: no
  * WorkManager, no Play services, nothing while no widget is placed. Tap: the app.
  * (travel S6b, SPEC 3.6) While a trip is docked: that trip, by the core's one leave clock (`DockWidget`), instead.
  */
@@ -148,12 +149,18 @@ object NextLeaveStore {
         }
         val list = opts ?: emptyList()
         val b = LeaveNow.buffer(c)
-        val nextReload = if (fresh || reload <= now) now + (if (fresh) 12 * 60 else 10 * 60) else reload
+        val pick = LeaveCore.pick(list, now, b, beThere)
+        // (0.23.2, power P3 2.4, and-net-L5) asked again in 12 minutes while the picked leave is at most 90 minutes off,
+        // else an hour before it (at most an hour by day, 2 hours at night; 10 minutes after a failed ask: `WidgetPace`);
+        // (2.7) at most every 30 minutes with Battery Saver on and nothing docked or riding (`QuietExtras`)
+        val nextReload = if (fresh || reload <= now) {
+            val pace = WidgetPace.leave(pick?.let { LeaveCore.leaveAt(it, b) - now }, z.hour * 60 + z.minute, failed = !fresh)
+            now + nl.haltewekker.core.QuietExtras.widgetReload(nl.haltewekker.ride.QuietNow.quiet(c, now), pace)
+        } else reload
         // ask again at 12:00 when it turns round
         val turn = z.toLocalDate().atTime(LeaveCore.SWITCH_HOUR, 0).atZone(Timetable.amsterdam).toEpochSecond().toDouble()
         val until = if (turn > now && turn < nextReload) turn else nextReload
         p.edit().putString("leave.key", key).putString("leave.opts", json.encodeToString(ser, list)).putFloat("leave.reload", until.toFloat()).apply()
-        val pick = LeaveCore.pick(list, now, b, beThere)
         val title = if (out) "To ${school.name}" else "Home"
         // (0.10.24) what to wear for it: the forecast where you set off and where you're going
         val wear = pick?.let { o ->
@@ -164,10 +171,13 @@ object NextLeaveStore {
         val v = if (pick == null) empty(c, title, if (list.isEmpty()) "No answer from the planner just now." else "No ride found just now.")
             else views(c, title, pick, LeaveCore.after(pick, list), now, b, stale = !fresh && now >= reload - 5, wear = wear)
         ids.forEach { m.updateAppWidget(it, v) }
-        // the next moment it changes: the next minute ("Leave in 5 min"), just after a leave time, or the refresh
-        val minute = (Math.floor(now / 60) + 1) * 60
+        // the next moment it changes: the next minute ("Leave in 5 min"), just after a leave time, or the refresh.
+        // (0.23.2, power P3 2.4, and-ui-L1) While the pick's leave is an hour or more off its words can't change by the
+        // minute ("Leave 08:12"): drawn again when it turns 60 minutes off (`WidgetPace.nextDraw`), and at midnight (the
+        // way round can turn then)
         val change = LeaveCore.changes(list, now, b, until).drop(1).firstOrNull() ?: until
-        val next = minOf(minute + 1, change, until)
+        val midnight = z.toLocalDate().plusDays(1).atStartOfDay(Timetable.amsterdam).toEpochSecond().toDouble()
+        val next = minOf(WidgetPace.nextDraw(now, pick?.let { LeaveCore.leaveAt(it, b) }), change, until, midnight + 1)
         val am = c.getSystemService(AlarmManager::class.java) ?: return
         try { am.setWindow(AlarmManager.RTC, (next * 1000).toLong(), 30_000L, tick(c)) } catch (_: Exception) {}
     }

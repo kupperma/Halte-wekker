@@ -3217,6 +3217,7 @@ class RideService : Service() {
         // (0.23.0, power P1 M2) the look's cost in the battery and data log, from here until it ends (or a ride starts)
         nl.haltewekker.logs.BatteryLogStore.watchStart(nl.haltewekker.logs.PowerReport.AUTO_LOOK)
         regionSlim = nl.haltewekker.auto.RegionSlim.State()
+        QuietNow.looking = true             // (0.23.2, P3 2.7) Battery Saver quiets no extra while it runs
         requestLocation(3_000)
         // (0.23.2, P3 2.3) the step detector for the look too, when on (cheap): walking is on foot at once
         if (app.store.settings.value.motion) nl.haltewekker.motion.StepMotion.start(this)
@@ -3265,7 +3266,7 @@ class RideService : Service() {
             Notifications.cancelGateAsk(this@RideService)
             if (RideStore.state.value == null) stopRide()                          // nothing found: back to watching cheaply
         }
-        lookJob?.invokeOnCompletion { regionSlim = nl.haltewekker.auto.RegionSlim.State(); nl.haltewekker.logs.BatteryLogStore.watchEnd(nl.haltewekker.logs.PowerReport.AUTO_LOOK) }
+        lookJob?.invokeOnCompletion { regionSlim = nl.haltewekker.auto.RegionSlim.State(); QuietNow.looking = false; nl.haltewekker.logs.BatteryLogStore.watchEnd(nl.haltewekker.logs.PowerReport.AUTO_LOOK) }
     }
 
     /**
