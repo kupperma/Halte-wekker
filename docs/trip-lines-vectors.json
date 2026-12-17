@@ -1,5 +1,5 @@
 {
- "_about": "Power wave P4 (Android 0.23.3, iOS 0.56.3), PLAN 3.1, DECISIONS D4 / D21: OVapi's bus times (tripUpdates.pb, the whole country, about 2 MB) asked first from the app's own relay for only the lines being watched (relay/ov-lines.js: GET <relay>/ov/v1/tripupdates?lines=<route>,<route>, the answer in OVapi's own GTFS-Realtime format, OVapi's header and each entity byte for byte), read with exactly the code that reads the whole feed. The app asks by line only (OVapi route ids: what follows nl-OpenOV_ in Transitous's routeId, learnt only from the same Transitous answer as the trip), never by trip, stop or place, and goes to OVapi's whole feed whenever it cannot name the lines with certainty or the relay's answer is missing, fails, is not a feed or is too old. Android live/TripLines.kt (TripLinesTest), iOS TripLines.swift (TripLinesTests). Synthetic ids and times only (t in seconds since 1970, a made-up day in 2030).",
+ "_about": "Power wave P4 (Android 0.23.3, iOS 0.56.3), PLAN 3.1, DECISIONS D4 / D21: OVapi's bus times (tripUpdates.pb, the whole country, about 2 MB) asked first from the app's own relay for only the lines being watched (relay/ov-lines.js: GET <relay>/ov/v1/tripupdates?lines=<route>,<route>, the answer in OVapi's own GTFS-Realtime format, OVapi's header and each entity byte for byte), read with exactly the code that reads the whole feed. The app asks by line only (OVapi route ids: what follows nl-OpenOV_ in Transitous's routeId, learnt only from the same Transitous answer as the trip), never by trip, stop or place, and goes to OVapi's whole feed whenever it cannot name the lines with certainty or the relay's answer is missing, fails, is not a feed or is too old, or (review fix) when an asked bus is neither in the answer nor its line seen there (answers). Android live/TripLines.kt (TripLinesTest), iOS TripLines.swift (TripLinesTests). Synthetic ids and times only (t in seconds since 1970, a made-up day in 2030).",
  "constants": {
   "path": "/ov/v1/tripupdates",
   "param": "lines",
@@ -9,9 +9,11 @@
   "ahead": 60,
   "pauseGone": 21600,
   "pauseFail": 600,
-  "relayWait": 4
+  "relayWait": 4,
+  "absentFor": 300,
+  "unsureFor": 3600
  },
- "_constants": "path and param: the relay route and its one parameter (the key, joined by ','). maxLines: the most lines one ask names. wantFor: a line asked for stays in the asks this many s. maxAge / ahead: the freshness bounds of a relay answer (s). pauseGone: after a 400, 404, 410, 429 or 501 from the relay (no such route on today's relay, not set up, its day spent, an ask it refuses) the whole feed is used this many s; pauseFail: after any other failure (no answer, 5xx, not a feed, too old). relayWait: the relay ask's own time limit (s), so the whole feed still has time after it.",
+ "_constants": "path and param: the relay route and its one parameter (the key, joined by ','). maxLines: the most lines one ask names. wantFor: a line asked for stays in the asks this many s. maxAge / ahead: the freshness bounds of a relay answer (s). pauseGone: after a 400, 404, 410, 429 or 501 from the relay (no such route on today's relay, not set up, its day spent, an ask it refuses) the whole feed is used this many s; pauseFail: after any other failure (no answer, 5xx, not a feed, too old). relayWait: the relay ask's own time limit (s), so the whole feed still has time after it. absentFor: an asked line the whole feed had nothing of is believed missing from it this many s (answers). unsureFor: a line whose asked bus the whole feed files under another route id counts as a line not known this many s (route).",
  "_line": "line(routeId): Transitous's routeId -> the OVapi route id the relay filters by: the text after the first 'nl-OpenOV_', when it is 1 to 40 of A-Z a-z 0-9 . _ : - ; else null (not an OVapi line, or not one the app can name).",
  "line": [
   {
@@ -654,6 +656,660 @@
    "pausedUntil": 1893491000,
    "now": 1893492000,
    "want": true
+  }
+ ],
+ "_answers": "answers(held, asked, absent, now): (review fix, both apps) the kept answer answers these buses exactly as the whole feed would. held: what a kept relay answer holds ({seen: the route ids of its trip updates, trips: its OVapi trip keys}; null: the kept feed is OVapi's whole feed, which answers everything). asked: each {trip: OVapi trip key, line: line(route), null: not known}. absent: line -> when the whole feed was found to have nothing of it. True when held is null; else every asked bus has a line and is in held.trips, or its line is in held.seen (other buses of that line are there: a bus missing from it is missing from the whole feed too), or absent has its line with now - absent[line] <= absentFor and now >= absent[line] - 1. Otherwise false: OVapi's whole feed in the same ask (the relay files a bus by the route id in OVapi's own trip update, the app names its line by Transitous's routeId: a bus where the two differ would be missing from every relay answer). A kept relay answer is read for an ask only while covers(keptLines, line) holds for each asked bus and answers holds; a fresh relay answer that fails it is not used.",
+ "answers": [
+  {
+   "name": "the whole feed answers every bus",
+   "held": null,
+   "asked": [
+    {
+     "trip": "900001",
+     "line": null
+    }
+   ],
+   "absent": {},
+   "now": 1893492000,
+   "want": true
+  },
+  {
+   "name": "the bus is in it",
+   "held": {
+    "seen": [
+     "7001"
+    ],
+    "trips": [
+     "900001"
+    ]
+   },
+   "asked": [
+    {
+     "trip": "900001",
+     "line": "7001"
+    }
+   ],
+   "absent": {},
+   "now": 1893492000,
+   "want": true
+  },
+  {
+   "name": "its line is seen there (a bus missing from it is missing from the whole feed too)",
+   "held": {
+    "seen": [
+     "7001"
+    ],
+    "trips": [
+     "900001"
+    ]
+   },
+   "asked": [
+    {
+     "trip": "900002",
+     "line": "7001"
+    }
+   ],
+   "absent": {},
+   "now": 1893492000,
+   "want": true
+  },
+  {
+   "name": "neither the bus nor its line: maybe filed under another route id",
+   "held": {
+    "seen": [
+     "7001"
+    ],
+    "trips": [
+     "900001"
+    ]
+   },
+   "asked": [
+    {
+     "trip": "900003",
+     "line": "7002"
+    }
+   ],
+   "absent": {},
+   "now": 1893492000,
+   "want": false
+  },
+  {
+   "name": "its line not in the whole feed either, a minute ago",
+   "held": {
+    "seen": [
+     "7001"
+    ],
+    "trips": [
+     "900001"
+    ]
+   },
+   "asked": [
+    {
+     "trip": "900003",
+     "line": "7002"
+    }
+   ],
+   "absent": {
+    "7002": 1893491940
+   },
+   "now": 1893492000,
+   "want": true
+  },
+  {
+   "name": "absent exactly absentFor ago",
+   "held": {
+    "seen": [
+     "7001"
+    ],
+    "trips": [
+     "900001"
+    ]
+   },
+   "asked": [
+    {
+     "trip": "900003",
+     "line": "7002"
+    }
+   ],
+   "absent": {
+    "7002": 1893491700
+   },
+   "now": 1893492000,
+   "want": true
+  },
+  {
+   "name": "absent longer ago than absentFor",
+   "held": {
+    "seen": [
+     "7001"
+    ],
+    "trips": [
+     "900001"
+    ]
+   },
+   "asked": [
+    {
+     "trip": "900003",
+     "line": "7002"
+    }
+   ],
+   "absent": {
+    "7002": 1893491699
+   },
+   "now": 1893492000,
+   "want": false
+  },
+  {
+   "name": "absent marked ahead of now (the clock went back)",
+   "held": {
+    "seen": [
+     "7001"
+    ],
+    "trips": [
+     "900001"
+    ]
+   },
+   "asked": [
+    {
+     "trip": "900003",
+     "line": "7002"
+    }
+   ],
+   "absent": {
+    "7002": 1893492002
+   },
+   "now": 1893492000,
+   "want": false
+  },
+  {
+   "name": "absent marked a second ahead",
+   "held": {
+    "seen": [
+     "7001"
+    ],
+    "trips": [
+     "900001"
+    ]
+   },
+   "asked": [
+    {
+     "trip": "900003",
+     "line": "7002"
+    }
+   ],
+   "absent": {
+    "7002": 1893492001
+   },
+   "now": 1893492000,
+   "want": true
+  },
+  {
+   "name": "another line's absent mark does not help",
+   "held": {
+    "seen": [
+     "7001"
+    ],
+    "trips": [
+     "900001"
+    ]
+   },
+   "asked": [
+    {
+     "trip": "900003",
+     "line": "7002"
+    }
+   ],
+   "absent": {
+    "7003": 1893491990
+   },
+   "now": 1893492000,
+   "want": false
+  },
+  {
+   "name": "its line not known, even with the bus in it",
+   "held": {
+    "seen": [
+     "7001"
+    ],
+    "trips": [
+     "900001"
+    ]
+   },
+   "asked": [
+    {
+     "trip": "900001",
+     "line": null
+    }
+   ],
+   "absent": {},
+   "now": 1893492000,
+   "want": false
+  },
+  {
+   "name": "every asked bus must be answered",
+   "held": {
+    "seen": [
+     "7001"
+    ],
+    "trips": [
+     "900001"
+    ]
+   },
+   "asked": [
+    {
+     "trip": "900001",
+     "line": "7001"
+    },
+    {
+     "trip": "900003",
+     "line": "7002"
+    }
+   ],
+   "absent": {},
+   "now": 1893492000,
+   "want": false
+  },
+  {
+   "name": "the bus is in it under another line",
+   "held": {
+    "seen": [
+     "7001"
+    ],
+    "trips": [
+     "900001"
+    ]
+   },
+   "asked": [
+    {
+     "trip": "900001",
+     "line": "7009"
+    }
+   ],
+   "absent": {},
+   "now": 1893492000,
+   "want": true
+  },
+  {
+   "name": "no bus asked",
+   "held": {
+    "seen": [
+     "7001"
+    ],
+    "trips": [
+     "900001"
+    ]
+   },
+   "asked": [],
+   "absent": {},
+   "now": 1893492000,
+   "want": true
+  },
+  {
+   "name": "an empty relay answer (a line with no bus running now), its line absent",
+   "held": {
+    "seen": [],
+    "trips": []
+   },
+   "asked": [
+    {
+     "trip": "900005",
+     "line": "7005"
+    }
+   ],
+   "absent": {
+    "7005": 1893491970
+   },
+   "now": 1893492000,
+   "want": true
+  },
+  {
+   "name": "an empty relay answer, nothing known",
+   "held": {
+    "seen": [],
+    "trips": []
+   },
+   "asked": [
+    {
+     "trip": "900005",
+     "line": "7005"
+    }
+   ],
+   "absent": {},
+   "now": 1893492000,
+   "want": false
+  }
+ ],
+ "_absentUnsure": "absent(asked, scan) and unsure(asked, scan): after a whole feed that was fetched because a relay answer did not answer an asked bus. scan: the whole feed's light read ({lines: route ids of its trip updates, trips: OVapi trip key -> its route id, '' for none}). unsure: the asked lines whose asked bus is in scan.trips with a route id other than its line ('' counts as other): the relay can't answer for them, so for unsureFor s their asks count as lines not known (route). absent: the asked lines not in scan.lines whose asked bus is not in scan.trips either, less the unsure ones: the relay's 'not in it' is believed absentFor s (answers). Asked buses with no line are left out of both. Both sorted.",
+ "absentUnsure": [
+  {
+   "name": "one of each",
+   "asked": [
+    {
+     "trip": "900001",
+     "line": "7001"
+    },
+    {
+     "trip": "900002",
+     "line": "7002"
+    },
+    {
+     "trip": "900003",
+     "line": "7003"
+    },
+    {
+     "trip": "900004",
+     "line": null
+    }
+   ],
+   "scan": {
+    "lines": [
+     "7001",
+     "7004"
+    ],
+    "trips": {
+     "900002": "7004"
+    }
+   },
+   "absent": [
+    "7003"
+   ],
+   "unsure": [
+    "7002"
+   ]
+  },
+  {
+   "name": "its bus has no route id in the whole feed",
+   "asked": [
+    {
+     "trip": "900001",
+     "line": "7001"
+    }
+   ],
+   "scan": {
+    "lines": [],
+    "trips": {
+     "900001": ""
+    }
+   },
+   "absent": [],
+   "unsure": [
+    "7001"
+   ]
+  },
+  {
+   "name": "unsure wins over absent for one line",
+   "asked": [
+    {
+     "trip": "900001",
+     "line": "7001"
+    },
+    {
+     "trip": "900002",
+     "line": "7001"
+    }
+   ],
+   "scan": {
+    "lines": [],
+    "trips": {
+     "900002": "7009"
+    }
+   },
+   "absent": [],
+   "unsure": [
+    "7001"
+   ]
+  },
+  {
+   "name": "the bus is there on its own line",
+   "asked": [
+    {
+     "trip": "900001",
+     "line": "7001"
+    }
+   ],
+   "scan": {
+    "lines": [
+     "7001"
+    ],
+    "trips": {
+     "900001": "7001"
+    }
+   },
+   "absent": [],
+   "unsure": []
+  },
+  {
+   "name": "nothing of either",
+   "asked": [
+    {
+     "trip": "900001",
+     "line": "7001"
+    },
+    {
+     "trip": "900002",
+     "line": "7002"
+    }
+   ],
+   "scan": {
+    "lines": [],
+    "trips": {}
+   },
+   "absent": [
+    "7001",
+    "7002"
+   ],
+   "unsure": []
+  }
+ ],
+ "_route": "route(route, unsure, now): the routeId learnt with a trip (null: none) as the asks use it (lineSet, line). null while its line(route) is in unsure (line -> when) with now - unsure[line] < unsureFor (a mark ahead of now counts too), so the ask takes OVapi's whole feed; else route as it is.",
+ "route": [
+  {
+   "name": "not unsure",
+   "route": "nl-OpenOV_7001",
+   "unsure": {},
+   "now": 1893492000,
+   "want": "nl-OpenOV_7001"
+  },
+  {
+   "name": "unsure a minute ago",
+   "route": "nl-OpenOV_7001",
+   "unsure": {
+    "7001": 1893491940
+   },
+   "now": 1893492000,
+   "want": null
+  },
+  {
+   "name": "unsure just under unsureFor ago",
+   "route": "nl-OpenOV_7001",
+   "unsure": {
+    "7001": 1893488401
+   },
+   "now": 1893492000,
+   "want": null
+  },
+  {
+   "name": "unsure unsureFor ago: over",
+   "route": "nl-OpenOV_7001",
+   "unsure": {
+    "7001": 1893488400
+   },
+   "now": 1893492000,
+   "want": "nl-OpenOV_7001"
+  },
+  {
+   "name": "unsure marked ahead of now",
+   "route": "nl-OpenOV_7001",
+   "unsure": {
+    "7001": 1893492030
+   },
+   "now": 1893492000,
+   "want": null
+  },
+  {
+   "name": "another line unsure",
+   "route": "nl-OpenOV_7001",
+   "unsure": {
+    "7002": 1893492000
+   },
+   "now": 1893492000,
+   "want": "nl-OpenOV_7001"
+  },
+  {
+   "name": "none learnt",
+   "route": null,
+   "unsure": {
+    "7001": 1893492000
+   },
+   "now": 1893492000,
+   "want": null
+  },
+  {
+   "name": "not an OpenOV line",
+   "route": "de-OTHER_7001",
+   "unsure": {
+    "7001": 1893492000
+   },
+   "now": 1893492000,
+   "want": "de-OTHER_7001"
+  }
+ ],
+ "_scan": "scan(bytes, lines, trips): the light read of a feed (both apps): its header timestamp (field 1 -> 3, as wellFormed reads it), and for each entity's trip update (field 2 -> 3 -> its first trip descriptor, 1) its trip id (1) and route id (5): lines = the non-empty route ids, trips = trip id -> route id ('' for none), each kept only when in the given lines / trips (null: all). Entities without a trip update are skipped. Never fails: what was whole before a cut is read. bytes in hex.",
+ "scan": [
+  {
+   "name": "all",
+   "hex": "0a0d0a03322e30100018a0caf1860712360a0265311a300a180a063930303030311a0832303330303130312a0437303031121408011208081e10dccaf18607220635303030303112360a0265321a300a180a063930303030321a0832303330303130312a0437303032121408011208080010facaf18607220635303030303212300a0265331a2a0a120a063930303030331a08323033303031303112140801120808001098cbf18607220635303030303312100a026534220a0a080a0639303030303912360a0265351a300a180a063930303030341a0832303330303130312a0437303031121408021208087810b0cdf186072206353030303034",
+   "lines": null,
+   "trips": null,
+   "want": {
+    "timestamp": 1893492000,
+    "lines": [
+     "7001",
+     "7002"
+    ],
+    "trips": {
+     "900001": "7001",
+     "900002": "7002",
+     "900003": "",
+     "900004": "7001"
+    }
+   }
+  },
+  {
+   "name": "only some",
+   "hex": "0a0d0a03322e30100018a0caf1860712360a0265311a300a180a063930303030311a0832303330303130312a0437303031121408011208081e10dccaf18607220635303030303112360a0265321a300a180a063930303030321a0832303330303130312a0437303032121408011208080010facaf18607220635303030303212300a0265331a2a0a120a063930303030331a08323033303031303112140801120808001098cbf18607220635303030303312100a026534220a0a080a0639303030303912360a0265351a300a180a063930303030341a0832303330303130312a0437303031121408021208087810b0cdf186072206353030303034",
+   "lines": [
+    "7002"
+   ],
+   "trips": [
+    "900001",
+    "900003"
+   ],
+   "want": {
+    "timestamp": 1893492000,
+    "lines": [
+     "7002"
+    ],
+    "trips": {
+     "900001": "7001",
+     "900003": ""
+    }
+   }
+  },
+  {
+   "name": "not a feed (today's relay's text page)",
+   "hex": "48616c746577656b6b65722072656c61792069732072756e6e696e672e",
+   "lines": null,
+   "trips": null,
+   "want": {
+    "timestamp": null,
+    "lines": [],
+    "trips": {}
+   }
+  },
+  {
+   "name": "empty",
+   "hex": "",
+   "lines": null,
+   "trips": null,
+   "want": {
+    "timestamp": null,
+    "lines": [],
+    "trips": {}
+   }
+  }
+ ],
+ "_logLine": "logLine(why, lines, ok, status): the net log's line for where one fetch's bus times came from (counts and reasons only: no line, trip or place; no pause times, so a relay that keeps failing writes the same line again). why: relay (its answer is the feed), noKey (a line not known, none, or more than maxLines), paused, status (the relay said status; -1: no answer), notFeed, old, notSeen (an asked bus and its line not in its answer), unsure (the whole feed has that bus under another line id). ok false (no feed came): ' · failed' at the end.",
+ "logLine": [
+  {
+   "why": "relay",
+   "lines": 2,
+   "ok": true,
+   "status": 200,
+   "want": "bus times · from the relay, 2 lines"
+  },
+  {
+   "why": "relay",
+   "lines": 1,
+   "ok": true,
+   "status": 200,
+   "want": "bus times · from the relay, 1 line"
+  },
+  {
+   "why": "noKey",
+   "lines": 0,
+   "ok": true,
+   "status": -1,
+   "want": "bus times · the whole feed (a line not known)"
+  },
+  {
+   "why": "paused",
+   "lines": 1,
+   "ok": false,
+   "status": -1,
+   "want": "bus times · the whole feed (the relay paused after a failure) · failed"
+  },
+  {
+   "why": "status",
+   "lines": 1,
+   "ok": true,
+   "status": 404,
+   "want": "bus times · the whole feed (the relay said 404)"
+  },
+  {
+   "why": "status",
+   "lines": 1,
+   "ok": true,
+   "status": -1,
+   "want": "bus times · the whole feed (the relay didn't answer)"
+  },
+  {
+   "why": "notFeed",
+   "lines": 1,
+   "ok": true,
+   "status": 200,
+   "want": "bus times · the whole feed (the relay's answer is not a feed)"
+  },
+  {
+   "why": "old",
+   "lines": 1,
+   "ok": true,
+   "status": 200,
+   "want": "bus times · the whole feed (the relay's answer is too old)"
+  },
+  {
+   "why": "notSeen",
+   "lines": 1,
+   "ok": true,
+   "status": 200,
+   "want": "bus times · the whole feed (a bus and its line not in the relay's answer)"
+  },
+  {
+   "why": "unsure",
+   "lines": 1,
+   "ok": true,
+   "status": 200,
+   "want": "bus times · the whole feed (a bus under another line id)"
   }
  ]
 }

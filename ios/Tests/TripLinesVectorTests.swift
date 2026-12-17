@@ -2,7 +2,9 @@ import XCTest
 
 /// (0.56.3, power wave P4, PLAN 3.1; DECISIONS D4, D21; Android `TripLinesTest`) The relay's bus times for the lines you
 /// watch (`TripLines`) against docs/trip-lines-vectors.json (Android checks the same file): the line-set key, which kept
-/// feed answers which ask, the age rule, the answer's shape and the fallback rule. Made-up ids and times only.
+/// feed answers which ask, the age rule, the answer's shape and the fallback rule; (D29) whether a relay answer answers a
+/// bus as the whole feed would, what a whole feed after it marks absent or unsure, the light read and the net log's line.
+/// Made-up ids and times only.
 final class TripLinesVectorTests: XCTestCase {
     private var v: [String: Any] = [:]
 
@@ -45,6 +47,8 @@ final class TripLinesVectorTests: XCTestCase {
         XCTAssertEqual(num(c["pauseGone"]), TripLines.pauseGone)
         XCTAssertEqual(num(c["pauseFail"]), TripLines.pauseFail)
         XCTAssertEqual(num(c["relayWait"]), TripLines.relayWait)
+        XCTAssertEqual(num(c["absentFor"]), TripLines.absentFor)
+        XCTAssertEqual(num(c["unsureFor"]), TripLines.unsureFor)
     }
 
     func test_line() {
@@ -114,6 +118,98 @@ final class TripLinesVectorTests: XCTestCase {
             XCTAssertEqual(TripLines.useRelay(key: str(c["key"]), pausedUntil: num(c["pausedUntil"]), now: num(c["now"]) ?? 0),
                            flag(c["want"]), "\(c)")
         }
+    }
+
+    private func strs(_ x: Any?) -> [String]? { x as? [String] }
+
+    /// line -> s since 1970 (`absent`, `unsure`).
+    private func times(_ x: Any?) -> [String: Double] {
+        var out: [String: Double] = [:]
+        for (k, val) in obj(x) { if let n = num(val) { out[k] = n } }
+        return out
+    }
+
+    private func wants(_ c: [String: Any]) -> [TripLines.Want] {
+        items(c["asked"]).map { TripLines.Want(trip: str($0["trip"]) ?? "", line: str($0["line"])) }
+    }
+
+    private func byTrip(_ x: Any?) -> [String: String] {
+        var out: [String: String] = [:]
+        for (k, val) in obj(x) { out[k] = str(val) ?? "" }
+        return out
+    }
+
+    func test_answers() {
+        let cases = items(v["answers"])
+        XCTAssertGreaterThan(cases.count, 10)
+        for c in cases {
+            let held: TripLines.Held? = (c["held"] as? [String: Any]).map { h in
+                TripLines.Held(seen: Set(strs(h["seen"]) ?? []), trips: Set(strs(h["trips"]) ?? []))
+            }
+            XCTAssertEqual(TripLines.answers(held, want: wants(c), absent: times(c["absent"]), now: num(c["now"]) ?? 0),
+                           flag(c["want"]), name(c))
+        }
+    }
+
+    func test_absentUnsure() {
+        let cases = items(v["absentUnsure"])
+        XCTAssertGreaterThan(cases.count, 3)
+        for c in cases {
+            let sc = obj(c["scan"])
+            let scan = TripLines.Scan(timestamp: nil, lines: Set(strs(sc["lines"]) ?? []), trips: byTrip(sc["trips"]))
+            XCTAssertEqual(TripLines.absent(wants(c), scan: scan).sorted(), strs(c["absent"]) ?? ["?"], name(c))
+            XCTAssertEqual(TripLines.unsure(wants(c), scan: scan).sorted(), strs(c["unsure"]) ?? ["?"], name(c))
+        }
+    }
+
+    func test_route() {
+        let cases = items(v["route"])
+        XCTAssertGreaterThan(cases.count, 5)
+        for c in cases {
+            XCTAssertEqual(TripLines.route(str(c["route"]), unsure: times(c["unsure"]), now: num(c["now"]) ?? 0), str(c["want"]), name(c))
+        }
+    }
+
+    func test_scan() {
+        let cases = items(v["scan"])
+        XCTAssertGreaterThan(cases.count, 2)
+        for c in cases {
+            let w = obj(c["want"])
+            let lines: Set<String>? = strs(c["lines"]).map { Set($0) }
+            let trips: Set<String>? = strs(c["trips"]).map { Set($0) }
+            let got: TripLines.Scan = TripLines.scan(hex(str(c["hex"]) ?? ""), lines: lines, trips: trips)
+            let want = TripLines.Scan(timestamp: num(w["timestamp"]), lines: Set(strs(w["lines"]) ?? []), trips: byTrip(w["trips"]))
+            XCTAssertEqual(got, want, name(c))
+        }
+    }
+
+    /// The net log's line for where the bus times came from: the same words on both platforms, counts and reasons only.
+    func test_logLine() {
+        let cases = items(v["logLine"])
+        XCTAssertGreaterThan(cases.count, 7)
+        var kinds = Set<String>()
+        for c in cases {
+            let status = Int(num(c["status"]) ?? -1)
+            let why: TripLines.Why
+            switch str(c["why"]) ?? "" {
+            case "relay": why = .relay
+            case "noKey": why = .noKey
+            case "paused": why = .paused
+            case "status": why = .status(status)
+            case "notFeed": why = .notFeed
+            case "old": why = .old
+            case "notSeen": why = .notSeen
+            case "unsure": why = .unsure
+            default:
+                XCTFail("a reason this app doesn't know: \(c)")
+                continue
+            }
+            kinds.insert(str(c["why"]) ?? "")
+            let line: String = TripLines.logLine(why, lines: Int(num(c["lines"]) ?? 0), ok: flag(c["ok"]))
+            XCTAssertEqual(line, str(c["want"]), "\(c)")
+            XCTAssertNil(line.range(of: #"\d{4}"#, options: .regularExpression), "no line, trip or stop numbers")
+        }
+        XCTAssertEqual(kinds.count, 8, "every reason has a row")
     }
 
     /// The relay route the app asks is the vectors' (path, its one parameter, the key as `lineSet` makes it).

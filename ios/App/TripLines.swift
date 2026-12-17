@@ -10,7 +10,7 @@ import Foundation
 /// same Transitous answer as the trip: `TripRoutes`), never by trip, stop or place: the relay learns which lines you
 /// watch, nothing more. It takes OVapi's whole feed as before whenever it can't name the lines with certainty
 /// (`lineSet`), the relay's answer is missing, fails, is not a feed (`wellFormed`) or is older than the whole feed would
-/// be (`fresh`), and (iPhone, `answers`) when an asked bus is neither in the answer nor its line seen there.
+/// be (`fresh`), and (D29, both apps: `answers`) when an asked bus is neither in the answer nor its line seen there.
 /// Plain values (tested: TripLinesTests, against the shared vectors).
 enum TripLines {
     /// The relay's route and its one parameter.
@@ -182,10 +182,40 @@ enum TripLines {
         return URL(string: relay + path + "?" + param + "=" + k)
     }
 
-    // MARK: (iPhone) on top of the shared rule: a relay answer answers a bus exactly as the whole feed would
+    /// (power P4 review, iPhone host; Android `fetchNow`) What one ask does about the feed: read the one kept, wait for the
+    /// fetch on its way (`join`, then decide again with what it brought), or fetch.
+    enum Next: Equatable, Sendable {
+        case read, join, fetch
+    }
+
+    /// `covered`: the kept feed answers every asked bus (`covers` and `answers`; nothing kept counts as covered, as the
+    /// whole feed); `failures`: fetches failed in a row; `since`: s since the last fetch came back; `wait`: the ask's own
+    /// wait (`TripRetry.wait`: its pace and the failure back-off); `backoff`: the failure back-off alone; `inFlight`: a fetch
+    /// is on its way. Covered: due once `wait` has passed, as before P4. Not covered (a kept relay answer for other lines,
+    /// or one that lacks the bus): due at once (a few KB), unless the last fetch failed and `backoff` is not over. A due ask
+    /// waits for a fetch on its way before it starts its own (the whole feed it may bring answers every bus).
+    static func next(covered: Bool, failures: Int, since: Double, wait: Double, backoff: Double, inFlight: Bool) -> Next {
+        let due: Bool = covered ? since >= wait : (failures == 0 || since >= backoff)
+        guard due else { return .read }
+        return inFlight ? .join : .fetch
+    }
+
+    // MARK: (D29, both apps) a relay answer answers a bus exactly as the whole feed would
 
     /// s: an asked bus's line not in the whole feed either (`absent`): the relay's "not in it" is believed this long.
     static let absentFor: TimeInterval = 300
+    /// s: a line whose asked bus the whole feed files under another route id (`unsure`) counts as a line not known (the
+    /// whole feed) this long (`route`).
+    static let unsureFor: TimeInterval = 3600
+
+    /// The routeId learned with a trip (nil: none) as the asks use it (`lineSet`, `line`): nil while its line is unsure
+    /// (`unsure`: line -> when, less than `unsureFor` ago, or marked ahead of `now`), so the ask takes OVapi's whole feed;
+    /// else as it is.
+    static func route(_ learned: String?, unsure: [String: Double], now: Double) -> String? {
+        guard let r = learned else { return nil }
+        guard let l = line(r), let at = unsure[l] else { return r }
+        return now - at < unsureFor ? nil : r
+    }
 
     /// What a kept relay answer holds: the lines seen in it and the trips in it (OVapi trip keys).
     struct Held: Equatable, Sendable {
@@ -214,7 +244,13 @@ enum TripLines {
         return true
     }
 
-    /// (iPhone) After a whole feed (`scan` of it): the asked lines it has no entity of, none of their asked buses in it
+    /// The feed kept (asked with `keptLines`, holding `held`; both nil: OVapi's whole feed) answers every one of `want`:
+    /// each line is one it was asked for (`covers`) and `answers` (Android `answered`).
+    static func answered(keptLines: String?, held: Held?, want: [Want], absent: [String: Double], now: Double) -> Bool {
+        want.allSatisfy { covers(keptLines: keptLines, need: $0.line) } && answers(held, want: want, absent: absent, now: now)
+    }
+
+    /// After a whole feed (`scan` of it): the asked lines it has no entity of, none of their asked buses in it
     /// either (`want`'s line; a bus found there on another line makes its line unsure: `unsure`).
     static func absent(_ want: [Want], scan: Scan) -> Set<String> {
         var out = Set<String>()
@@ -225,7 +261,7 @@ enum TripLines {
         return out.subtracting(unsure(want, scan: scan))
     }
 
-    /// (iPhone) After a whole feed: the asked lines whose asked bus is in it on another route id (or none): the relay
+    /// After a whole feed: the asked lines whose asked bus is in it on another route id (or none): the relay
     /// can't answer for them, so their buses take the whole feed.
     static func unsure(_ want: [Want], scan: Scan) -> Set<String> {
         var out = Set<String>()
@@ -275,8 +311,8 @@ enum TripLines {
         case status(Int)            // the relay said no (-1: no answer, or its time limit passed)
         case notFeed                // a 200 that is not a feed (`wellFormed`)
         case old                    // a 200 older than the whole feed would be (`fresh`)
-        case notSeen                // (iPhone) an asked bus and its line not in the relay's answer (`answers`)
-        case unsure                 // (iPhone) ...and the whole feed has that bus under another line id
+        case notSeen                // an asked bus and its line not in the relay's answer (`answers`)
+        case unsure                 // ...and the whole feed has that bus under another line id
     }
 
     /// The field log's line for where the bus times came from: counts and reasons only (no line, trip or place).

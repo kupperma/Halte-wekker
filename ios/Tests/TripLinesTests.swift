@@ -1,7 +1,7 @@
 import XCTest
 
-/// A tiny protobuf writer for trip-update feeds (made-up ids and times only).
-private enum FeedPB {
+/// A tiny protobuf writer for trip-update feeds (made-up ids and times only; TripFeedTests uses it too).
+enum FeedPB {
     static func varint(_ v: UInt64) -> [UInt8] {
         var v = v, out: [UInt8] = []
         repeat {
@@ -88,7 +88,8 @@ final class TripLinesTests: XCTestCase {
         XCTAssertFalse(TripLines.useRelay(key: nil, pausedUntil: nil, now: t0))
     }
 
-    /// Today's relay has no such route: its fall-through answers a text page with a 200, which is not a feed.
+    /// Today's relay has no such route: its fall-through answers a text page with a 200, which is not a feed (the pause and
+    /// the whole feed in the same ask: TripFeedTests.test_oldRelayText_pausesAndTakesTheWholeFeed).
     func test_oldRelayTextIsNotAFeed() {
         XCTAssertFalse(TripLines.wellFormed(Data("Haltewekker relay is running.".utf8)))
         XCTAssertFalse(TripLines.wellFormed(Data()))
@@ -106,7 +107,36 @@ final class TripLinesTests: XCTestCase {
         XCTAssertTrue(TripLines.fresh(feedTs: t0, servedAt: t0 + 30, newestSeen: t0))
     }
 
-    // MARK: (iPhone) answers a bus as the whole feed would
+    /// (P4 review, iPhone host; Android `fetchNow`) When an ask fetches: a covered ask at its own wait, as before P4; an
+    /// ask the kept relay answer doesn't answer at once (unless a failure's back-off holds); a due ask waits for a fetch on
+    /// its way first, then decides again (TripFeedTests drives the flow).
+    func test_next() {
+        typealias N = TripLines.Next
+        XCTAssertEqual(TripLines.next(covered: true, failures: 0, since: 60, wait: 60, backoff: 60, inFlight: false), N.fetch)
+        XCTAssertEqual(TripLines.next(covered: true, failures: 0, since: 59, wait: 60, backoff: 60, inFlight: false), N.read)
+        XCTAssertEqual(TripLines.next(covered: true, failures: 0, since: 100, wait: 180, backoff: 60, inFlight: false), N.read,
+                       "the dock's pace")
+        XCTAssertEqual(TripLines.next(covered: false, failures: 0, since: 0, wait: 180, backoff: 60, inFlight: false), N.fetch,
+                       "a kept answer for other lines: at once")
+        XCTAssertEqual(TripLines.next(covered: false, failures: 1, since: 30, wait: 180, backoff: 60, inFlight: false), N.read,
+                       "a failure's back-off holds")
+        XCTAssertEqual(TripLines.next(covered: false, failures: 1, since: 60, wait: 180, backoff: 60, inFlight: false), N.fetch)
+        XCTAssertEqual(TripLines.next(covered: true, failures: 0, since: 60, wait: 60, backoff: 60, inFlight: true), N.join)
+        XCTAssertEqual(TripLines.next(covered: false, failures: 0, since: 0, wait: 60, backoff: 60, inFlight: true), N.join,
+                       "waits for the fetch on its way, then decides again")
+        XCTAssertEqual(TripLines.next(covered: false, failures: 2, since: 10, wait: 120, backoff: 120, inFlight: true), N.read)
+        XCTAssertEqual(TripLines.next(covered: true, failures: 0, since: 10, wait: 60, backoff: 60, inFlight: true), N.read,
+                       "the kept feed is new enough: no wait")
+        // a kept relay answer of the right line that lacks the bus, nor its line seen: at once (as Android's fetchNow)
+        let h = TripLines.Held(seen: ["7002"], trips: ["900002"])
+        let notThere: Bool = TripLines.answered(keptLines: "7001,7002", held: h, want: [TripLines.Want(trip: "900001", line: "7001")],
+                                                absent: [:], now: 0)
+        XCTAssertFalse(notThere)
+        XCTAssertEqual(TripLines.next(covered: notThere, failures: 0, since: 5, wait: 180, backoff: 60, inFlight: false), N.fetch)
+        XCTAssertTrue(TripLines.answered(keptLines: nil, held: nil, want: [TripLines.Want(trip: "900001", line: nil)], absent: [:], now: 0))
+    }
+
+    // MARK: (D29) answers a bus as the whole feed would
 
     func test_answers() {
         let h = TripLines.Held(seen: ["100001"], trips: ["9001"])
