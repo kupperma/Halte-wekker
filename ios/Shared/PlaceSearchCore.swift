@@ -40,8 +40,10 @@ enum PlaceSearchCore {
 
     static func fold(_ s: String) -> String {
         let t: String = s.replacingOccurrences(of: "\u{2019}", with: "'").replacingOccurrences(of: "\u{2018}", with: "'")
+        // (Berlin, 0.57.0) ß (and ẞ, lower-cased to it) as "ss": "Friedrichstrasse" finds Friedrichstraße; no Dutch name has
+        // one. docs/germany-vectors.json `fold`
         return t.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased()
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\u{00DF}", with: "ss")
     }
 
     private static let roman: [String: String] = ["i": "1", "ii": "2", "iii": "3", "iv": "4"]

@@ -575,8 +575,12 @@ final class LiveStore: ObservableObject {
         // leg, each shown as soon as it's in (stopped when you've switched to somewhere else before your trip is in)
         async let boards: Void = loadNearIfAny(from)
         async let panels: Void = loadPanelsIfDue(dir, key: key, force: force)
+        // (Berlin, 0.57.0, B12) in Germany: no automatic plan home or to school (a 7 h plan every minute or two, and a
+        // look for the ride you're on to there): the card's empty state; Plan by hand works, and so does a place you picked
+        let inGermany: Bool = custom == nil && Country.awayInGermany(lastSeen.map { GeoPoint(lat: $0.coordinate.latitude, lon: $0.coordinate.longitude) })
         let trips: [DoorTrip]
-        if let f = from {
+        if inGermany { onBoard = nil; onTheMove = false; trips = [] }
+        else if let f = from {
             plannedFrom = f
             // on a bus or train (moving, or moved in the last 3 minutes, e.g. standing at a station): carry on with it
             let to = destination(dir)
@@ -601,7 +605,7 @@ final class LiveStore: ObservableObject {
         // (0.40) And a new answer doesn't take away the trip you're heading for (`StickyTrips`): it stays until it has left.
         updateHeld()
         let onIt: Bool = heldTrip != nil && onBoard?.vehicle.tripId == heldTrip
-        next = Self.sticky(kept: next, answer: trips, held: heldTrip, onIt: onIt, now: Date())
+        next = inGermany ? [] : Self.sticky(kept: next, answer: trips, held: heldTrip, onIt: onIt, now: Date())
         updateHeld()
         if !trips.isEmpty {
             nextAsOf = nil; nextAt = Date()
@@ -613,9 +617,9 @@ final class LiveStore: ObservableObject {
                 Task { await NSStore.shared.enrich(rows) }
             }
         }
-        nextError = next.isEmpty && !onTheMove ? "No trips found right now. It tries again in a minute." : nil
+        nextError = next.isEmpty && !onTheMove && !inGermany ? "No trips found right now. It tries again in a minute." : nil
         if pick >= next.count { pick = 0 }
-        updated = trips.isEmpty ? Date().addingTimeInterval(-40) : Date()
+        updated = trips.isEmpty && !inGermany ? Date().addingTimeInterval(-40) : Date()
         // From anywhere: the stops around you instead of the lists for your two routes.
         await boards
         if anywhere, loadedFor == key { panelsUpdated = Date() }

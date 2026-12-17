@@ -1,5 +1,5 @@
 {
- "_about": "Haltewekker in Germany (Berlin build: Android 0.24.0, iOS 0.57.0). Which stops are plainly German (Country.german / inGermany / germanStation, beside Country.of, which is unchanged), the Dutch rules that drop there (check out, student OV, NS money back), NS positions and NS lookups never used for German legs and stops, the OVapi/NS downloads skipped when everything asked is German (LiveNeed), German U-/S-Bahn platforms grouped as one station, the alarm's time ring before the stop (iOS mirrors Android's WakeRules.backupAt for German wake stops), the Plan chart's room for long trips to or from Germany, the ride tabs' live-times words on German legs (liveWords) and the key that groups a German station's platforms (nearKey). Checked by Android GermanyTest and iOS GermanyTests. Stop ids are public feed ids; positions are public station positions; trip ids, dates and times are made up.",
+ "_about": "Haltewekker in Germany (Berlin build: Android 0.24.0, iOS 0.57.0). Which stops are plainly German (Country.german / inGermany / germanStation, beside Country.of, which is unchanged), the Dutch rules that drop there (check out, student OV, NS money back), NS positions and NS lookups never used for German legs and stops, the OVapi/NS downloads skipped when everything asked is German (LiveNeed), German U-/S-Bahn platforms grouped as one station, the alarm's time ring before the stop (iOS mirrors Android's WakeRules.backupAt for German wake stops), the Plan chart's room for long trips to or from Germany, the ride tabs' live-times words on German legs (liveWords), the key that groups a German station's platforms (nearKey) and place search's fold of ß (fold). Checked by Android GermanyTest and iOS GermanyTests. Stop ids are public feed ids; positions are public station positions; trip ids, dates and times are made up.",
  "outline": [
   [
    54.95,
@@ -1871,6 +1871,38 @@
    ],
    "want": "pl-Polish-Trains_140106",
    "why": "no DHID: its own id, as before"
+  }
+ ],
+ "fold": [
+  {
+   "text": "Friedrichstraße",
+   "want": "friedrichstrasse",
+   "why": "ß as ss: typing Friedrichstrasse finds it"
+  },
+  {
+   "text": "Friedrichstrasse",
+   "want": "friedrichstrasse",
+   "why": "as typed"
+  },
+  {
+   "text": "WARSCHAUER STRAẞE",
+   "want": "warschauer strasse",
+   "why": "the capital ẞ too"
+  },
+  {
+   "text": "S+U Schönhauser Allee (Berlin)",
+   "want": "s+u schonhauser allee (berlin)",
+   "why": "umlauts lose their marks, as before"
+  },
+  {
+   "text": "’s-Hertogenbosch",
+   "want": "'s-hertogenbosch",
+   "why": "a Dutch name: as before"
+  },
+  {
+   "text": " Utrecht Centraal ",
+   "want": "utrecht centraal",
+   "why": "as before"
   }
  ]
 }

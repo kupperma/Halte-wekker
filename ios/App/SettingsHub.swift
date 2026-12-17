@@ -1019,7 +1019,7 @@ private struct AdvancedSettingsRows: View {
         } header: { Text("About") } footer: {
             // (power P4, 3.1; D4, D21) what the relay learns from the bus times' ask (`TripLines`); Android says the same
             // (TRIP_LINES_NOTE). A paragraph of its own under the open data: the same footer style, no new colour
-            Text("Open data: trips by Transitous (© OpenStreetMap contributors and open transit data), bus positions and times by OVapi, trains by NS and, in Belgium, iRail (NMBS/SNCB open data), weather by Open-Meteo, NS station list by Rijden de Treinen (CC BY 4.0).\n\nBus times for a bus with no live time come through the app’s own relay, asked for only the lines you watch: it learns which lines, never your trip, your stop or where you are. When the relay doesn’t answer, the app asks OVapi for the whole country’s times itself.")
+            Text("Open data: trips by Transitous (© OpenStreetMap contributors and open transit data), bus positions and times by OVapi, trains by NS and, in Belgium, iRail (NMBS/SNCB open data), weather by Open-Meteo, NS station list by Rijden de Treinen (CC BY 4.0). Germany: trips and live times from Transitous.\n\nBus times for a bus with no live time come through the app’s own relay, asked for only the lines you watch: it learns which lines, never your trip, your stop or where you are. When the relay doesn’t answer, the app asks OVapi for the whole country’s times itself.")
         }
     }
 }

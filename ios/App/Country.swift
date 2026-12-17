@@ -168,6 +168,13 @@ extension Country {
         return StopRail.germanStation(id) != nil
     }
 
+    /// (Berlin, B12) You are in Germany (`here` plainly German): no automatic plans home or to school (a 7 h plan every
+    /// minute or two) and no last way home (it drops anything over 4 h). Plan by hand still works. Unknown: as before.
+    static func awayInGermany(_ here: GeoPoint?) -> Bool {
+        guard let h = here else { return false }
+        return german(id: "", lat: h.lat, lon: h.lon)
+    }
+
     /// Every stop plainly German (none: false). The mirror of `onlyBelgium`.
     static func onlyGermany(_ stops: [(id: String, lat: Double?, lon: Double?)]) -> Bool {
         !stops.isEmpty && stops.allSatisfy { german(id: $0.id, lat: $0.lat, lon: $0.lon) }

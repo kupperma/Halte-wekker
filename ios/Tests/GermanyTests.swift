@@ -339,4 +339,21 @@ final class GermanyTests: XCTestCase {
         XCTAssertFalse(SearchBias.usesHere(here: berlin, hereAge: -5))
         XCTAssertFalse(SearchBias.usesHere(here: utrecht, hereAge: 0))
     }
+
+    // MARK: B12 no home auto-plans or last way home in Germany, B15 ß in place search
+
+    /// You're in Germany only by a plainly German position; unknown, the Netherlands and Belgium: as before.
+    func test_awayInGermany() {
+        XCTAssertTrue(Country.awayInGermany(GeoPoint(lat: 52.5251, lon: 13.3694)))        // Berlin Hbf
+        XCTAssertFalse(Country.awayInGermany(nil))
+        XCTAssertFalse(Country.awayInGermany(GeoPoint(lat: 52.0894, lon: 5.1101)))        // Utrecht Centraal
+        XCTAssertFalse(Country.awayInGermany(GeoPoint(lat: 50.8454, lon: 4.3571)))        // Brussel-Centraal
+        XCTAssertFalse(Country.awayInGermany(GeoPoint(lat: 53.1844, lon: 7.19937)))       // Bad Nieuweschans
+    }
+
+    func test_fold() throws {
+        for c in try cases("fold") {
+            XCTAssertEqual(PlaceSearchCore.fold(s(c, "text")), s(c, "want"), s(c, "why"))
+        }
+    }
 }
