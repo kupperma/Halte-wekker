@@ -497,6 +497,7 @@ struct RideTabsSection<Current: View>: View {
         let ownEnd: (name: String, at: Date?)? = cur ? trip.ownEnd : nil
         let ownTo: String? = ownEnd?.name
         var l = RideTabs.LegIn(train: train, line: line, name: name, from: leg.from.short, to: ownTo ?? leg.to.short)
+        l.german = Country.onlyGermany([leg.from.liveStop, leg.to.liveStop])     // (0.57.0) "live times", not NS's
         l.walkBefore = k == 0 ? 0 : (rideFor(k)?.walkBefore ?? 0)
         l.depPlatform = p?.platform
         let r: Ride? = rideFor(k)

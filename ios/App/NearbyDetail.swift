@@ -81,7 +81,13 @@ struct NearbyDetailSheet: View {
         .task(id: stopId) { await store.more(stopId) }
         .onAppear { follow() }
         .onChange(of: deps.map(\.first.tripId)) { _, _ in follow() }
-        .realPositions(true, trains: line.anyTrain)
+        .realPositions(!feedsSkip, trains: line.anyTrain && !feedsSkip)
+    }
+
+    /// (0.57.0) A German stop with German rides only (`LiveNeed.skipFeeds`): OVapi's and NS's feeds have nothing of them.
+    private var feedsSkip: Bool {
+        LiveNeed.skipFeeds(place: store.way(stopId)?.group.point,
+                           trips: deps.map { LiveNeed.Trip(tripId: $0.first.tripId, stops: $0.first.liveStops) })
     }
 
     private func follow() {

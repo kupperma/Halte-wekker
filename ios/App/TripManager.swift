@@ -2336,6 +2336,23 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                                                                      trigger: UNTimeIntervalNotificationTrigger(timeInterval: wait + 15, repeats: false))) { _ in }
     }
 
+    // MARK: (0.57.0, Berlin) OVapi's and NS's downloads in Germany
+
+    /// Where you are for the live-feed rules: your last fix.
+    private var feedsHere: GeoPoint? { lastFix.map { GeoPoint($0.coordinate) } }
+
+    /// OVapi's and NS's downloads would be for nothing on this look (`LiveNeed.skipFeeds`): where you are is plainly
+    /// German and so is this leg (its from and to, not an OpenOV trip). Then no hold on the feeds, no fetch and no train
+    /// numbers asked; one thing Dutch or unknown keeps today's handling (a German leg has no vehicle in either feed).
+    private var feedsSkip: Bool {
+        var trips: [LiveNeed.Trip] = []
+        if let l = leg {
+            let id: String = vehicle?.tripId ?? plannedRide(index)?.tripId ?? ""
+            trips.append(LiveNeed.Trip(tripId: id, stops: [l.from.liveStop, l.to.liveStop]))
+        }
+        return LiveNeed.skipFeeds(place: feedsHere, trips: trips)
+    }
+
     // MARK: (0.57.0, Berlin) the time ring before a German stop
 
     /// Its notification's identifier: taken off wherever the backup's is, and with it when the alarm is stopped.
@@ -2866,7 +2883,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         }
         let gpsLook = Self.gpsPlaces.contains(place)
         // (looking for the one you're on: the positions are fetched from now on, so the next looks have them)
-        if gpsLook { RealPositionsStore.shared.matcherLooks(trains: mode == .train) }
+        if gpsLook, !feedsSkip { RealPositionsStore.shared.matcherLooks(trains: mode == .train) }
         let spread = VehicleMatch.spread(recentFixes)
         let enough = spread.fixes >= VehicleMatch.minFixes && spread.span >= VehicleMatch.minSpan
         let laneTry = !enough && Self.fastLanePlaces.contains(place) && spread.fixes >= MatchRules.fastFixes
@@ -2902,7 +2919,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let pre = CandidatePrefilter.filter(tracks, you: youNow, planned: planned) { Self.prefilterCandidate($0, now: Date()) }
         tracks = pre.kept
         // each one with its own fresh GPS fix, when the open data has one
-        if gpsLook { tracks = await RealPositionsStore.shared.forMatcher(tracks) }
+        if gpsLook { tracks = await RealPositionsStore.shared.forMatcher(tracks, skip: feedsSkip, here: feedsHere) }
         let post = CandidatePrefilter.filter(tracks, you: youNow, planned: planned) { Self.prefilterCandidate($0, now: Date()) }
         tracks = post.kept
         notePrefilter(place, dropped: pre.dropped + post.dropped, of: asked)
@@ -2986,8 +3003,11 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         guard RealPositionsStore.enabled else { return nothing("ns 0 (real positions off)", "ovapi 0 (real positions off)", "transitous -") }
         if ProcessInfo.processInfo.isLowPowerModeEnabled { return nothing("ns 0 (low power mode)", "ovapi 0 (low power mode)", "transitous -") }
         let trains: Bool = mode.map { $0 == .train } ?? true
-        store.matcherLooks(trains: trains, now: now)
-        await store.refresh(trains: trains, ifOlderThan: 30, now: now)
+        let skip: Bool = feedsSkip                        // (0.57.0) in Germany: nothing of yours in them
+        if !skip {
+            store.matcherLooks(trains: trains, now: now)
+            await store.refresh(trains: trains, ifOlderThan: 30, now: now)
+        }
         BatteryLog.shared.check()
         let here = CLLocationCoordinate2D(latitude: you.point.lat, longitude: you.point.lon)
         let urgentAsk: Bool = going || isRiding
@@ -3014,7 +3034,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         var nearBy: [String: Double] = [:]
         for t in tracks { nearBy[t.tripId] = near(t) }
         tracks.sort { (nearBy[$0.tripId] ?? .infinity) < (nearBy[$1.tripId] ?? .infinity) }
-        tracks = await store.forMatcher(tracks, now: Date())
+        tracks = await store.forMatcher(tracks, skip: skip, here: feedsHere, now: Date())
         var ns: [MovingWith.Vehicle] = [], ov: [MovingWith.Vehicle] = []
         var nsNone: Int = 0, ovNone: Int = 0
         for t in tracks {
@@ -3776,7 +3796,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 tracks.append(k)
             }
         }
-        tracks = await RealPositionsStore.shared.forMatcher(tracks)
+        tracks = await RealPositionsStore.shared.forMatcher(tracks, skip: feedsSkip, here: feedsHere)
         let judged = VehicleMatch.judgeAll(recentFixes, tracks, strictTimes: false)
         let here2 = lastFix ?? here
         var rows = RidePick.gather(here: GeoPoint(here2.coordinate), now: Date(), tracks: tracks, judged: judged,
@@ -3963,8 +3983,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         if let r = road, let plain = VehicleTrack(tripId: v.tripId, line: v.line, isTrain: v.isTrain, trip: r.trip.noCatchUp(asOf: r.at, isTrain: v.isTrain)) {
             RealPositionsStore.shared.learn(v.tripId, trip: r.trip)
             // (only looking, on its road: the positions at most every 2 minutes, no hold on the feed: 0.20.7)
-            await RealPositionsStore.shared.refresh(trains: v.isTrain, ifOlderThan: FeedPolicy.confirmedEvery)
-            let tracks = await RealPositionsStore.shared.forMatcher([plain], hold: false)
+            let skip: Bool = feedsSkip                    // (0.57.0) none in Germany
+            if !skip { await RealPositionsStore.shared.refresh(trains: v.isTrain, ifOlderThan: FeedPolicy.confirmedEvery) }
+            let tracks = await RealPositionsStore.shared.forMatcher([plain], hold: false, skip: skip, here: feedsHere)
             judged = VehicleMatch.judgeAll(recentFixes, tracks, strictTimes: false)
             BatteryLog.shared.check()
         }
@@ -4702,7 +4723,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         // is still coming; near its time the positions are fetched for it
         let atChange: Bool = phase == .transfer
         let toGo: TimeInterval = planned.departure.timeIntervalSince(now)
-        if atChange, toGo < 5 * 60, toGo > -20 * 60 { RealPositionsStore.shared.matcherLooks(trains: planned.isTrain) }
+        if atChange, toGo < 5 * 60, toGo > -20 * 60, !feedsSkip { RealPositionsStore.shared.matcherLooks(trains: planned.isTrain) }
         // 0.42.3 (`MissCall`): at the change also whether its time is a live one and how near its stop you are; on the
         // way whether the ride you're on has fresh data; a miss told only once it held a minute; the one instead from
         // the change, never the ride you're on
@@ -5052,11 +5073,12 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private func sameBusByJudging(_ v: Vehicle, trip t: LiveTrip, leg: Leg, last: CLLocation, limit: Double, now: Date) async {
         let feed = RealPositionsStore.shared
         feed.learn(v.tripId, trip: t)
-        await feed.refresh(trains: v.isTrain, ifOlderThan: FeedPolicy.confirmedEvery)
+        let skip: Bool = feedsSkip                        // (0.57.0) in Germany: nothing of yours in OVapi's or NS's feed
+        if !skip { await feed.refresh(trains: v.isTrain, ifOlderThan: FeedPolicy.confirmedEvery) }
         guard vehicle == v, cands.isEmpty else { return }
         let plain = VehicleTrack(tripId: v.tripId, line: v.line, isTrain: v.isTrain, trip: t)
         var track = plain
-        if let k = plain { track = await feed.forMatcher([k], hold: false).first }
+        if let k = plain { track = await feed.forMatcher([k], hold: false, skip: skip, here: feedsHere).first }
         guard vehicle == v, cands.isEmpty else { return }
         BatteryLog.shared.check()
         var judged = track.map { VehicleMatch.judgeAll(recentFixes, [$0], strictTimes: false) } ?? []
@@ -5066,7 +5088,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         var verdict = VehicleMatch.verdict(judged.first?.result, offRoad: away)
         var mine = judged.first
         var byGPS = VehicleMatch.gpsKeeps(mine?.evidence, isTrain: v.isTrain)
-        if FeedPolicy.fetchOnDoubt(verdict, farLooks: farLooks, keptByGPS: byGPS), let k = plain,
+        if FeedPolicy.fetchOnDoubt(verdict, farLooks: farLooks, keptByGPS: byGPS), !skip, let k = plain,
            await feed.refresh(trains: v.isTrain, ifOlderThan: FeedPolicy.doubtFresh) {
             guard vehicle == v, cands.isEmpty else { return }
             track = await feed.forMatcher([k], hold: false).first
@@ -5278,7 +5300,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                                           trip: $0.noCatchUp(asOf: c.fetched, isTrain: c.vehicle.isTrain)) }
         }
         // (each with its own fresh GPS fix, when the open data has one)
-        let tracks = await RealPositionsStore.shared.forMatcher(plain)
+        let tracks = await RealPositionsStore.shared.forMatcher(plain, skip: feedsSkip, here: feedsHere)
         guard list.map(\.vehicle.tripId) == cands.map(\.vehicle.tripId), phase == .sleeping || phase == .awake else { return }
         BatteryLog.shared.check()
         let judgedAll = VehicleMatch.judgeAll(recentFixes, tracks, strictTimes: false)
@@ -5408,7 +5430,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         var anyKind = false
         if route?.custom != nil, let road = roadOf, road.tripId == v.tripId,
            let plain = VehicleTrack(tripId: v.tripId, line: v.line, isTrain: v.isTrain, trip: road.trip.noCatchUp(asOf: road.at, isTrain: v.isTrain)),
-           let mine = await RealPositionsStore.shared.forMatcher([plain]).first,
+           let mine = await RealPositionsStore.shared.forMatcher([plain], skip: feedsSkip, here: feedsHere).first,
            case .failure(let why)? = VehicleMatch.judgeAll(recentFixes, [mine], strictTimes: false).first?.result {
             anyKind = VehicleMatch.otherKindPossible(why)
         }
@@ -5438,7 +5460,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             found[c.id] = Vehicle(tripId: c.id, line: line, isTrain: c.train)
         }
         // (each with its own fresh GPS fix, when the open data has one)
-        tracks = await RealPositionsStore.shared.forMatcher(tracks)
+        tracks = await RealPositionsStore.shared.forMatcher(tracks, skip: feedsSkip, here: feedsHere)
         let judged = VehicleMatch.judgeAll(recentFixes, tracks, strictTimes: false)
         // 0.39.1: what their own GPS said here goes into the choice that follows (one that fitted a moment ago isn't
         // dropped as "the only one left", and wins when the one shown is far by its own GPS)
@@ -5784,7 +5806,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             if otherAtStop != nil { otherAtStop = nil }
             return
         }
-        RealPositionsStore.shared.matcherLooks(trains: false)     // (the buses' own positions, while it may matter)
+        if !feedsSkip { RealPositionsStore.shared.matcherLooks(trains: false) }     // (the buses' own positions, while it may matter)
         guard !otherLooking else { return }
         otherLooking = true
         let key: String = l.from.key

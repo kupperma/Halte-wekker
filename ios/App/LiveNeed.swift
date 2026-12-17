@@ -19,6 +19,9 @@ enum LiveNeed {
         init(tripId: String, stops: [Stop]) { self.tripId = tripId; self.stops = stops }
     }
 
+    /// A stop known only by where it is (a place, a map segment's next stop, your position).
+    static func at(id: String = "", lat: Double, lon: Double) -> Stop { (id: id, lat: lat, lon: lon) }
+
     /// NS's train positions may be put on this trip: not a Belgian trip (as before), and not a leg whose stops are all
     /// plainly German.
     static func nsEligible(_ tripId: String, stops: [Stop]) -> Bool {

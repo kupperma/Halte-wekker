@@ -631,7 +631,11 @@ final class GoStore: ObservableObject {
         if StandingWith.fetchDue(departures: soon.map { $0.first.departure.timeIntervalSince1970 }, now: now.timeIntervalSince1970,
                                  lastFetch: standFetched?.timeIntervalSince1970) {
             standFetched = now
-            RealPositionsStore.shared.matcherLooks(trains: soon.contains { $0.first.isTrain }, now: now)
+            // (0.57.0) not in Germany for German rides only: nothing of theirs in OVapi's or NS's feed
+            let trips: [LiveNeed.Trip] = soon.map { LiveNeed.Trip(tripId: $0.first.tripId, stops: $0.first.liveStops) }
+            if !LiveNeed.skipFeeds(place: GeoPoint(me.coordinate), trips: trips) {
+                RealPositionsStore.shared.matcherLooks(trains: soon.contains { $0.first.isTrain }, now: now)
+            }
         }
         let you = GeoPoint(lat: me.coordinate.latitude, lon: me.coordinate.longitude)
         // the one it's been with, else the nearest by its fix
@@ -2716,8 +2720,15 @@ struct GoMap: View {
             fit(Date(), animated: true, toStop: true)
             lastFit = nil
         }
-        .realPositions(ride.map { RealPositions.key($0.tripId) != nil || $0.isTrain } ?? false, trains: ride?.isTrain ?? false)
+        .realPositions((ride.map { RealPositions.key($0.tripId) != nil || $0.isTrain } ?? false) && !rideFeedsSkip,
+                       trains: (ride?.isTrain ?? false) && !rideFeedsSkip)
         .task(id: ride?.tripId ?? "") { await run() }
+    }
+
+    /// (0.57.0) A German ride (`LiveNeed.skipFeeds`): OVapi's and NS's feeds have nothing of it.
+    private var rideFeedsSkip: Bool {
+        guard let r = ride else { return false }
+        return LiveNeed.skipFeeds(place: nil, trips: [LiveNeed.Trip(tripId: r.tripId, stops: r.liveStops)])
     }
 
     private var stop: CLLocationCoordinate2D? {
@@ -2820,7 +2831,7 @@ struct GoMap: View {
             // within a minute of yours: on a busy line the stop before yours leaves in the same minute.
             let first: Date? = t.departure(0)
             let here: Bool = m == 0
-            why = store.liveReason(for: r.tripId, isTrain: r.isTrain, firstDeparture: first, startsHere: here, now: now)
+            why = store.liveReason(for: r.tripId, isTrain: r.isTrain, firstDeparture: first, startsHere: here, stops: r.liveStops, now: now)
         }
         store.noteReason(why, tripId: r.tripId, line: r.line, isTrain: r.isTrain)
         return why?.text(train: r.isTrain)

@@ -279,7 +279,15 @@ final class LiveStore: ObservableObject {
         let one = Fix(f)
         // (a late bus by its times without catching up: its live times have it make its delay up within a few stops)
         let plain = VehicleTrack.group(Transit.noCatchUp(segs, asOf: now).map { MapPiece($0) })
-        let tracks = await RealPositionsStore.shared.forMatcher(plain)
+        // (0.57.0) in Germany, with every piece around you German: no OVapi or NS download for this look
+        let you = GeoPoint(f.coordinate)
+        let segTrips: [LiveNeed.Trip] = segs.map { s in
+            var st: [LiveNeed.Stop] = []
+            if let a = s.toLat, let o = s.toLon { st.append(LiveNeed.at(lat: a, lon: o)) }
+            else if let p = s.path.last { st.append(LiveNeed.at(lat: p.latitude, lon: p.longitude)) }
+            return LiveNeed.Trip(tripId: s.tripId, stops: st)
+        }
+        let tracks = await RealPositionsStore.shared.forMatcher(plain, skip: LiveNeed.skipFeeds(place: you, trips: segTrips), here: you)
         BatteryLog.shared.check()
         let history = read()                // (read once the vehicles near you are in)
         let judged: [Judgement]

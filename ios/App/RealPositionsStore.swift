@@ -155,10 +155,13 @@ final class RealPositionsStore: ObservableObject {
     /// (0.54.16) Why a trip you wait for has no live position (`LiveReason`): asked only while it isn't drawn by its GPS.
     /// `firstDeparture`: when it leaves its first stop (live, else as planned).
     /// `startsHere` (0.54.22): its first stop is your stop ("Starts here · live once it leaves").
-    func liveReason(for tripId: String, isTrain: Bool, firstDeparture: Date?, startsHere: Bool = false, now: Date = Date()) -> LiveReason {
+    /// (0.57.0) `stops`: its stops as far as known (its board's or pin's own stop at least): a German one's train is in no
+    /// feed ("Not a GPS train", never "No GPS from this train"); none known: as before.
+    func liveReason(for tripId: String, isTrain: Bool, firstDeparture: Date?, startsHere: Bool = false, stops: [LiveNeed.Stop] = [],
+                    now: Date = Date()) -> LiveReason {
         let on: Bool = Self.enabled && !ProcessInfo.processInfo.isLowPowerModeEnabled
         let rail: Bool = isTrain && RealPositions.key(tripId) == nil
-        let inFeed: Bool = RealPositions.key(tripId) != nil || (isTrain && !Country.belgianTrip(tripId))
+        let inFeed: Bool = LiveNeed.inFeed(tripId, isTrain: isTrain, stops: stops)
         let f: Feed = rail ? trains : buses
         let feedAge: TimeInterval? = rail ? nil : busFeedAt.map { now.timeIntervalSince($0) }
         var x = LiveReason.Input(on: on, inFeed: inFeed, failures: f.failures, lastOKAge: f.lastOK.map { now.timeIntervalSince($0) },
@@ -198,6 +201,9 @@ final class RealPositionsStore: ObservableObject {
         // (0.42.17) a Belgian train (SNCB's feed): NS's positions aren't its own, even with the same number
         guard !Country.belgianTrip(tripId) else { return }
         guard let t = trip, RealPositions.isRail(mode: t.mode), let n = RealPositions.trainNumber(t.num) else { return }
+        // (0.57.0) a German train (its first and last stop plainly German): an S-Bahn's or DB's number may be an NS
+        // train's, whose Dutch position would be put on it (`LiveNeed.nsEligible`)
+        guard LiveNeed.nsEligible(tripId, stops: t.endStops) else { return }
         if numbers.count > 500 { numbers = [:] }
         numbers[tripId] = n
     }
@@ -206,13 +212,17 @@ final class RealPositionsStore: ObservableObject {
     /// one with a fresh fix of its own gets it (`VehicleTrack.gps`). A train whose number it doesn't know yet is asked
     /// for it (its trip, which the app keeps; 4 at most a look, and only once NS's positions are in).
     /// `hold`: keep the positions coming for the next minute and a quarter (not for a confirmed ride's own look: 0.20.7).
-    func forMatcher(_ tracks: [VehicleTrack], hold: Bool = true, now: Date = Date()) async -> [VehicleTrack] {
+    /// (0.57.0) `skip`: OVapi's and NS's downloads would be for nothing (`LiveNeed.skipFeeds`, the caller knows what it
+    /// looks at): no hold on the feeds and no train numbers asked; the fixes already in are still given. `here`: where
+    /// you are; in Germany no train number is asked (`LiveNeed.nsEligible`).
+    func forMatcher(_ tracks: [VehicleTrack], hold: Bool = true, skip: Bool = false, here: GeoPoint? = nil, now: Date = Date()) async -> [VehicleTrack] {
         guard Self.enabled else { return tracks }
         let anyTrain = tracks.contains(where: \.isTrain)
-        if hold { matcherLooks(trains: anyTrain, now: now) }
-        if anyTrain, !trainFixes.isEmpty {
+        if hold, !skip { matcherLooks(trains: anyTrain, now: now) }
+        let hereStops: [LiveNeed.Stop] = here.map { [LiveNeed.at(lat: $0.lat, lon: $0.lon)] } ?? []
+        if anyTrain, !skip, !trainFixes.isEmpty {
             let ask = Array(tracks.filter { t in
-                t.isTrain && !Country.belgianTrip(t.tripId) && numbers[t.tripId] == nil && (noNumber[t.tripId].map { now.timeIntervalSince($0) > 600 } ?? true)
+                t.isTrain && LiveNeed.nsEligible(t.tripId, stops: hereStops) && numbers[t.tripId] == nil && (noNumber[t.tripId].map { now.timeIntervalSince($0) > 600 } ?? true)
             }.map(\.tripId).prefix(4))
             if !ask.isEmpty {
                 let jobs: [@Sendable () async -> Int?] = ask.map { id in
@@ -412,6 +422,28 @@ private struct RealPositionsDemand: ViewModifier {
             .onChange(of: on) { _, v in RealPositionsStore.shared.need(token, v, trains: trains) }
             .onChange(of: trains) { _, v in RealPositionsStore.shared.need(token, on, trains: v) }
             .onDisappear { RealPositionsStore.shared.need(token, false) }
+    }
+}
+
+extension Ride {
+    /// (0.57.0) Its stops as the live-feed rules take them (`LiveNeed`): where it leaves (its id, and where it is when
+    /// known) and where you get off (where it is). Neither known: none.
+    var liveStops: [LiveNeed.Stop] {
+        var out: [LiveNeed.Stop] = []
+        if !fromId.isEmpty || fromLat != nil { out.append((id: fromId, lat: fromLat, lon: fromLon)) }
+        if let la = toLat, let lo = toLon { out.append(LiveNeed.at(lat: la, lon: lo)) }
+        return out
+    }
+}
+
+extension LiveTrip {
+    /// (0.57.0) Its first and last stop as the live-feed rules take them (`LiveNeed`).
+    var endStops: [LiveNeed.Stop] {
+        var out: [LiveNeed.Stop] = []
+        for s in [stops.first, stops.count > 1 ? stops.last : nil] {
+            if let s { out.append(LiveNeed.at(id: s.stopId, lat: s.coordinate.latitude, lon: s.coordinate.longitude)) }
+        }
+        return out
     }
 }
 

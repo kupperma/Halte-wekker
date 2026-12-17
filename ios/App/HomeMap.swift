@@ -796,7 +796,7 @@ struct NewHome: View {
             appliedInsets = freeInsets
         }
         // their GPS positions while they're drawn (0.20.2); NS's too while the one you wait for or ride is a train (0.40.3)
-        .realPositions(followV, trains: followV && trainDrawn)
+        .realPositions(followV && !feedsSkip, trains: followV && trainDrawn && !feedsSkip)
         // (0.40.3) the one you wait for, by its whole trip (0.54.15: the dock's at any zoom)
         .task(id: followV ? focus?.tripId : nil) { await vehicles.follow(followV ? focus?.tripId : nil) }
         // (0.52.4) the walk to the dock trip's stop, while the sheet shows it
@@ -812,7 +812,8 @@ struct NewHome: View {
         // (0.54.22) it starts at your stop: by its whole trip, else its first departure is the one you take here
         var here: Bool = vehicles.startsAt(r.tripId, stop: dockStop)
         if !here, let f = first { here = abs(f.timeIntervalSince(r.departure)) < 60 }
-        let why: LiveReason? = live ? nil : store.liveReason(for: r.tripId, isTrain: r.isTrain, firstDeparture: first, startsHere: here, now: now)
+        let why: LiveReason? = live ? nil : store.liveReason(for: r.tripId, isTrain: r.isTrain, firstDeparture: first, startsHere: here,
+                                                             stops: r.liveStops, now: now)
         store.noteReason(why, tripId: r.tripId, line: r.line, isTrain: r.isTrain)
         return why?.text(train: r.isTrain)
     }
@@ -872,6 +873,15 @@ struct NewHome: View {
 
     /// The bus you're waiting for (0.40.1): your next trip's first ride while no trip runs, and its stop (when known),
     /// drawn where its GPS and its live times together put it (`GPSPlacer.fused`).
+    /// (0.57.0) The one you wait for is German, at a German stop (`LiveNeed.skipFeeds`): OVapi's and NS's feeds have
+    /// nothing of it. Nothing waited for: as before.
+    private var feedsSkip: Bool {
+        guard let w = waitingFor else { return false }
+        let at: GeoPoint? = w.stop.map { GeoPoint(lat: $0.latitude, lon: $0.longitude) }
+        let st: [LiveNeed.Stop] = at.map { [LiveNeed.at(lat: $0.lat, lon: $0.lon)] } ?? []
+        return LiveNeed.skipFeeds(place: at, trips: [LiveNeed.Trip(tripId: w.tripId, stops: st)])
+    }
+
     private var waitingFor: (tripId: String, stop: CLLocationCoordinate2D?)? {
         // (0.52.4) the trip in the dock first: the one it watches is the one drawn
         if let d = dockRide {

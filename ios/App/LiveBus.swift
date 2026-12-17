@@ -157,12 +157,18 @@ struct LiveBusSheet: View {
             .navigationTitle("\(target.rail ? "" : "Bus ")\(target.line) live")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { if !embedded { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } } }
-            .realPositions(RealPositions.key(target.tripId) != nil || target.rail, trains: target.rail)
+            .realPositions((RealPositions.key(target.tripId) != nil || target.rail) && !feedsSkip, trains: target.rail && !feedsSkip)
             // (power P2, 1.4) only while it can be seen: back on screen it looks at once (`ScreenPace`)
             .task(id: ScreenPace.shown(active: scene == .active)) {
                 guard ScreenPace.runs(.display, shown: ScreenPace.shown(active: scene == .active)) else { return }
                 await run()
             }
+    }
+
+    /// (0.57.0) A German trip (its first and last stop plainly German, `LiveNeed.skipFeeds`): OVapi's and NS's feeds
+    /// have nothing of it. Its trip not in yet: as before.
+    private var feedsSkip: Bool {
+        LiveNeed.skipFeeds(place: nil, trips: [LiveNeed.Trip(tripId: target.tripId, stops: trip?.endStops ?? [])])
     }
 
     /// Its colour on the map: its mode's.
