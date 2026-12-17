@@ -123,6 +123,7 @@ fun LiveMap(
         MapLibre.getInstance(context)
         MapView(context).apply {
             onCreate(null)
+            setMaximumFps(nl.haltewekker.core.CalmMotion.MAP_FPS)     // (0.23.2, power P3 2.8) a glide at 30 fps
             getMapAsync { m ->
                 m.uiSettings.isRotateGesturesEnabled = false
                 m.uiSettings.isTiltGesturesEnabled = false

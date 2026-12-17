@@ -1,10 +1,6 @@
 package nl.haltewekker.ui.ds
 
 import android.view.accessibility.AccessibilityManager
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,7 +27,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -49,6 +44,7 @@ import kotlinx.coroutines.delay
 import nl.haltewekker.ui.theme.DS
 import nl.haltewekker.ui.theme.DSType
 import nl.haltewekker.ui.theme.HWTokens
+import androidx.compose.ui.graphics.graphicsLayer
 
 /** EmptyState(icon, title, text, action): nothing here yet, and the one thing to do about it. */
 @Composable
@@ -68,9 +64,16 @@ fun DS.EmptyState(title: String, modifier: Modifier = Modifier, icon: String = "
 @Composable
 fun DS.SkeletonRow() {
     val c = this.t
-    val pulse = rememberInfiniteTransition(label = "skeleton")
-    val a by pulse.animateFloat(1f, 0.55f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "dim")
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).alpha(a), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // (0.23.2, power P3 2.8, D3) three pulses, then a still grey row (`CalmMotion`); none with animations off; in the draw
+    // layer only
+    val reduce = nl.haltewekker.ui.screens.reduceMotion()
+    val a = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
+    androidx.compose.runtime.LaunchedEffect(reduce) {
+        a.snapTo(1f)
+        if (reduce) return@LaunchedEffect
+        repeat(nl.haltewekker.core.CalmMotion.SKELETON_PULSES) { a.animateTo(0.55f, tween(900)); a.animateTo(1f, tween(900)) }
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).graphicsLayer { alpha = a.value }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(38.dp).height(18.dp).clip(RoundedCornerShape(pillRadius)).background(c.surface3))
         Box(Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(4.dp)).background(c.surface3))
         Box(Modifier.width(46.dp).height(14.dp).clip(RoundedCornerShape(4.dp)).background(c.surface3))

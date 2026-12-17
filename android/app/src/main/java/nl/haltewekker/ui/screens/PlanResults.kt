@@ -6,12 +6,8 @@ import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateTo
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.animation.core.calculateTargetValue
@@ -497,8 +493,14 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
                 val later = viewT >= start
                 val glowL by animateFloatAsState(if (dragged && viewT < start - 60) 1f else 0f, tween(150), label = "early")
                 val glowR by animateFloatAsState(if (dragged && viewT > start + 60) 1f else 0f, tween(150), label = "late")
-                val pulse = if (reduce) 1f else rememberInfiniteTransition(label = "sk").animateFloat(0.5f, 1f,
-                    infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "skp").value
+                // (0.23.2, power P3 2.8, D3) the loading bars pulse three times while more loads, then stay (`CalmMotion`); before,
+                // the pulse ran (and drew the chart again) every frame the chart was up, loading or not
+                val pulseA = remember { androidx.compose.animation.core.Animatable(1f) }
+                LaunchedEffect(loadingMore, reduce) {
+                    pulseA.snapTo(1f)
+                    if (reduce || !loadingMore) return@LaunchedEffect
+                    repeat(nl.haltewekker.core.CalmMotion.SKELETON_PULSES) { pulseA.animateTo(0.5f, tween(800)); pulseA.animateTo(1f, tween(800)) }
+                }
                 val pickIdx = rows.indexOfFirst { it.id == pickId }
 
                 // the window: one adjustable element (TalkBack scroll actions step half an hour), Earlier/Later/Take
@@ -612,7 +614,7 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
                                 for (i in rows.size until ResultsChart.MAX_ROWS) {
                                     val sx = x(max(start, until)) + 8.dp.toPx() + (i % 2) * 24.dp.toPx()
                                     drawRoundRect(ResultsInk.skeleton, Offset(sx, top + i * rh + 8.dp.toPx()), Size(64.dp.toPx(), 28.dp.toPx()),
-                                        CornerRadius(6.dp.toPx()), alpha = pulse)
+                                        CornerRadius(6.dp.toPx()), alpha = pulseA.value)
                                 }
                             }
                         }

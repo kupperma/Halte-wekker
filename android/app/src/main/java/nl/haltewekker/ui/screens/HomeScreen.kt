@@ -186,11 +186,12 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             launch { while (true) { model.refreshFocus(settings.realPositions); delay(10_000) } }
             launch { while (true) { model.stepFocus(settings.realPositions, settings.busPosition == "estimated"); delay(1_000) } }
             launch { while (true) { now = Iso.now(); model.refreshBoard(); model.refreshNext(); delay(20_000) } }
+            // (0.23.2, power P3 2.8, and-ui-L9) the dots move on every 5 s (P2: 3 s), asked every 30 s as before (`CalmMotion`)
             launch {
                 var k = 0
                 while (true) {
-                    if (k % 10 == 0) model.refreshVehicles(settings.realPositions) else model.moveOn()
-                    k++; delay(3_000)
+                    if (nl.haltewekker.core.CalmMotion.asks(k)) model.refreshVehicles(settings.realPositions) else model.moveOn()
+                    k++; delay((nl.haltewekker.core.CalmMotion.MOVE_ON_EVERY * 1000).toLong())
                 }
             }
         }

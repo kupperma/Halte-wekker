@@ -2,13 +2,9 @@ package nl.haltewekker.ui
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
@@ -231,12 +227,25 @@ private fun DockLineRow(leave: Double, end: Double, endTime: String, now: Double
     val labelH = (11f * fontScale * 1.3f).dp
     val dep0 = chips.firstOrNull()?.ride?.departure ?: leave
     val wk = walkNow ?: DockLine.Walk(DockLine.walked(now, leave, dep0), now < leave, false)
-    val loop = rememberInfiniteTransition(label = "walker")
-    // the step bob only while walking; ready (before you leave): a soft ring breathes out from the walker
-    val bobV = loop.animateFloat(0f, -3f, infiniteRepeatable(tween(300, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bob").value
-    val breathV = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearOutSlowInEasing), RepeatMode.Restart), label = "ready").value
-    val bob = if (reduce || wk.ready || wk.waiting) 0f else bobV
-    val breath = if (reduce) 0f else breathV
+    // the step bob only while walking; ready (before you leave): a soft ring breathes out from the walker. (0.23.2, power
+    // P3 2.8, D3) a few steps or two breaths when it shows or its state changes, then still (`CalmMotion`); read only in
+    // the draw layer (`graphicsLayer`), so the row (and its text measuring) isn't composed again each frame
+    val walking = !(wk.ready || wk.waiting)
+    val bob = remember { Animatable(0f) }
+    val breath = remember { Animatable(0f) }
+    LaunchedEffect(walking, reduce) {
+        bob.snapTo(0f)
+        if (reduce || !walking) return@LaunchedEffect
+        repeat(nl.haltewekker.core.CalmMotion.BOB_STEPS) {
+            bob.animateTo(-3f, tween(300, easing = FastOutSlowInEasing)); bob.animateTo(0f, tween(300, easing = FastOutSlowInEasing))
+        }
+    }
+    LaunchedEffect(walking, reduce) {
+        breath.snapTo(0f)
+        if (reduce || walking) return@LaunchedEffect
+        repeat(nl.haltewekker.core.CalmMotion.BREATHS) { breath.snapTo(0f); breath.animateTo(1f, tween(1600, easing = LinearOutSlowInEasing)) }
+        breath.snapTo(0f)                       // a still ring, as with animations off
+    }
     Column(modifier.padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val width = maxWidth.value.toDouble()
@@ -275,12 +284,12 @@ private fun DockLineRow(leave: Double, end: Double, endTime: String, now: Double
                     val x by animateFloatAsState(wx.toFloat(), if (reduce) tween(0) else tween(800, easing = ease), label = "walker")
                     if (wk.ready || wk.waiting) {
                         // (0.21.1) ready: a still ring with animations off; (0.21.11) the same while it waits at the stop
-                        val sc = 1f + 0.45f * breath
                         Box(Modifier.offset((x - DockLine.WALKER.toFloat()).dp, 0.dp).size((2 * DockLine.WALKER).dp)
-                            .graphicsLayer { scaleX = sc; scaleY = sc; alpha = 1f - breath }
+                            .graphicsLayer { val b = breath.value; val sc = 1f + 0.45f * b; scaleX = sc; scaleY = sc; alpha = 1f - b }
                             .border(2.dp, c.text.copy(alpha = 0.35f), CircleShape))
                     }
-                    Box(Modifier.offset((x - DockLine.WALKER.toFloat()).dp, bob.dp).size((2 * DockLine.WALKER).dp).shadow(4.dp, CircleShape)
+                    Box(Modifier.offset((x - DockLine.WALKER.toFloat()).dp, 0.dp).graphicsLayer { translationY = bob.value.dp.toPx() }
+                        .size((2 * DockLine.WALKER).dp).shadow(4.dp, CircleShape)
                         .clip(CircleShape).background(c.text), contentAlignment = Alignment.Center) {
                         DS.Symbol(if (wk.ready || wk.waiting) "figure.stand" else "figure.walk", size = 16.dp, tint = c.surface)
                     }
