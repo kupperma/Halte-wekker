@@ -51,6 +51,8 @@ enum CostKind: String, Codable, CaseIterable, Sendable {
     // (0.56.0, power P1) the whole country's trip times (about 2 MB) on their own row, no longer under "OVapi positions";
     // and what was "other": Friends, the live link, music, calendar links, shared logs
     case tripUpdates, friends, liveLink, music, calendar, logs
+    // (0.56.3, power P4) the same bus times through the app's relay, only for the lines you watch (a few KB)
+    case tripLines
 
     var label: String {
         switch self {
@@ -68,6 +70,7 @@ enum CostKind: String, Codable, CaseIterable, Sendable {
         case .directions: return "walking routes"
         case .other: return "other"
         case .tripUpdates: return "OVapi bus times (whole country)"
+        case .tripLines: return "OVapi bus times (your lines)"
         case .friends: return "Friends"
         case .liveLink: return "live link"
         case .music: return "music"
@@ -85,6 +88,7 @@ enum CostKind: String, Codable, CaseIterable, Sendable {
         if h.contains("open-meteo") { return .weather }
         if h.contains("itunes.apple.com") || p.hasPrefix("/music/") { return .music }
         if p.hasSuffix("tripupdates.pb") { return .tripUpdates }
+        if p.hasPrefix("/ov/") { return .tripLines }           // (power P4) the relay's bus times for your lines
         if h.contains("ovapi") || p.hasSuffix("vehiclepositions.pb") { return .ovapi }
         if p.contains("/ns/vehicles") { return .nsVehicles }
         if p.hasPrefix("/f/") || p == "/add" { return .friends }

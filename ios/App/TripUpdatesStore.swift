@@ -250,7 +250,7 @@ final class TripUpdatesStore {
                 let http: HTTPURLResponse? = res?.1 as? HTTPURLResponse
                 let status: Int = http?.statusCode ?? -1
                 let d: Data = res?.0 ?? Data()
-                if res != nil { BatteryLog.shared.request(.tripUpdates, body: d.count) }
+                if res != nil { BatteryLog.shared.request(.tripLines, body: d.count) }     // (a few KB, its own row)
                 let wf: Bool = status == 200 && TripLines.wellFormed(d)
                 let ts: Double? = wf ? TripLines.headerTime(d) : nil
                 let servedAt: Double = TripLines.httpDate(http?.value(forHTTPHeaderField: "Date")) ?? Date().timeIntervalSince1970

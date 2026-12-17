@@ -6791,7 +6791,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         ovAskedAt = Date()
         let ask = TripUpdatesStore.Ask(tripId: v.tripId, stopId: etaStopId, scheduled: sch, line: v.line)
         Task { [weak self] in
-            let got: [String: Date] = await Net.within(8) { await TripUpdatesStore.shared.arrivals([ask]) } ?? [:]
+            // (power P4) asked first from the relay for your line (at most `TripLines.relayWait`), then OVapi's whole feed
+            // with the 8 s it always had: the bound grows by the relay's own, so a slow relay never cuts the whole feed short
+            let got: [String: Date] = await Net.within(8 + TripLines.relayWait) { await TripUpdatesStore.shared.arrivals([ask]) } ?? [:]
             // (travel S8b, INV-35) the frame's copy from the feed just read, with the feed's own time
             let fed: [String: TripUpdatesStore.Fed] = await TripUpdatesStore.shared.fedArrivals([ask])
             guard let self, self.vehicle?.tripId == v.tripId else { return }

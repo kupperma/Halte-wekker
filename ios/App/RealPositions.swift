@@ -254,6 +254,16 @@ enum RealPositions {
         return out
     }
 
+    /// (0.56.3, power P4, DECISIONS D8; Android `LiveFeeds.again`) The relay's 304 to the ETag of the trains kept: NS's
+    /// answer is still that very text, so each train's fix as of `at`, exactly what `parseTrains` gives for the same text
+    /// at `at` (it times every train by when the answer came). Before P4 the relay sent no ETag, so every answer was a 200.
+    static func again(_ trains: [Int: GPSFix], at: Date) -> [Int: GPSFix] {
+        trains.mapValues { f in
+            GPSFix(lat: f.lat, lon: f.lon, bearing: f.bearing, at: at, startDate: f.startDate, stopSequence: f.stopSequence,
+                   stopped: f.stopped, speed: f.speed)
+        }
+    }
+
     // MARK: putting it on its road
 
     /// A stop-to-stop piece of a vehicle's road, with its times: it leaves the stop at the start at `departure` and

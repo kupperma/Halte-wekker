@@ -383,6 +383,26 @@ final class RealPositionsTests: XCTestCase {
         XCTAssertEqual(RealPositions.parseTrains(Data("{\"payload\":{\"treinen\":[]}}".utf8), at: at), [:])
     }
 
+    /// (power P4, D8) The relay's 304 to the kept ETag: NS's same text again, so the trains read exactly as that text with a
+    /// 200 at the same moment (`parseTrains` times every train by when the answer came), and their previous fixes too.
+    func test_againIsTheSameTextAgain() throws {
+        let json = """
+        {"payload":{"treinen":[
+          {"treinNummer":2416,"lat":51.69,"lng":5.29,"snelheid":72.0,"richting":45.0},
+          {"treinNummer":3561,"lat":51.44,"lng":5.48}
+        ]}}
+        """
+        let first = Date(timeIntervalSince1970: TimeInterval(t0)), later = first.addingTimeInterval(30)
+        let kept = try XCTUnwrap(RealPositions.parseTrains(Data(json.utf8), at: first))
+        let twice = try XCTUnwrap(RealPositions.parseTrains(Data(json.utf8), at: later))
+        let again = RealPositions.again(kept, at: later)
+        XCTAssertEqual(again, twice)
+        XCTAssertEqual(again[2416]?.at, later)
+        XCTAssertEqual(RealPositions.previous(old: kept, previous: [:], new: again),
+                       RealPositions.previous(old: kept, previous: [:], new: twice))
+        XCTAssertEqual(RealPositions.again([:], at: later), [:])
+    }
+
     func test_trainsFetchLine() {
         XCTAssertEqual(RealPositions.fetchLine(status: 200, bytes: 120_000, vehicles: 812, parseMs: 12, next: 30, feed: "ns/vehicles", unit: "trains"),
                        "ns/vehicles · 200 · 117.2 KB · 812 trains · parse 12 ms")

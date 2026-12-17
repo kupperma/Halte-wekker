@@ -1324,7 +1324,8 @@ final class GoStore: ObservableObject {
         }
         let pace: (departIn: Double?, fedIn: Double?) = FedRecheck.inputs(asked, now: now.timeIntervalSince1970)
         let departIn: Double? = pace.departIn, fedIn: Double? = pace.fedIn
-        let fed: [String: TripUpdatesStore.Fed] = await Net.within(6) {
+        // (power P4) the relay's ask first (at most `TripLines.relayWait`), then the whole feed with the 6 s it always had
+        let fed: [String: TripUpdatesStore.Fed] = await Net.within(6 + TripLines.relayWait) {
             await TripUpdatesStore.shared.departures(asks, departIn: departIn, fedIn: fedIn)
         } ?? [:]
         // (travel S5, live-3) the last good feed is kept through a failed fetch, with its own age: its time is live while

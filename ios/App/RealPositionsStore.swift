@@ -319,7 +319,8 @@ final class RealPositionsStore: ObservableObject {
         defer { fetchingTrains = false }
         var req = URLRequest(url: url)
         req.setValue(Transit.userAgent, forHTTPHeaderField: "User-Agent")
-        if let etag = trains.etag { req.setValue(etag, forHTTPHeaderField: "If-None-Match") }
+        // (power P4, D8: the relay now sends an ETag and answers 304 while NS's answer is the same) only with trains kept
+        if let etag = trains.etag, !trainFixes.isEmpty { req.setValue(etag, forHTTPHeaderField: "If-None-Match") }
         let line: (Int?, Int?, Int, Int, Double?, TimeInterval) -> String = { status, error, bytes, n, ms, next in
             RealPositions.fetchLine(status: status, error: error, bytes: bytes, vehicles: n, parseMs: ms, next: next,
                                     feed: "ns/vehicles", unit: "trains")
@@ -330,6 +331,11 @@ final class RealPositionsStore: ObservableObject {
             let http = response as? HTTPURLResponse
             let status = http?.statusCode ?? 0
             if status == 304 {
+                // (power P4, D8) NS's same answer again: its trains as of now, exactly as the same text with a 200 was
+                // (`RealPositions.again`), so a quiet minute never ages the trains the matcher looks at
+                let again: [Int: GPSFix] = RealPositions.again(trainFixes, at: Date())
+                trainPrevious = RealPositions.previous(old: trainFixes, previous: trainPrevious, new: again)
+                trainFixes = again
                 succeeded(&trains, line(304, nil, 0, trainFixes.count, nil, RealPositions.every), kind: "ns 304")
                 return
             }
