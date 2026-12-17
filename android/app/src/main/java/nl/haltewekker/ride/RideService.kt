@@ -766,7 +766,7 @@ class RideService : Service() {
         // vehicle) from when you got there (`legStart`), not on `changeArrived`, which the change walk clears once you
         // reach the next stop; after the alarm, near where the trip began only (the leg's first stop is on its road); the
         // first leg never at its first stop (you may wait there for a later one)
-        val look = TripEnd.Look(index = s.index, firstLeg = s.firstLeg ?: 0, vehicleFound = false,
+        val look = TripEnd.Look(s.index, firstLeg = s.firstLeg ?: 0, vehicleFound = false,
             asleep = s.phase == Phase.SLEEPING, awake = s.phase == Phase.AWAKE, legStart = s.legStart,
             departure = maxOf(leg.departure, leg.scheduledDeparture), standingSince = waitAnchor?.second,
             listed = changeBoard?.takeIf { it.first == leg.fromId }?.third?.map { it.time }.orEmpty() + leg.departure,
