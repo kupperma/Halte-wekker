@@ -10,6 +10,7 @@
     { "key": "geocode", "label": "search" },
     { "key": "ovapi", "label": "OVapi positions" },
     { "key": "tripUpdates", "label": "OVapi bus times (whole country)" },
+    { "key": "tripLines", "label": "OVapi bus times (your lines)" },
     { "key": "nsVehicles", "label": "NS positions" },
     { "key": "relay", "label": "NS and alerts" },
     { "key": "spotify", "label": "Spotify" },
@@ -23,9 +24,11 @@
     { "key": "other", "label": "other" }
   ],
 
-  "_costKindOf": "CostKind.of(path, host), in this order: host spotify; host open-meteo; host itunes.apple.com or path /music/...; path ending tripupdates.pb (the 2 MB file, before the OVapi rule); host ovapi or path ending vehiclepositions.pb; /ns/vehicles; path /f/... or /add (Friends); path /live/v1/road (relay); path /live/... (live link); path /logs/...; /map/trips; /map/stops; /plan; stoptimes; geocode; /v5/trip or ending /trip; host osrm or /route/v1/foot; /ns/, /watch, /push, /be/, /rail/ (relay); path ending .ics (calendar); else other. Paths compare lowercased. A calendar link's own client counts as calendar whatever its address.",
+  "_costKindOf": "CostKind.of(path, host), in this order: host spotify; host open-meteo; host itunes.apple.com or path /music/...; path ending tripupdates.pb (the 2 MB file, before the OVapi rule); path /ov/... (P4: the relay's bus times for the lines you watch, docs/trip-lines-vectors.json); host ovapi or path ending vehiclepositions.pb; /ns/vehicles; path /f/... or /add (Friends); path /live/v1/road (relay); path /live/... (live link); path /logs/...; /map/trips; /map/stops; /plan; stoptimes; geocode; /v5/trip or ending /trip; host osrm or /route/v1/foot; /ns/, /watch, /push, /be/, /rail/ (relay); path ending .ics (calendar); else other. Paths compare lowercased. A calendar link's own client counts as calendar whatever its address.",
   "costKindOf": [
     { "path": "/nl/tripUpdates.pb", "host": "gtfs.ovapi.nl", "kind": "tripUpdates" },
+    { "path": "/ov/v1/tripupdates", "host": "relay.example", "kind": "tripLines" },
+    { "path": "/ov/v1/tripupdates", "kind": "tripLines" },
     { "path": "/nl/vehiclePositions.pb", "host": "gtfs.ovapi.nl", "kind": "ovapi" },
     { "path": "/nl/vehiclePositions.pb", "kind": "ovapi" },
     { "path": "/v5/plan", "kind": "plan" },

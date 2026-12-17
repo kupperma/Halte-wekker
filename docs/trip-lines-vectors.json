@@ -1,0 +1,659 @@
+{
+ "_about": "Power wave P4 (Android 0.23.3, iOS 0.56.3), PLAN 3.1, DECISIONS D4 / D21: OVapi's bus times (tripUpdates.pb, the whole country, about 2 MB) asked first from the app's own relay for only the lines being watched (relay/ov-lines.js: GET <relay>/ov/v1/tripupdates?lines=<route>,<route>, the answer in OVapi's own GTFS-Realtime format, OVapi's header and each entity byte for byte), read with exactly the code that reads the whole feed. The app asks by line only (OVapi route ids: what follows nl-OpenOV_ in Transitous's routeId, learnt only from the same Transitous answer as the trip), never by trip, stop or place, and goes to OVapi's whole feed whenever it cannot name the lines with certainty or the relay's answer is missing, fails, is not a feed or is too old. Android live/TripLines.kt (TripLinesTest), iOS TripLines.swift (TripLinesTests). Synthetic ids and times only (t in seconds since 1970, a made-up day in 2030).",
+ "constants": {
+  "path": "/ov/v1/tripupdates",
+  "param": "lines",
+  "maxLines": 8,
+  "wantFor": 600,
+  "maxAge": 120,
+  "ahead": 60,
+  "pauseGone": 21600,
+  "pauseFail": 600,
+  "relayWait": 4
+ },
+ "_constants": "path and param: the relay route and its one parameter (the key, joined by ','). maxLines: the most lines one ask names. wantFor: a line asked for stays in the asks this many s. maxAge / ahead: the freshness bounds of a relay answer (s). pauseGone: after a 400, 404, 410, 429 or 501 from the relay (no such route on today's relay, not set up, its day spent, an ask it refuses) the whole feed is used this many s; pauseFail: after any other failure (no answer, 5xx, not a feed, too old). relayWait: the relay ask's own time limit (s), so the whole feed still has time after it.",
+ "_line": "line(routeId): Transitous's routeId -> the OVapi route id the relay filters by: the text after the first 'nl-OpenOV_', when it is 1 to 40 of A-Z a-z 0-9 . _ : - ; else null (not an OVapi line, or not one the app can name).",
+ "line": [
+  {
+   "routeId": "nl-OpenOV_7001",
+   "want": "7001"
+  },
+  {
+   "routeId": "nl-OpenOV_AB:12.x-y_z",
+   "want": "AB:12.x-y_z"
+  },
+  {
+   "routeId": "nl-OpenOV_",
+   "want": null
+  },
+  {
+   "routeId": null,
+   "want": null
+  },
+  {
+   "routeId": "",
+   "want": null
+  },
+  {
+   "routeId": "be-SNCB_7001",
+   "want": null
+  },
+  {
+   "routeId": "nl-OpenOV_70 01",
+   "want": null
+  },
+  {
+   "routeId": "nl-OpenOV_7001,7002",
+   "want": null
+  },
+  {
+   "routeId": "nl-OpenOV_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "want": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "routeId": "nl-OpenOV_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "want": null
+  },
+  {
+   "routeId": "x_nl-OpenOV_7003",
+   "want": "7003"
+  }
+ ],
+ "_lineSet": "lineSet(asks, now) -> the key the relay is asked with, or null (ask OVapi's whole feed). asks: each {trip: Transitous tripId, route: Transitous routeId learnt with that very trip (null: none learnt), at: when it asked}. Only asks with now - at <= wantFor count; asks whose trip is not OVapi's (no text after 'nl-OpenOV_': RealPositions.key) never read this feed and are left out. If any counted OVapi ask has no line (line(route) null): null. Else its lines, once each, sorted by their characters (byte order), joined by ','; none, or more than maxLines: null.",
+ "lineSet": [
+  {
+   "name": "one bus",
+   "now": 1893492000,
+   "asks": [
+    {
+     "trip": "20300101_10:00_nl-OpenOV_900001",
+     "route": "nl-OpenOV_7001",
+     "at": 1893492000
+    }
+   ],
+   "want": "7001"
+  },
+  {
+   "name": "two buses, sorted, one line once",
+   "now": 1893492000,
+   "asks": [
+    {
+     "trip": "20300101_10:05_nl-OpenOV_900003",
+     "route": "nl-OpenOV_7002",
+     "at": 1893491990
+    },
+    {
+     "trip": "20300101_10:00_nl-OpenOV_900001",
+     "route": "nl-OpenOV_7001",
+     "at": 1893491950
+    },
+    {
+     "trip": "20300101_10:10_nl-OpenOV_900004",
+     "route": "nl-OpenOV_7001",
+     "at": 1893491900
+    }
+   ],
+   "want": "7001,7002"
+  },
+  {
+   "name": "sorted by characters, not as numbers",
+   "now": 1893492000,
+   "asks": [
+    {
+     "trip": "nl-OpenOV_900001",
+     "route": "nl-OpenOV_10",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_900002",
+     "route": "nl-OpenOV_9",
+     "at": 1893492000
+    }
+   ],
+   "want": "10,9"
+  },
+  {
+   "name": "a bus whose line is not known: the whole feed",
+   "now": 1893492000,
+   "asks": [
+    {
+     "trip": "nl-OpenOV_900001",
+     "route": "nl-OpenOV_7001",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_900002",
+     "route": null,
+     "at": 1893491999
+    }
+   ],
+   "want": null
+  },
+  {
+   "name": "a line the app cannot name: the whole feed",
+   "now": 1893492000,
+   "asks": [
+    {
+     "trip": "nl-OpenOV_900001",
+     "route": "be-SNCB_7001",
+     "at": 1893492000
+    }
+   ],
+   "want": null
+  },
+  {
+   "name": "an unknown line asked 601 s ago no longer counts",
+   "now": 1893492000,
+   "asks": [
+    {
+     "trip": "nl-OpenOV_900001",
+     "route": "nl-OpenOV_7001",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_900002",
+     "route": null,
+     "at": 1893491399
+    }
+   ],
+   "want": "7001"
+  },
+  {
+   "name": "exactly 600 s ago still counts",
+   "now": 1893492000,
+   "asks": [
+    {
+     "trip": "nl-OpenOV_900001",
+     "route": "nl-OpenOV_7001",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_900002",
+     "route": "nl-OpenOV_7005",
+     "at": 1893491400
+    }
+   ],
+   "want": "7001,7005"
+  },
+  {
+   "name": "a trip that is not OVapi's is left out",
+   "now": 1893492000,
+   "asks": [
+    {
+     "trip": "20300101_10:00_be-SNCB_88001",
+     "route": null,
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_900001",
+     "route": "nl-OpenOV_7001",
+     "at": 1893492000
+    }
+   ],
+   "want": "7001"
+  },
+  {
+   "name": "nothing asked",
+   "now": 1893492000,
+   "asks": [],
+   "want": null
+  },
+  {
+   "name": "all asks too old",
+   "now": 1893492000,
+   "asks": [
+    {
+     "trip": "nl-OpenOV_900001",
+     "route": "nl-OpenOV_7001",
+     "at": 1893491000
+    }
+   ],
+   "want": null
+  },
+  {
+   "name": "eight lines",
+   "now": 1893492000,
+   "asks": [
+    {
+     "trip": "nl-OpenOV_91",
+     "route": "nl-OpenOV_1",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_92",
+     "route": "nl-OpenOV_2",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_93",
+     "route": "nl-OpenOV_3",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_94",
+     "route": "nl-OpenOV_4",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_95",
+     "route": "nl-OpenOV_5",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_96",
+     "route": "nl-OpenOV_6",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_97",
+     "route": "nl-OpenOV_7",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_98",
+     "route": "nl-OpenOV_8",
+     "at": 1893492000
+    }
+   ],
+   "want": "1,2,3,4,5,6,7,8"
+  },
+  {
+   "name": "nine lines: the whole feed",
+   "now": 1893492000,
+   "asks": [
+    {
+     "trip": "nl-OpenOV_91",
+     "route": "nl-OpenOV_1",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_92",
+     "route": "nl-OpenOV_2",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_93",
+     "route": "nl-OpenOV_3",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_94",
+     "route": "nl-OpenOV_4",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_95",
+     "route": "nl-OpenOV_5",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_96",
+     "route": "nl-OpenOV_6",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_97",
+     "route": "nl-OpenOV_7",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_98",
+     "route": "nl-OpenOV_8",
+     "at": 1893492000
+    },
+    {
+     "trip": "nl-OpenOV_99",
+     "route": "nl-OpenOV_9",
+     "at": 1893492000
+    }
+   ],
+   "want": null
+  },
+  {
+   "name": "an ask from a little in the future counts",
+   "now": 1893492000,
+   "asks": [
+    {
+     "trip": "nl-OpenOV_900001",
+     "route": "nl-OpenOV_7001",
+     "at": 1893492030
+    }
+   ],
+   "want": "7001"
+  }
+ ],
+ "_covers": "covers(keptLines, need): the feed kept can answer an ask. keptLines: the key the kept feed was asked with (null: it is OVapi's whole feed); need: the ask's line (null: not known). The whole feed covers every ask; a relay answer only asks for one of its own lines. An ask it does not cover is fetched at once (a relay answer is a few KB), unless the last fetch failed and its back-off is not over.",
+ "covers": [
+  {
+   "keptLines": null,
+   "need": "7001",
+   "want": true
+  },
+  {
+   "keptLines": null,
+   "need": null,
+   "want": true
+  },
+  {
+   "keptLines": "7001,7002",
+   "need": "7002",
+   "want": true
+  },
+  {
+   "keptLines": "7001,7002",
+   "need": "7003",
+   "want": false
+  },
+  {
+   "keptLines": "7001,7002",
+   "need": null,
+   "want": false
+  },
+  {
+   "keptLines": "70011",
+   "need": "7001",
+   "want": false
+  },
+  {
+   "keptLines": "7001",
+   "need": "001",
+   "want": false
+  }
+ ],
+ "_fresh": "fresh(feedTs, servedAt, newestSeen): a relay answer is not older than the whole feed would be. feedTs: its header timestamp (null: none); servedAt: when the relay sent it (its Date header, s since 1970; the phone's clock when it came if there is none); newestSeen: the newest header timestamp this app has read from either source (null: none yet). Fresh: feedTs not null, servedAt - feedTs <= maxAge, feedTs - servedAt <= ahead, and feedTs >= newestSeen (never older than a feed already read).",
+ "fresh": [
+  {
+   "name": "40 s old",
+   "feedTs": 1893491960,
+   "servedAt": 1893492000,
+   "newestSeen": null,
+   "want": true
+  },
+  {
+   "name": "exactly 120 s old",
+   "feedTs": 1893491880,
+   "servedAt": 1893492000,
+   "newestSeen": null,
+   "want": true
+  },
+  {
+   "name": "121 s old",
+   "feedTs": 1893491879,
+   "servedAt": 1893492000,
+   "newestSeen": null,
+   "want": false
+  },
+  {
+   "name": "no timestamp",
+   "feedTs": null,
+   "servedAt": 1893492000,
+   "newestSeen": null,
+   "want": false
+  },
+  {
+   "name": "60 s ahead of the relay's clock",
+   "feedTs": 1893492060,
+   "servedAt": 1893492000,
+   "newestSeen": null,
+   "want": true
+  },
+  {
+   "name": "61 s ahead",
+   "feedTs": 1893492061,
+   "servedAt": 1893492000,
+   "newestSeen": null,
+   "want": false
+  },
+  {
+   "name": "the same feed as the last one read",
+   "feedTs": 1893491960,
+   "servedAt": 1893492000,
+   "newestSeen": 1893491960,
+   "want": true
+  },
+  {
+   "name": "older than a feed already read",
+   "feedTs": 1893491900,
+   "servedAt": 1893492000,
+   "newestSeen": 1893491960,
+   "want": false
+  },
+  {
+   "name": "newer than the last one read",
+   "feedTs": 1893491990,
+   "servedAt": 1893492000,
+   "newestSeen": 1893491930,
+   "want": true
+  }
+ ],
+ "_wellFormed": "wellFormed(bytes): the relay's answer is a FeedMessage the whole-feed parse can read: every top-level field reads exactly to the end (a field number of 1 or more; wire types 0, 1, 2 or 5 only; each length within the bytes), and a header (field 1, wire type 2) whose own fields read to its end holds a timestamp (field 3, a varint, more than 0 and below 2^40). The entities (field 2) are read as the whole feed's are; they are not checked here. bytes in hex.",
+ "wellFormed": [
+  {
+   "name": "a header with its timestamp, no entities (a line with no bus running now)",
+   "hex": "0a0d0a03322e30100018a0caf18607",
+   "want": true
+  },
+  {
+   "name": "a header and two entities",
+   "hex": "0a0d0a03322e30100018a0caf1860712360a0265311a300a180a063930303030311a0832303330303130312a0437303031121408011208080010dccaf18607220635303030303112360a0265321a300a180a063930303030321a0832303330303130312a0437303032121408011208080010dccaf186072206353030303031",
+   "want": true
+  },
+  {
+   "name": "OVapi's header with its extension field",
+   "hex": "0a140a03322e30100018a0caf18607c23e040807103c12360a0265311a300a180a063930303030311a0832303330303130312a0437303031121408011208080010dccaf186072206353030303031",
+   "want": true
+  },
+  {
+   "name": "empty",
+   "hex": "",
+   "want": false
+  },
+  {
+   "name": "cut short by one byte",
+   "hex": "0a0d0a03322e30100018a0caf1860712360a0265311a300a180a063930303030311a0832303330303130312a0437303031121408011208080010dccaf18607220635303030303112360a0265321a300a180a063930303030321a0832303330303130312a0437303032121408011208080010dccaf1860722063530303030",
+   "want": false
+  },
+  {
+   "name": "a header without a timestamp",
+   "hex": "0a070a03322e301000",
+   "want": false
+  },
+  {
+   "name": "a timestamp of 0",
+   "hex": "0a090a03322e3010001800",
+   "want": false
+  },
+  {
+   "name": "entities without a header",
+   "hex": "12360a0265311a300a180a063930303030311a0832303330303130312a0437303031121408011208080010dccaf186072206353030303031",
+   "want": false
+  },
+  {
+   "name": "an HTML page",
+   "hex": "3c68746d6c3e627573793c2f68746d6c3e",
+   "want": false
+  },
+  {
+   "name": "a group (wire type 3) at the top",
+   "hex": "0a0d0a03322e30100018a0caf186071b",
+   "want": false
+  },
+  {
+   "name": "field number 0",
+   "hex": "0a0d0a03322e30100018a0caf186070200",
+   "want": false
+  },
+  {
+   "name": "a length past the end",
+   "hex": "0a0d0a03322e30100018a0caf18607127f00",
+   "want": false
+  },
+  {
+   "name": "a varint at the top (field 5) and a fixed32 (field 6), then the header",
+   "hex": "280135010203040a0d0a03322e30100018a0caf18607",
+   "want": true
+  }
+ ],
+ "_after": "after(status, wellFormed, fresh) -> {use, pause}: what one relay ask leads to. status: the HTTP status (-1: no answer, or its time limit passed). 200, well formed and fresh: use it (pause 0). 400, 404, 410, 429 or 501: OVapi's whole feed now, and for pauseGone s. Anything else (no answer, 5xx, 200 but not a feed, 200 but too old, any other status): OVapi's whole feed now, and for pauseFail s.",
+ "after": [
+  {
+   "status": 200,
+   "wellFormed": true,
+   "fresh": true,
+   "want": {
+    "use": true,
+    "pause": 0
+   }
+  },
+  {
+   "status": 200,
+   "wellFormed": true,
+   "fresh": false,
+   "want": {
+    "use": false,
+    "pause": 600
+   }
+  },
+  {
+   "status": 200,
+   "wellFormed": false,
+   "fresh": false,
+   "want": {
+    "use": false,
+    "pause": 600
+   }
+  },
+  {
+   "status": 404,
+   "wellFormed": false,
+   "fresh": false,
+   "want": {
+    "use": false,
+    "pause": 21600
+   }
+  },
+  {
+   "status": 410,
+   "wellFormed": false,
+   "fresh": false,
+   "want": {
+    "use": false,
+    "pause": 21600
+   }
+  },
+  {
+   "status": 429,
+   "wellFormed": false,
+   "fresh": false,
+   "want": {
+    "use": false,
+    "pause": 21600
+   }
+  },
+  {
+   "status": 501,
+   "wellFormed": false,
+   "fresh": false,
+   "want": {
+    "use": false,
+    "pause": 21600
+   }
+  },
+  {
+   "status": 400,
+   "wellFormed": false,
+   "fresh": false,
+   "want": {
+    "use": false,
+    "pause": 21600
+   }
+  },
+  {
+   "status": 502,
+   "wellFormed": false,
+   "fresh": false,
+   "want": {
+    "use": false,
+    "pause": 600
+   }
+  },
+  {
+   "status": 500,
+   "wellFormed": false,
+   "fresh": false,
+   "want": {
+    "use": false,
+    "pause": 600
+   }
+  },
+  {
+   "status": 503,
+   "wellFormed": false,
+   "fresh": false,
+   "want": {
+    "use": false,
+    "pause": 600
+   }
+  },
+  {
+   "status": -1,
+   "wellFormed": false,
+   "fresh": false,
+   "want": {
+    "use": false,
+    "pause": 600
+   }
+  },
+  {
+   "status": 304,
+   "wellFormed": false,
+   "fresh": false,
+   "want": {
+    "use": false,
+    "pause": 600
+   }
+  },
+  {
+   "status": 200,
+   "wellFormed": false,
+   "fresh": true,
+   "want": {
+    "use": false,
+    "pause": 600
+   }
+  }
+ ],
+ "_useRelay": "useRelay(key, pausedUntil, now): this fetch asks the relay first. key: lineSet's (null: the whole feed); pausedUntil: until when the relay is not asked (null: never paused). The relay when key is not null and (pausedUntil is null or now >= pausedUntil); else OVapi's whole feed.",
+ "useRelay": [
+  {
+   "key": "7001",
+   "pausedUntil": null,
+   "now": 1893492000,
+   "want": true
+  },
+  {
+   "key": null,
+   "pausedUntil": null,
+   "now": 1893492000,
+   "want": false
+  },
+  {
+   "key": "7001",
+   "pausedUntil": 1893492001,
+   "now": 1893492000,
+   "want": false
+  },
+  {
+   "key": "7001",
+   "pausedUntil": 1893492000,
+   "now": 1893492000,
+   "want": true
+  },
+  {
+   "key": "7001,7002",
+   "pausedUntil": 1893491000,
+   "now": 1893492000,
+   "want": true
+  }
+ ]
+}
