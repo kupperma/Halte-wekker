@@ -72,6 +72,36 @@ class PowerSaveTest {
         assertTrue(GoGPS.firstStop(3600.0, 3600.0, false, false, 50_000.0, 2000.0))
     }
 
+    /** android-safety-3 (Android only): the first stop's rough wait runs only with a network provider whose fixes can show a
+     *  move (a fix heard within 40 s, better than 200 m); a wait that ends only because the network went quiet holds the
+     *  best GPS 5 minutes, doubling (as the watch's, D12); without a network provider, the best as before. */
+    @Test fun goGpsFirstStopOnlyOnANetworkThatCanTell() {
+        val t0 = 100_000.0
+        val good = Fix(t0, GeoPoint(52.0, 5.0), 30.0, -1.0, -1.0)
+        // heard 10 s ago: trusted, rough
+        assertTrue(GoGPS.trusted(good, 10.0, network = true))
+        var st = GoGPS.firstStopStep(false, GoGPS.Hold(), wait = true, network = true, trusted = true, now = t0)
+        assertTrue(st.rough); assertFalse(st.untrusted)
+        // no network provider: never rough (the GPS chip's silence can't be read here as on the watch)
+        assertFalse(GoGPS.firstStopStep(false, GoGPS.Hold(), wait = true, network = false, trusted = true, now = t0).rough)
+        // the network goes quiet (nothing heard for 41 s): the best, held 5 minutes
+        assertFalse(GoGPS.trusted(good, 41.0, network = true))
+        st = GoGPS.firstStopStep(true, st.hold, wait = true, network = true, trusted = false, now = t0 + 60)
+        assertFalse(st.rough); assertTrue(st.untrusted)
+        assertEquals(t0 + 60 + GoGPS.HOLD, st.hold.until!!, 0.0)
+        // heard again, but held: still the best until the hold ends
+        assertFalse(GoGPS.firstStopStep(false, st.hold, wait = true, network = true, trusted = true, now = t0 + 200).rough)
+        assertTrue(GoGPS.firstStopStep(false, st.hold, wait = true, network = true, trusted = true, now = t0 + 60 + GoGPS.HOLD).rough)
+        // a second quiet stretch holds 10 minutes
+        val again = GoGPS.firstStopStep(true, st.hold, wait = true, network = true, trusted = false, now = t0 + 1000)
+        assertEquals(t0 + 1000 + 2 * GoGPS.HOLD, again.hold.until!!, 0.0)
+        // not waiting (moving, near the time, near the stop): the best, and no hold counted
+        val no = GoGPS.firstStopStep(true, GoGPS.Hold(), wait = false, network = true, trusted = false, now = t0)
+        assertFalse(no.rough); assertFalse(no.untrusted); assertEquals(0, no.hold.fails)
+        // a rough cell fix (200 m or worse) is not trusted: the distance it gives can't be read
+        assertFalse(GoGPS.trusted(Fix(t0, GeoPoint(52.0, 5.0), 600.0, -1.0, -1.0), 5.0, network = true))
+    }
+
     /** docs/power-vectors.json `budgets.firstStopWait` (P3): a 15-minute first-stop wait standing still. */
     @Test fun firstStopWaitBudget() {
         var full = 0.0

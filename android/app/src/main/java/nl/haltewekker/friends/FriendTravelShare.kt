@@ -93,9 +93,13 @@ object FriendTravelShare {
     }
 
     /** (0.23.2, power P3 2.9, D2) Your trip's put and your friends' trips' read: every 55 s (`TravelAge.EVERY`) with the
-     *  screen on or near the stop, else every 110 s (`RideClock.travelEvery`: a card stays fresh, under 150 s). */
+     *  screen on or near the stop, else every 80 s (`RideClock.travelEvery`: a card stays fresh as your friend sees it,
+     *  under 150 s). (Review fix) The Friends inbox on the ride's tick (chat, buddy alerts, delays on shared rides) stays
+     *  at 55 s: only the trips' read waits ([lastRead]). */
     @Volatile private var every = TravelAge.EVERY
     private fun due(last: Double?, now: Double): Boolean = last == null || now - last >= every
+    /** When your friends' trips were last read on the ride's tick. */
+    @Volatile private var lastRead: Double? = null
 
     /** The ride's network tick (every 15–30 s on a trip): the next state when a minute has gone by, and a whole check. */
     fun tick(c: Context) = FriendStore.launch {
@@ -109,9 +113,11 @@ object FriendTravelShare {
         // (0.30) the live link's next state, and the ride history (friends on this bus or train with you)
         LiveLinkStore.tick()
         FriendTogetherStore.rideTick(s)
-        if (!FriendStore.hasFriends || sending || !due(lastFetch, now())) return@launch
+        if (!FriendStore.hasFriends || sending || !TravelAge.due(lastFetch, now())) return@launch
         lastFetch = now()
-        FriendStore.sync(FriendStore.Why.TICK)
+        val states = due(lastRead, now())
+        if (states) lastRead = now()
+        FriendStore.sync(FriendStore.Why.TICK, states = states)
     }
 
     fun settingsChanged(c: Context) = FriendStore.launch { evaluate(c.applicationContext, force = true) }
@@ -140,7 +146,7 @@ object FriendTravelShare {
                 if (st.isTrain && st.num == null) st.trip?.let { id -> number(id)?.let { st = st.copy(num = it) } }
                 FriendStore.putTravel(st, ids)
                 FriendStore.fetchTravel()
-                lastFetch = now()
+                lastFetch = now(); lastRead = lastFetch
                 if (clearAfter) { clearAfter = false; FriendStore.clearTravel() }
             } finally {
                 sending = false

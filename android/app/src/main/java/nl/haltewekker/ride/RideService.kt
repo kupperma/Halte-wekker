@@ -576,7 +576,10 @@ class RideService : Service() {
         // (0.23.1, power P2 and-gps-L1) the watch's rough tier while you stand with more than 3 min (P3; P2: 12) to go (`GoGPS`): the
         // network provider every 20 s (50 m) and the fixes others ask for; the GPS chip only without a network provider
         val rough = ms == GoGPS.ROUGH_MS
-        val minMetres = if (reduced) RideAccuracy.REDUCED_FILTER.toFloat() else if (rough) GoGPS.FILTER.toFloat() else if (ms > 5000) 75f else 0f
+        // (0.23.2, power P3 2.3, review fix) the look after leaving, on foot: the GPS chip every 10 s with no distance
+        // filter (`RegionSlim.GPS_MS`), so each fix still has its own speed; the network its backup as on the best tier
+        val slow = ms == nl.haltewekker.auto.RegionSlim.GPS_MS
+        val minMetres = if (reduced) RideAccuracy.REDUCED_FILTER.toFloat() else if (rough) GoGPS.FILTER.toFloat() else if (slow) 0f else if (ms > 5000) 75f else 0f
         try {
             val network = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
             val gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER)
@@ -667,11 +670,13 @@ class RideService : Service() {
         nl.haltewekker.match.DepartMatch.moment(fixes.toList())?.let { d -> if (d.t > (departure?.t ?: 0.0)) departure = d }
         if (fix.speed >= 0) nl.haltewekker.travel.TravelNotes.heardSpeed(fix.t, fix.speed)
         noteChangeWalk(fix)
-        // (0.23.2, power P3 2.3) the look after leaving on network location: a bus or train's speed brings the best at once
-        if (regionSlim.slim && RideStore.state.value == null && lookJob?.isActive == true && VehicleSpeed.suspect(fixes.toList(), now)) {
+        // (0.23.2, power P3 2.3) the look after leaving on its slow tier: a fix at 2.5 m/s or more (review fix, as iOS's
+        // `RegionLookGPS.fast`) or a bus or train's speed brings the best at once, on this fix
+        if (regionSlim.slim && RideStore.state.value == null && lookJob?.isActive == true &&
+            fixes.toList().let { nl.haltewekker.auto.RegionSlim.fast(it, now) || VehicleSpeed.suspect(it, now) }) {
             regionSlim = nl.haltewekker.auto.RegionSlim.wake(regionSlim)
-            FieldLog.ride(nl.haltewekker.auto.RegionSlim.line(false) + " (a bus or train's speed)")
-            requestLocation(3_000)
+            FieldLog.ride(nl.haltewekker.auto.RegionSlim.line(false) + " (faster than walking)")
+            if (!watch.watching) requestLocation(3_000)
         }
         val s = RideStore.state.value ?: return
         val leg = s.leg ?: return
@@ -736,40 +741,54 @@ class RideService : Service() {
 
     /** (0.23.2, power P3 2.2) When the trip's end was last looked at (`tripEndLook`, every 30 s at most). */
     private var tripEndAt = 0.0
+    /** (review fix) The next ride's stop's board the trip end asked at a change, and when it last asked. */
+    private var endBoard: Triple<String, Double, List<nl.haltewekker.data.BoardDeparture>>? = null
+    private var endBoardAsked = 0.0
 
     /**
      * (0.23.2, power P3 2.2: and-gps-L3, and-gps-L4) A trip nobody is on ends by itself, with a visible "Trip ended"
      * notice: at a change an hour after the last one you could take (iOS `TransferPolicy.giveUp`), the first leg never
-     * boarded an hour after it left while you stand where the trip began, or after the leg's alarm rang and you stopped it
+     * boarded an hour after it left while you stand where the trip began (never at its first stop, where you may wait for
+     * a later one), or after the leg's alarm rang and you stopped it
      * while you stand 20 minutes clearly away from the ride (`TripEnd`). Only with no vehicle found for the leg, only on a
      * fresh good fix (2 minutes, better than 150 m) and while you stood still by your own fixes (the change anchor), never
      * near a listed departure. True: it ended.
      */
-    private fun tripEndLook(s: RideState, leg: nl.haltewekker.data.Ride, now: Double): Boolean {
+    private suspend fun tripEndLook(s: RideState, leg: nl.haltewekker.data.Ride, now: Double): Boolean {
         if (now - tripEndAt < 30) return false
         tripEndAt = now
         if (s.vehicleTripId != null || s.vehicleSource != VehicleSource.NONE) return false
         val f = fixes.lastOrNull()?.takeIf { it.accuracy >= 0 && it.accuracy < 150 && now - it.t <= 120 } ?: return false
-        val since = waitAnchor?.second ?: return false
         val start = if (s.startLat != null && s.startLon != null) GeoPoint(s.startLat, s.startLon) else null
-        val fromStart = listOfNotNull(start, leg.from).minOfOrNull { Geo.metres(f.p, it) }
-        val departure = maxOf(leg.departure, leg.scheduledDeparture)
-        val why = when {
-            RideTick.atChange(s.index, s.vehicleTripId, s.changeArrived, s.phase == Phase.SLEEPING) -> {
-                val listed = changeBoard?.takeIf { it.first == leg.fromId }?.third?.map { it.time }.orEmpty() + leg.departure
-                TripEnd.WHY_CHANGE.takeIf { TripEnd.giveUp(s.changeArrived ?: return false, departure, since, listed, now) }
+        val wake = WakeRule.gpsWakeMetres(s.wakeMetres, WakeBookStore.effective(app.store.settings.value.wake), leg.isTrain)
+        val road = wakeRoute.takeIf { it.size >= 2 && wakeRouteOwner == leg.tripId }
+        // (review fix) which rule looks is `TripEnd.where`: at a change keyed on the leg (a leg after the first, asleep, no
+        // vehicle) from when you got there (`legStart`), not on `changeArrived`, which the change walk clears once you
+        // reach the next stop; after the alarm, near where the trip began only (the leg's first stop is on its road); the
+        // first leg never at its first stop (you may wait there for a later one)
+        val look = TripEnd.Look(index = s.index, firstLeg = s.firstLeg ?: 0, vehicleFound = false,
+            asleep = s.phase == Phase.SLEEPING, awake = s.phase == Phase.AWAKE, legStart = s.legStart,
+            departure = maxOf(leg.departure, leg.scheduledDeparture), standingSince = waitAnchor?.second,
+            listed = changeBoard?.takeIf { it.first == leg.fromId }?.third?.map { it.time }.orEmpty() + leg.departure,
+            toStart = start?.let { Geo.metres(f.p, it) }, toFirstStop = leg.from?.let { Geo.metres(f.p, it) }, accuracy = f.accuracy,
+            metresToStop = leg.to?.let { Geo.metres(f.p, it) }, wakeMetres = wake,
+            offRoad = road?.let { Geo.project(f.p, it)?.crossTrack }?.let { Math.abs(it) }, now = now)
+        var why = TripEnd.decide(look) ?: return false
+        // (review fix) at a change: never near a departure listed at the next ride's stop now (iOS `changeListed`). The
+        // change guide stops asking this stop's board once the change walk is done, so the end asks it itself (kept 2
+        // minutes, at most every 2 minutes); not read: not now
+        if (why == TripEnd.WHY_CHANGE) {
+            var board = listOfNotNull(endBoard, changeBoard).firstOrNull { it.first == leg.fromId && now - it.second < 120 }?.third
+            if (board == null && now - endBoardAsked >= 120) {
+                endBoardAsked = now
+                board = try { Transit.board(listOf(leg.fromId), n = 20, keep = 0.0) } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { null }
+                board?.let { endBoard = Triple(leg.fromId, now, it) }
             }
-            s.phase == Phase.SLEEPING && s.index == (s.firstLeg ?: 0) ->
-                TripEnd.WHY_FIRST.takeIf { TripEnd.notBoarded(departure, since, fromStart, listOf(leg.departure), now) }
-            s.phase == Phase.AWAKE -> {
-                val to = leg.to ?: return false
-                val wake = WakeRule.gpsWakeMetres(s.wakeMetres, WakeBookStore.effective(app.store.settings.value.wake), leg.isTrain)
-                val road = wakeRoute.takeIf { it.size >= 2 && wakeRouteOwner == leg.tripId }
-                val off = road?.let { Geo.project(f.p, it)?.crossTrack }?.let { Math.abs(it) }
-                TripEnd.WHY_ALARM.takeIf { TripEnd.afterAlarm(true, now - since, Geo.metres(f.p, to), wake, off, fromStart) }
-            }
-            else -> null
-        } ?: return false
+            if (board == null) return false
+            if (RideStore.state.value?.let { it.index != s.index || it.vehicleTripId != null } != false) return false
+            why = TripEnd.decide(look.copy(listed = board.filter { !it.cancelled }.map { it.time } + leg.departure)) ?: return false
+        }
         Notifications.news(this, "trip-ended", "Trip ended",
             "You didn't seem to be on it, so the trip has ended to save battery. Start it again when you go on.")
         endWhy = why
@@ -822,15 +841,25 @@ class RideService : Service() {
         val changeLow = atChange && !ChangeWait.nearDeparture(listOf(leg.departure), now) && ChangeWait.low(waitAnchor?.let { now - it.second }, leg.departure - now,
             moving = fix.speed >= 2.0 && fix.accuracy in 0.0..150.0, inVehicle = false)
         // (0.23.2, power P3 2.1, and-gps-L6) waiting at the FIRST stop (the first leg, no vehicle found, nothing picked by
-        // hand): the same rough wait, while the leg's stop is more than the wake distance and 2 km away (`GoGPS.firstStop`);
-        // the best again at once on a move, walking (the step detector), a bus or train's speed, and from 3 minutes before
-        // it leaves. The leg's alarm needs its vehicle first, which brings the best GPS back; the backup alarm is as before.
+        // hand): a rough wait, while the leg's stop is more than the wake distance and 2 km away (`GoGPS.firstStop`); the
+        // best again at once on a move, walking (the step detector), a bus or train's speed, and from 3 minutes before it
+        // leaves. (Review fix) Any good fix may ring the leg's alarm here (no vehicle needed), so the rough tier is the
+        // network every 20 s with no distance filter (`GoGPS.ROUGH_MS`: its fixes show a move), and only while it can show
+        // one (`GoGPS.firstStopStep`: a fix heard within 40 s, better than 200 m, so `d` is fresh; a quiet network holds the
+        // best 5 minutes, doubling); without a network provider the best, as before. The backup alarm is as before.
         val atFirst = st.roughGPSOnLongRides && cur.index == (cur.firstLeg ?: 0) && cur.vehicleTripId == null &&
             cur.vehicleSource == VehicleSource.NONE && asleep
-        val firstLow = atFirst && GoGPS.firstStop(waitAnchor?.let { now - it.second }, leg.departure - now,
+        val firstWait = atFirst && GoGPS.firstStop(waitAnchor?.let { now - it.second }, leg.departure - now,
             moving = (fix.speed >= 2.0 && fix.accuracy in 0.0..150.0) ||
                 (st.motion && nl.haltewekker.motion.StepMotion.now(now) != null),
             inVehicle = VehicleSpeed.suspect(fixes.toList(), now), metresToStop = d, wakeMetres = wakeMetres)
+        if (firstHoldFor != cur.startedAt) { firstHold = GoGPS.Hold(); firstHoldFor = cur.startedAt }      // a new trip: none held
+        val firstStep = GoGPS.firstStopStep(wasLow = atFirst && cur.changeLowGPS, hold = firstHold, wait = firstWait,
+            network = firstWait && try { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) } catch (_: Exception) { false },
+            trusted = GoGPS.trusted(fix, heardAt?.let { now - it }, network = true), now = now)
+        firstHold = firstStep.hold
+        val firstLow = atFirst && firstStep.rough
+        if (firstStep.untrusted) rideLogOnce("first-untrusted", 600.0, "gps · the best again at the first stop: the network's fixes can't tell you stand")
         val low = changeLow || firstLow
         if (reduced != cur.reducedGPS) FieldLog.ride(if (reduced) "gps · rough on a long ride, the vehicle confirmed: network location, every 300 m (${Math.round(d)} m from the stop)"
             else "gps · rough off: the best again (${Math.round(d)} m from the stop)")
@@ -838,8 +867,13 @@ class RideService : Service() {
             else if (low) "gps · waiting at a change: network location until 3 min before the next one" else "gps · the best again at the change")
         if (far != cur.roughGPS || reduced != cur.reducedGPS || low != cur.changeLowGPS)
             RideStore.update(this) { it.copy(roughGPS = far, reducedGPS = reduced, changeLowGPS = low) }
-        requestLocation(if (reduced || low) RideAccuracy.REDUCED_MS else RideGPS.intervalMs(far))
+        requestLocation(if (reduced || changeLow) RideAccuracy.REDUCED_MS else if (firstLow) GoGPS.ROUGH_MS else RideGPS.intervalMs(far))
     }
+
+    /** (0.23.2, power P3 2.1, review fix) The first stop's rough wait held on the best GPS after the network went quiet
+     *  (`GoGPS.firstStopStep`), for this trip. */
+    private var firstHold = GoGPS.Hold()
+    private var firstHoldFor: Double? = null
 
     /** The ride's network on one clock: a look for the vehicle while it isn't known, the arrival once it is. */
     private suspend fun tickLoop() {
@@ -3250,7 +3284,16 @@ class RideService : Service() {
     @Volatile private var regionSlim = nl.haltewekker.auto.RegionSlim.State()
 
     private fun startLook(region: String) {
-        if (lookJob?.isActive == true) return
+        if (lookJob?.isActive == true) {
+            // (0.23.2, power P3 2.3, review fix) a new region exit while the look runs on its slow tier (you left a home
+            // stop's circle, maybe on a bus): the best again at once, and the look's extra looks
+            if (regionSlim.slim) {
+                regionSlim = nl.haltewekker.auto.RegionSlim.wake(regionSlim)
+                FieldLog.ride(nl.haltewekker.auto.RegionSlim.line(false) + " (left another place)")
+                if (!watch.watching) requestLocation(3_000)
+            }
+            return
+        }
         lookRegion = region; lookFrom = Iso.now()
         autoLook.reset()
         regionWays = emptyMap(); regionWaysAt = null; lastRegion = null; gateToldAt = null
@@ -3277,14 +3320,17 @@ class RideService : Service() {
                 val f = if (!RideThrift.looks(moving, mine.size, mine, now)) null
                     else withContext(Dispatchers.Default) { try { autoLook.look(mine, null, now, real) } catch (_: Exception) { null } }
                 if (RideStore.state.value != null) return@launch
-                // (0.23.2, power P3 2.3, and-gps-L7) on foot three looks in a row with nothing found: network location for
-                // the rest of the look (`RegionSlim`); the best again at once on a bus's speed, moving like one, or a find
+                // (0.23.2, power P3 2.3, and-gps-L7) on foot three looks in a row with nothing found: the GPS every 10 s for
+                // the rest of the look while each look still says on foot (`RegionSlim`); the best again at once on a fast
+                // fix, a bus's speed, moving like one, a find, or a look that can't tell (review fix). A watch before a trip
+                // owns the GPS while it runs: never slow then (not known)
                 val was = regionSlim.slim
-                regionSlim = nl.haltewekker.auto.RegionSlim.step(regionSlim, nl.haltewekker.auto.RegionSlim.afoot(mine, now, step != null),
-                    VehicleSpeed.suspect(mine, now), moving, f != null)
+                val afoot = if (watch.watching) null else nl.haltewekker.auto.RegionSlim.afoot(mine, now, step != null)
+                regionSlim = nl.haltewekker.auto.RegionSlim.step(regionSlim, afoot, VehicleSpeed.suspect(mine, now), moving, f != null,
+                    fast = nl.haltewekker.auto.RegionSlim.fast(mine, now))
                 if (regionSlim.slim != was) {
                     FieldLog.ride(nl.haltewekker.auto.RegionSlim.line(regionSlim.slim))
-                    requestLocation(if (regionSlim.slim) RideAccuracy.REDUCED_MS else 3_000L)
+                    if (!watch.watching) requestLocation(if (regionSlim.slim) nl.haltewekker.auto.RegionSlim.GPS_MS else 3_000L)
                 }
                 // (travel S2a, SPEC 4.6) the region's rule (the same best in two looks in a row, `AutoRules.mayStart`) is
                 // the start gate's `ready` for its own pick (`pick`, the find); the trip starts only on its `startRide`
@@ -4260,6 +4306,7 @@ class RideService : Service() {
         scope.cancel()
         try { lm.removeUpdates(listener) } catch (_: Exception) {}
         netOff()                            // (review fix) the network backup's own listener goes too (`netListener`)
+        unwatchScreen()                     // (0.23.2, P3 2.9, review fix) the screen-on receiver too, however the service ends
         logGpsOff()
         nl.haltewekker.logs.BatteryLogStore.flush()
         if (RideStore.state.value == null && nl.haltewekker.school.WakeService.ringing.value == null) AlarmPlayer.shutdown(this)

@@ -80,13 +80,14 @@ class PowerWave2Test {
         assertEquals(c.d("graceBefore")!!, TripEnd.GRACE_BEFORE, 0.0)
         assertEquals(c.d("graceAfter")!!, TripEnd.GRACE_AFTER, 0.0)
         assertEquals(c.d("nearStart")!!, TripEnd.NEAR_START, 0.0)
+        assertEquals(c.d("atStop")!!, TripEnd.AT_STOP, 0.0)
         assertEquals(c.d("alarmStandFor")!!, TripEnd.ALARM_STAND_FOR, 0.0)
         assertEquals(c.d("offRoadMetres")!!, TripEnd.OFF_ROAD_METRES, 0.0)
         assertEquals(c.d("stopRoom")!!, TripEnd.STOP_ROOM, 0.0)
         for (r in t.list("giveUp")) assertEquals(r.name(), r.b("want"),
             TripEnd.giveUp(r.d("since")!!, r.d("firstKnown"), r.d("standingSince"), r.nums("listed"), r.d("now")!!))
         for (r in t.list("notBoarded")) assertEquals(r.name(), r.b("want"),
-            TripEnd.notBoarded(r.d("departure")!!, r.d("standingSince"), r.d("fromStart"), r.nums("listed"), r.d("now")!!))
+            TripEnd.notBoarded(r.d("departure")!!, r.d("standingSince"), r.d("fromStart"), r.d("fromStop"), r.nums("listed"), r.d("now")!!))
         for (r in t.list("afterAlarm")) assertEquals(r.name(), r.b("want"),
             TripEnd.afterAlarm(r.b("awake"), r.d("standingFor"), r.d("metresToStop"), r.d("wakeMetres"), r.d("offRoad"), r.d("fromStart")))
     }
@@ -99,6 +100,65 @@ class PowerWave2Test {
         }
         // never from a minute before to 3 minutes after a listed departure, however long you stood
         for (d in -60..180 step 30) assertFalse("$d", TripEnd.giveUp(0.0, null, 0.0, listOf(100_000.0), 100_000.0 + d))
+        // (review fix) the first leg never ends while you stand at its first stop, however long after it left
+        for (late in listOf(3600.0, 7200.0, 36_000.0)) for (m in listOf(0.0, 50.0, 200.0))
+            assertFalse("$late $m", TripEnd.notBoarded(0.0, 0.0, m, m, emptyList(), late))
+    }
+
+    /** (Review fix, the host's part) What the trip end looks at, as RideService passes it on a fresh good fix. */
+    private fun look(index: Int = 1, firstLeg: Int = 0, vehicle: Boolean = false, asleep: Boolean = true, awake: Boolean = false,
+                     legStart: Double = 1000.0, departure: Double = 1600.0, standingSince: Double? = 1700.0, listed: List<Double> = listOf(1600.0),
+                     toStart: Double? = 9000.0, toFirstStop: Double? = 30.0, accuracy: Double = 20.0, metresToStop: Double? = 15_000.0,
+                     wakeMetres: Double? = 2000.0, offRoad: Double? = null, now: Double = 5200.0) =
+        TripEnd.Look(index, firstLeg, vehicle, asleep, awake, legStart, departure, standingSince, listed, toStart, toFirstStop, accuracy,
+            metresToStop, wakeMetres, offRoad, now)
+
+    /** android-correct-1: at a change the end keys on the leg (after the first, asleep, no vehicle) and when you got there,
+     *  not on `changeArrived` (the change walk clears it once you reach the next stop, at once at a same-stop change). */
+    @Test fun tripEndAtAChangeAfterTheChangeWalk() {
+        assertEquals(TripEnd.Where.CHANGE, TripEnd.where(1, 0, vehicleFound = false, asleep = true, awake = false))
+        assertEquals(TripEnd.Where.CHANGE, TripEnd.where(3, 1, vehicleFound = false, asleep = true, awake = false))
+        assertEquals(TripEnd.Where.FIRST, TripEnd.where(1, 1, vehicleFound = false, asleep = true, awake = false))
+        assertEquals(TripEnd.Where.ALARM, TripEnd.where(1, 0, vehicleFound = false, asleep = false, awake = true))
+        assertEquals(null, TripEnd.where(1, 0, vehicleFound = true, asleep = true, awake = false))
+        assertEquals(null, TripEnd.where(0, 0, vehicleFound = false, asleep = false, awake = false))     // ringing
+        // got there at 1000, the next one planned at 1600, standing since 1700: an hour after 1600, standing at the next stop
+        assertEquals(TripEnd.WHY_CHANGE, TripEnd.decide(look(now = 5200.0)))
+        assertEquals(null, TripEnd.decide(look(now = 5199.0)))
+        // a listed one about to leave: not now; a vehicle found: never
+        assertEquals(null, TripEnd.decide(look(listed = listOf(5230.0), now = 5200.0)))
+        assertEquals(null, TripEnd.decide(look(vehicle = true, now = 99_000.0)))
+        // moved 5 minutes ago: not standing 10 minutes
+        assertEquals(null, TripEnd.decide(look(standingSince = 4900.0, now = 5300.0)))
+    }
+
+    /** android-correct-5: after the alarm, near the leg's first stop is on the leg's road: never by that; near where the
+     *  trip began, as the vectors say. */
+    @Test fun tripEndAfterTheAlarmNotAtTheLegsFirstStop() {
+        val at = look(index = 2, firstLeg = 0, asleep = false, awake = true, standingSince = 0.0, now = 1300.0,
+            toStart = 9000.0, toFirstStop = 30.0, offRoad = 0.0)
+        assertEquals(null, TripEnd.decide(at))
+        assertEquals(null, TripEnd.decide(at.copy(offRoad = null)))
+        assertEquals(TripEnd.WHY_ALARM, TripEnd.decide(at.copy(toStart = 100.0, offRoad = null)))
+        assertEquals(TripEnd.WHY_ALARM, TripEnd.decide(at.copy(offRoad = 1500.0)))
+    }
+
+    /** android-safety-2: the first leg never ends while you wait at its first stop (the next one of an hourly line due in
+     *  5 minutes, or any later one); at home, an hour after it left, it does. */
+    @Test fun tripEndFirstLegNotWhileWaitingAtTheStop() {
+        val first = look(index = 0, firstLeg = 0, legStart = 0.0, departure = 2000.0, standingSince = 2500.0, listed = listOf(2000.0),
+            now = 5600.0)
+        // at the first stop, the next one of the line due in 5 minutes (not on the list): never, however long
+        for (now in listOf(5600.0, 5700.0, 9200.0, 40_000.0)) assertEquals("$now", null, TripEnd.decide(first.copy(toStart = 40.0, toFirstStop = 40.0, now = now)))
+        // within the stop's 200 m beyond the fix's accuracy: never
+        assertEquals(null, TripEnd.decide(first.copy(toStart = 100.0, toFirstStop = 320.0, accuracy = 140.0)))
+        // the first stop not known: never
+        assertEquals(null, TripEnd.decide(first.copy(toStart = 50.0, toFirstStop = null)))
+        // at home 600 m from the stop, where the trip began: an hour after it left
+        assertEquals(TripEnd.WHY_FIRST, TripEnd.decide(first.copy(toStart = 50.0, toFirstStop = 600.0)))
+        assertEquals(null, TripEnd.decide(first.copy(toStart = 50.0, toFirstStop = 600.0, now = 5599.0)))
+        // elsewhere (2 km from both): never
+        assertEquals(null, TripEnd.decide(first.copy(toStart = 2000.0, toFirstStop = 2500.0)))
     }
 
     // MARK: widgetPace (2.4)
@@ -167,8 +227,16 @@ class PowerWave2Test {
         // the plan window is SchoolPlan's near window and its far pace: a day entering it is seen in time
         assertEquals(SchoolPlan.SOON + SchoolPlan.FAR_AGAIN, BackgroundPace.PLAN_SOON, 0.0)
         assertEquals(SchoolPlan.FAR_AGAIN, BackgroundPace.PLAN_QUIET, 0.0)
-        for (r in b.list("planEvery")) assertEquals(r.name(), r.d("want")!!, BackgroundPace.planEvery(r.d("classIn")), 0.0)
+        for (r in b.list("planEvery")) assertEquals(r.name(), r.d("want")!!, BackgroundPace.planEvery(r.d("classIn"), r.b("linked")), 0.0)
         for (r in b.list("wakeIn")) assertEquals(r.name(), r.d("want")!!, BackgroundPace.wakeIn(r.d("alarmIn"), r.i("minute")), 0.0)
+    }
+
+    /** android-correct-6, android-safety-5: with a calendar link the plan job (its only background read) stays hourly,
+     *  whatever the classes, so a class added to the link is seen within the hour as before. */
+    @Test fun planEveryHourlyWithACalendarLink() {
+        for (c in listOf(null, 0.0, 3600.0, 151_200.0, 151_201.0, 216_000.0, 1e7))
+            assertEquals("$c", BackgroundPace.PLAN_EVERY, BackgroundPace.planEvery(c, linked = true), 0.0)
+        assertEquals(BackgroundPace.PLAN_QUIET, BackgroundPace.planEvery(216_000.0, linked = false), 0.0)
     }
 
     /** iOS's guard: from 3 hours before the alarm, today's 50 minutes; never a wake asked past 3 hours before it. */
@@ -237,12 +305,14 @@ class PowerWave2Test {
         assertEquals(c.d("freshFor")!!, RideClock.FRESH_FOR, 0.0)
         assertEquals(c.d("freshFor")!!, nl.haltewekker.friends.TravelAge.FRESH_FOR, 0.0)
         assertEquals(c.d("tickMost")!!, RideClock.TICK_MOST, 0.0)
+        assertEquals(c.d("friendsPoll")!!, RideClock.FRIENDS_POLL, 0.0)
         assertEquals(c.d("musicFront")!!, RideClock.MUSIC_FRONT, 0.0)
         assertEquals(c.d("musicFront")!!, nl.haltewekker.friends.MusicShare.LOOK_EVERY_LASTFM, 0.0)
         assertEquals(c.d("musicBehind")!!, RideClock.MUSIC_BEHIND, 0.0)
         assertEquals(c.d("lockFarOff")!!, RideClock.LOCK_FAR_OFF, 0.0)
-        // D2: a friend's card at most 150 s old with the screen off (the ride's tick on top of the put's pace)
-        assertTrue(RideClock.TRAVEL_EVERY_OFF + RideClock.TICK_MOST <= RideClock.FRESH_FOR)
+        // D2 (android-correct-3): a friend's card at most 150 s old with the screen off as your friend sees it: the put's
+        // pace, the ride's tick on top, and your friend's own Friends read (the Friends screen's 30 s poll)
+        assertTrue(RideClock.TRAVEL_EVERY_OFF + RideClock.TICK_MOST + RideClock.FRIENDS_POLL <= RideClock.FRESH_FOR)
         assertTrue(RideClock.MUSIC_BEHIND <= 30.0)
         for (n in r.list("near")) assertEquals(n.name(), n.b("want"), RideClock.near(n.d("metresToStop"), n.d("wakeMetres"), n.d("secondsToStop"), n.b("awake")))
         for (n in r.list("travelEvery")) assertEquals(n.toString(), n.d("want")!!, RideClock.travelEvery(n.b("screenOn"), n.b("near")), 0.0)
@@ -263,5 +333,34 @@ class PowerWave2Test {
         }
         // what it says goes at once, always
         assertEquals(0.0, RideClock.lockGap(ActivityCadence.Change.SAY, false, false, false)!!, 0.0)
+        // android-correct-2: the notification's own last 5 minutes never get fewer updates, whatever near's inputs say
+        for (ch in ActivityCadence.Change.entries) for (n in listOf(true, false)) for (scr in listOf(true, false))
+            assertEquals("$ch $n $scr", ActivityCadence.gap(ch, true), RideClock.lockGap(ch, cadenceNear = true, near = n, screenOn = scr))
+    }
+
+    /** android-correct-3 by replay: a friend's card as your friend sees it, the screen off and far from the stop: your puts
+     *  on the ride's tick (15 s, then 30 s, ticks a little late), your friend reading every 30 s from any start, never older
+     *  than 150 s. */
+    @Test fun friendCardNeverStaleByReplay() {
+        for (tick in listOf(15.0, 30.0, 15.4, 30.6)) for (offset in 0 until 30 step 3) {
+            var lastSent = -1e9
+            val puts = ArrayList<Double>()
+            var t = 0.0
+            while (t < 3600) {
+                if (t - lastSent >= RideClock.travelEvery(screenOn = false, near = false)) { lastSent = t; puts.add(t) }
+                // the tick may switch from 15 to 30 s right after a put was missed: the worst case
+                t += if (t > 1800) RideClock.TICK_MOST else tick
+            }
+            var read = offset.toDouble()
+            var seen = 0.0
+            var worst = 0.0
+            var now = 0.0
+            while (now < 3600) {
+                if (now >= read) { seen = puts.lastOrNull { it <= now } ?: 0.0; read += RideClock.FRIENDS_POLL }
+                if (now > 300) worst = maxOf(worst, now - seen)
+                now += 1.0
+            }
+            assertTrue("$tick $offset $worst", worst <= RideClock.FRESH_FOR)
+        }
     }
 }

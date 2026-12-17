@@ -12,6 +12,9 @@ object TripEnd {
     const val GRACE_BEFORE = 60.0
     const val GRACE_AFTER = 180.0
     const val NEAR_START = 500.0
+    /** (review fix) m from the leg's first stop (beyond the fix's accuracy) within which the first leg never ends: you may
+     *  be waiting there for a later one. */
+    const val AT_STOP = 200.0
     const val ALARM_STAND_FOR = 20 * 60.0
     const val OFF_ROAD_METRES = 1000.0
     const val STOP_ROOM = 2000.0
@@ -31,11 +34,15 @@ object TripEnd {
 
     /**
      * The first leg never boarded: within 500 m of where the trip began (or the leg's first stop, the nearer: `fromStart`)
-     * and [giveUp] from its departure (live, else planned).
+     * and [giveUp] from its departure (live, else planned). (Review fix) Never within [AT_STOP] of the leg's first stop
+     * (`fromStop`, less the fix's accuracy; null: not known, so never): standing there, you may be waiting for a later one
+     * (an hourly line, a missed bus), and only the trip running sees it and wakes you on it.
      */
-    fun notBoarded(departure: Double, standingSince: Double?, fromStart: Double?, listed: List<Double>, now: Double): Boolean {
+    fun notBoarded(departure: Double, standingSince: Double?, fromStart: Double?, fromStop: Double?, listed: List<Double>, now: Double): Boolean {
         val m = fromStart?.takeIf { it.isFinite() } ?: return false
         if (m > NEAR_START) return false
+        val stop = fromStop?.takeIf { it.isFinite() } ?: return false
+        if (stop <= AT_STOP) return false
         return giveUp(departure, null, standingSince, listed, now)
     }
 
@@ -54,6 +61,49 @@ object TripEnd {
         val off = offRoad?.takeIf { it.isFinite() }?.let { it > OFF_ROAD_METRES } == true
         val home = fromStart?.takeIf { it.isFinite() }?.let { it <= NEAR_START } == true
         return off || home
+    }
+
+    /** Which rule looks at the leg now (the host's part of docs/power-wave2-vectors.json `tripEnd`). */
+    enum class Where { CHANGE, FIRST, ALARM }
+
+    /**
+     * (Review fix) A leg after the trip's first one (`firstLeg`: the leg the trip started on), asleep with no vehicle: at a
+     * change ([giveUp]), whatever the change walk learned since you got there (it clears `changeArrived` once you reach
+     * the next stop); the first leg asleep with no vehicle: [notBoarded]; awake (the alarm rang and you stopped it):
+     * [afterAlarm]. A vehicle found for the leg: none (null).
+     */
+    fun where(index: Int, firstLeg: Int, vehicleFound: Boolean, asleep: Boolean, awake: Boolean): Where? = when {
+        vehicleFound -> null
+        asleep && index > firstLeg -> Where.CHANGE
+        asleep && index == firstLeg -> Where.FIRST
+        awake -> Where.ALARM
+        else -> null
+    }
+
+    /**
+     * What the host knows on a fresh good fix (2 minutes, better than 150 m): `legStart` when this leg began (at a change,
+     * when you got there), `departure` the leg's (the later of live and planned), `standingSince` the change anchor,
+     * `listed` the departures listed for the leg at its stop, `toStart` m to where the trip began, `toFirstStop` m to the
+     * leg's first stop, `accuracy` the fix's, and for [afterAlarm] the leg's stop, the wake distance and the leg's road.
+     */
+    data class Look(
+        val index: Int, val firstLeg: Int, val vehicleFound: Boolean, val asleep: Boolean, val awake: Boolean,
+        val legStart: Double, val departure: Double, val standingSince: Double?, val listed: List<Double>,
+        val toStart: Double?, val toFirstStop: Double?, val accuracy: Double,
+        val metresToStop: Double?, val wakeMetres: Double?, val offRoad: Double?, val now: Double,
+    )
+
+    /** The trip ends now, and why (the field log's words); null: it goes on. */
+    fun decide(l: Look): String? = when (where(l.index, l.firstLeg, l.vehicleFound, l.asleep, l.awake)) {
+        Where.CHANGE -> WHY_CHANGE.takeIf { giveUp(l.legStart, l.departure, l.standingSince, l.listed, l.now) }
+        Where.FIRST -> {
+            val fromStart = listOfNotNull(l.toStart, l.toFirstStop).minOrNull()
+            val fromStop = l.toFirstStop?.let { maxOf(0.0, it - maxOf(0.0, l.accuracy)) }
+            WHY_FIRST.takeIf { notBoarded(l.departure, l.standingSince, fromStart, fromStop, l.listed, l.now) }
+        }
+        // where the trip began only: the leg's first stop is on its road
+        Where.ALARM -> WHY_ALARM.takeIf { afterAlarm(true, l.standingSince?.let { l.now - it }, l.metresToStop, l.wakeMetres, l.offRoad, l.toStart) }
+        null -> null
     }
 
     /** The field log's reasons (`FieldFormat.rideEnd`). */

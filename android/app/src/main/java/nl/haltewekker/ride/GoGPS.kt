@@ -159,8 +159,11 @@ object GoGPS {
      * host's part) waits on rough location as at a change: the leg's stop more than the wake distance and 2 km from your
      * newest fix (both known), and `ChangeWait.low` (stood still 3 minutes by your fixes, the leg leaving more than 3
      * minutes from now, not moving, not in a vehicle). The best again at once on any of those, and from 3 minutes before
-     * it leaves: an earlier bus is seen a network fix later (20-40 s); the leg's alarm needs the vehicle first, and then
-     * has the best GPS. docs/power-save-vectors.json `goGPS.firstStop`.
+     * it leaves: an earlier bus is seen a network fix later (20-40 s). (Review fix) The leg's alarm does NOT need the
+     * vehicle first on Android (any good fix may ring it), so on a bus you boarded the best comes back by your fixes: a
+     * move (a fix 60 m off or at 2 m/s, which a network fix every 20 s with no distance filter shows), walking, a bus or
+     * train's speed, within the wake distance and 2 km of the leg's stop (2 km of warning before the wake point), and on
+     * Android whenever the network can no longer show a move ([firstStopStep]). docs/power-save-vectors.json `goGPS.firstStop`.
      */
     fun firstStop(standingFor: Double?, departIn: Double?, moving: Boolean, inVehicle: Boolean, metresToStop: Double?, wakeMetres: Double?): Boolean {
         val m = metresToStop?.takeIf { it.isFinite() } ?: return false
@@ -169,7 +172,22 @@ object GoGPS {
         return ChangeWait.low(standingFor, departIn, moving, inVehicle)
     }
 
+    /**
+     * (Android only, review fix; as the watch's [step], DECISIONS D12) One look at the first stop's rough wait: [firstStop]
+     * (`wait`), only with a network provider (`network`: the rough tier is the network every 20 s with no distance filter,
+     * [ROUGH_MS], so a standing phone still hears it) whose fixes can show a move ([trusted] on a fix heard within
+     * [QUIET_MOST], better than 200 m: so the distance `wait` was worked out from is fresh), and not held. A wait that ends
+     * only because the network went quiet holds the best GPS ([holdFor]: 5 minutes, doubling, at most 30). Without a network
+     * provider: the best, as before P3.
+     */
+    fun firstStopStep(wasLow: Boolean, hold: Hold, wait: Boolean, network: Boolean, trusted: Boolean, now: Double): Step {
+        val ok = network && trusted
+        val failed = wasLow && wait && !ok
+        val h = if (failed) Hold(hold.fails + 1, now + holdFor(hold.fails + 1)) else hold
+        return Step(wait && ok && !h.held(now), h, failed)
+    }
+
     /** The field log's line when the first stop's wait goes rough or back to the best. */
     fun firstStopLine(low: Boolean): String =
-        if (low) "gps · waiting at the first stop: network location until 3 min before it leaves" else "gps · the best again at the first stop"
+        if (low) "gps · waiting at the first stop: network location every 20 s until 3 min before it leaves" else "gps · the best again at the first stop"
 }

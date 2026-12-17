@@ -16,8 +16,11 @@ object BackgroundPace {
     const val NIGHT_MOST = 2 * 3600.0
     const val WAKE_LEAST = 60.0
 
-    /** Android's school-plan job: hourly while the next class day's first class is at most 42 hours off, else every 6 hours. */
-    fun planEvery(classIn: Double?): Double {
+    /** Android's school-plan job: hourly while the next class day's first class is at most 42 hours off, else every 6 hours.
+     *  (Review fix) Hourly while a calendar link is set (`linked`): the job is the only background read of a link, so a
+     *  class added to it is seen within the hour, as before (far days still make no planner call: `SchoolPlan.due`). */
+    fun planEvery(classIn: Double?, linked: Boolean): Double {
+        if (linked) return PLAN_EVERY
         val c = classIn?.takeIf { it.isFinite() } ?: return PLAN_QUIET
         return if (c <= PLAN_SOON) PLAN_EVERY else PLAN_QUIET
     }

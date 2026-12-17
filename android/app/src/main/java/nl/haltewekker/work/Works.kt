@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The background work (iOS BGTask), all with WorkManager and inside Android's battery rules: the school week planned
- * about every hour while the school alarm is on (P3: every 6 hours while no class is within 42 hours, `pace`)
+ * about every hour while the school alarm is on (P3: every 6 hours while no class is within 42 hours and no calendar link is set, `pace`)
  * (with a network; near days get live times, far ones are only looked at
  * every few hours, `SchoolPlan.due`), once more about 75 minutes before the next alarm (the morning's live times), and
  * when the calendar changes (a content trigger, a burst of changes settled first). Nothing runs with the alarm off.
@@ -62,21 +62,23 @@ object Works {
 
     /**
      * (0.23.2, power P3 2.5, and-net-L2) After each plan: the school-plan job hourly while the next class is at most 42
-     * hours off, else every 6 hours (`BackgroundPace.planEvery`: a day entering the near window, `SchoolPlan.SOON`, is
+     * hours off or a calendar link is set (review fix: it is the link's only background read), else every 6 hours (`BackgroundPace.planEvery`: a day entering the near window, `SchoolPlan.SOON`, is
      * still planned on time; far days are looked at every 6 hours anyway, `SchoolPlan.FAR_AGAIN`). Changed only when the
      * pace changes (`UPDATE` keeps the job's last run). The alarm itself, [early], the calendar trigger and a restart are
      * as before.
      */
     fun pace(c: Context, classIn: Double?) {
         if (!SchoolAlarm.config.value.on) return
-        val want = BackgroundPace.planEvery(classIn).toLong()
+        // (review fix) hourly while a calendar link is set: this job is the only background read of it
+        val linked = try { nl.haltewekker.school.CalLinkStore.has(c) } catch (_: Exception) { true }
+        val want = BackgroundPace.planEvery(classIn, linked).toLong()
         val p = c.getSharedPreferences("works", Context.MODE_PRIVATE)
         if (p.getLong("plan.every", BackgroundPace.PLAN_EVERY.toLong()) == want) return
         val wm = try { WorkManager.getInstance(c) } catch (_: Exception) { return }
         p.edit().putLong("plan.every", want).apply()
         wm.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, planRequest(want))
         nl.haltewekker.logs.FieldLog.init(c)
-        nl.haltewekker.logs.FieldLog.ride("school plan · every ${if (want > BackgroundPace.PLAN_EVERY) "6 hours (no class within 42 h)" else "hour"}")
+        nl.haltewekker.logs.FieldLog.ride("school plan · every ${if (want > BackgroundPace.PLAN_EVERY) "6 hours (no class within 42 h, no calendar link)" else "hour"}")
     }
 
     /** Waits for a change to the phone's calendars (a sync), then plans: re-armed after each run. */
