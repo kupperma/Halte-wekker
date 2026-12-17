@@ -29,6 +29,26 @@ object Net {
         .eventListenerFactory(nl.haltewekker.logs.BatteryLogStore.listener)
         .build()
 
+    /**
+     * (0.23.3, power wave P4, PLAN 3.3: and-net-L15, DECISIONS D22) A client with its own time limits, retries, redirects
+     * and battery-log counter that shares [client]'s connection pool and dispatcher, so the relay's asks (Friends, the
+     * live link, the log share, this client's own) reuse one connection to it instead of a TLS handshake each. Every
+     * setting the caller cares about is set here (none comes from [client] by chance): `retry` false for signed requests
+     * (they must never go twice), `sslRedirects` false where HTTPS must not be left. Only synchronous calls use these
+     * clients, so the shared dispatcher's limits (for queued calls) never hold one back.
+     */
+    fun shared(connect: Long, read: Long, call: Long, retry: Boolean, sslRedirects: Boolean, listener: okhttp3.EventListener.Factory,
+               write: Long = 10): OkHttpClient = client.newBuilder()
+        .connectTimeout(connect, TimeUnit.SECONDS)
+        .readTimeout(read, TimeUnit.SECONDS)
+        .writeTimeout(write, TimeUnit.SECONDS)
+        .callTimeout(call, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(retry)
+        .followRedirects(true)
+        .followSslRedirects(sslRedirects)
+        .eventListenerFactory(listener)
+        .build()
+
     /** (0.23.3) `limit`: this ask's own time limit in seconds (the whole call), shorter than the client's 30 s. */
     suspend fun get(url: String, params: List<Pair<String, String>> = emptyList(), etag: String? = null, limit: Double? = null): NetAnswer =
         withContext(Dispatchers.IO) {

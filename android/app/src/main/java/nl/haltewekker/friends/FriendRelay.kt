@@ -13,7 +13,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.util.concurrent.TimeUnit
 
 /**
  * Friends (0.25–0.26), the iOS `FriendRelay.swift`: the relay's routes (relay/friends.js), each request signed with your
@@ -107,15 +106,11 @@ class FriendRelay(val me: FriendIdentity, val device: String, private val base: 
 
         const val BASE = "https://haltewekker-relay.tsfaw1.workers.dev"
 
-        /** No retries of its own (a signed request must not go twice); short time limits. */
+        /** No retries of its own (a signed request must not go twice); short time limits. (0.23.3, power P4 3.3) The
+         *  app's connections to the relay shared (`Net.shared`). */
         val client: OkHttpClient by lazy {
-            OkHttpClient.Builder()
-                .connectTimeout(10, TimeUnit.SECONDS)
-                .readTimeout(15, TimeUnit.SECONDS)
-                .callTimeout(20, TimeUnit.SECONDS)
-                .retryOnConnectionFailure(false)
-                .eventListenerFactory(nl.haltewekker.logs.BatteryLogStore.listener)
-                .build()
+            nl.haltewekker.data.Net.shared(connect = 10, read = 15, call = 20, retry = false, sslRedirects = true,
+                listener = nl.haltewekker.logs.BatteryLogStore.listener)
         }
     }
 }

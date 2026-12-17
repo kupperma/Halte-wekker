@@ -28,7 +28,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 /** The relay's live-link routes (relay/live.js): no account, JSON, one try each. */
 class LiveRelay(private val base: String = LiveCrypto.RELAY, private val userAgent: String = "Haltewekker-Android") {
@@ -121,9 +120,10 @@ class LiveRelay(private val base: String = LiveCrypto.RELAY, private val userAge
     }
 
     companion object {
+        /** (0.23.3, power P4 3.3) Its own limits, no retries (signed), the app's connections to the relay shared (`Net.shared`). */
         val client: OkHttpClient by lazy {
-            OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS)
-                .retryOnConnectionFailure(false).eventListenerFactory(nl.haltewekker.logs.BatteryLogStore.listener).build()
+            nl.haltewekker.data.Net.shared(connect = 10, read = 15, call = 20, retry = false, sslRedirects = true,
+                listener = nl.haltewekker.logs.BatteryLogStore.listener)
         }
     }
 }

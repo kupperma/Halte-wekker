@@ -18,7 +18,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 /** (0.21.5) A calendar link as its row shows it. The link itself isn't here: it's a secret (`CalLinkStore`). */
 @Serializable
@@ -54,11 +53,12 @@ object CalLinkStore {
     private val lock = Mutex()
     private val parsed = HashMap<String, Pair<Long, Ics.Calendar>>()
 
-    private val client: OkHttpClient by lazy {
+    internal val client: OkHttpClient by lazy {
         // no redirect from HTTPS down to HTTP; nothing logs the address ((0.23.0) the battery and data log counts only
-        // its kind, "calendar links", and its bytes)
-        OkHttpClient.Builder().followSslRedirects(false).connectTimeout(15, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS)
-            .eventListenerFactory(nl.haltewekker.logs.BatteryLogStore.listenerFor(nl.haltewekker.logs.CostKind.CALENDAR)).build()
+        // its kind, "calendar links", and its bytes). (0.23.3, power P4 3.3) The app's connections and dispatcher shared
+        // (`Net.shared`), its own settings as before: 15 s to connect, 10 s to read, 30 s in all, OkHttp's own retry
+        nl.haltewekker.data.Net.shared(connect = 15, read = 10, call = 30, retry = true, sslRedirects = false,
+            listener = nl.haltewekker.logs.BatteryLogStore.listenerFor(nl.haltewekker.logs.CostKind.CALENDAR))
     }
 
     fun load(c: Context) {
