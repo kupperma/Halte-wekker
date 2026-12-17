@@ -1440,7 +1440,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                               : "gps · the best again at the change", once: "changeLow|\(changeLow)", every: 60)
         }
         // (power P3, 2.1) also while rough at the first stop: time alone brings its 3 minutes before the leg leaves
-        let wanted = !demo && (rideFarOn || rideReducedOn || phase == .transfer || firstStopLowOn)
+        let wanted = !demo && (rideFarOn || rideReducedOn || phase == .transfer || firstStopLowOn || roughAtFirstStop)
         guard wanted else { farTask?.cancel(); farTask = nil; return }
         guard farTask == nil else { return }
         farTask = Task { [weak self] in
@@ -1448,8 +1448,29 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 try? await Task.sleep(nanoseconds: UInt64(RideAccuracy.lookEvery * 1_000_000_000))
                 guard let self, !Task.isCancelled else { return }
                 self.applyGPS()
+                self.firstStopTick()
             }
         }
+    }
+
+    /// (power P3 review, 2.1) Waiting at the first stop on a rough tier (`firstStopLowOn`, or Motion's own wait), standing
+    /// still: hardly a fix comes, and the ride's network tick runs on fixes (`handle`). So its 30 s look also runs the
+    /// tick's work when one is due (`RideTick.due`), as `beatStep` does while something is shared: the departures at the
+    /// stop (the live departure the rough wait itself reads), another bus at it, the train's platform, the planned next
+    /// ride, the waiting Live Activity. Nothing here reads or writes a wake input.
+    private var roughAtFirstStop: Bool { phase == .sleeping && index == 0 && waitingToBoard && vehicle == nil && (firstStopLowOn || waitLowOn) }
+
+    private func firstStopTick() {
+        guard !demo, roughAtFirstStop else { return }
+        let now = Date()
+        guard RideTick.due(last: lastNetTick, now: now) else { return }
+        lastNetTick = now
+        onNetTick?()
+        if handLock == nil { Task { await loadUpcoming() }; checkOtherAtStop() }
+        noteNetwork(); refreshPlannedNext(); updateChangeGuide()
+        refreshEta(force: false)
+        pushActivity(force: false)
+        if now.timeIntervalSince(lastWatchCheck) >= 59 { lastWatchCheck = now; Task { await WatchStore.shared.check() } }
     }
 
     /// (power P3, 2.1, ios-gps-L6; Android and-gps-L6) Rough GPS while you wait at the trip's FIRST stop, as at a change
@@ -1457,14 +1478,20 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// asleep, its look for the one you get on running, "Save battery on long rides" on; you stood 3 minutes by your
     /// fixes (`firstStopAnchor`), the leg leaves (live, else planned) more than 3 minutes from now, no fix or Motion &
     /// Fitness says you move or ride, and the leg's stop is more than the wake distance and 2 km away. The best again at
-    /// once on any of those, and from 3 minutes before it leaves (a 30 s look: `noteSaverTiers`). Nothing it decides
-    /// reads or writes a wake input: the leg's alarm needs the vehicle first, and then has the best GPS.
+    /// once on any of those, and from 3 minutes before it leaves (a 30 s look: `noteSaverTiers`, which also runs the
+    /// ride's network tick then: `firstStopTick`). Nothing it decides reads or writes a wake input. (P3 review) The leg's
+    /// alarm may ring on any good fix while asleep (`handle`, `wakeFire`), with no vehicle found: its safety here is the
+    /// leg's stop more than the wake distance and 2 km away (`GoGPS.firstStopRoom`), the wait ending once you are 2 km
+    /// from the first stop (`waitingToBoard`), and the best GPS back on any move: a good fix's move or speed, a bus or
+    /// train's speed by any fix, rough ones too (`VehicleSpeed.suspect`), walking or a vehicle by Motion.
     private func firstStopLowNow() -> Bool {
         guard phase == .sleeping, !demo, index == 0, waitingToBoard, detectTask != nil, RideGPS.enabled(),
               let p = plannedRide(0) else { return false }
         let now = Date()
         let departIn: TimeInterval = liveDeparture(of: p, leg: 0).at.timeIntervalSince(now)
+        // (P3 review) rough fixes in a bus or train are often worse than 150 m: their speed between them counts too
         let moving: Bool = movedRecently || RideGuards.movingNow(recentFixes, now: now)
+            || VehicleSpeed.suspect(speedFixes, now: now) || MotionRules.afoot(Motion.shared.now())
         return GoGPS.firstStop(standingFor: firstStopAnchor.map { now.timeIntervalSince($0.since) }, departIn: departIn,
                                moving: moving, inVehicle: MotionRules.inVehicle(Motion.shared.now()),
                                metresToStop: metresToLegStop, wakeMetres: gpsWakeMetres)

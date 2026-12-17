@@ -158,8 +158,11 @@ enum GoGPS {
     /// host's part) waits on rough location as at a change: the leg's stop more than the wake distance and 2 km from your
     /// newest fix (both known), and `ChangeWait.low` (stood still 3 minutes by your fixes, the leg leaving more than 3
     /// minutes from now, not moving, not in a vehicle). The best again at once on any of those, and from 3 minutes before
-    /// it leaves: an earlier bus is seen a network fix later; the leg's alarm needs the vehicle first, and then has the
-    /// best GPS. docs/power-save-vectors.json `goGPS.firstStop` (Android's `GoGPS.firstStop` the same).
+    /// it leaves: an earlier bus is seen a rough fix later. (P3 review, as the shared text since D18) The leg's alarm may
+    /// ring on any good fix (no vehicle needed), so the best comes back by your fixes on a bus you boarded (a move, a bus or
+    /// train's speed, walking or a vehicle by Motion), and within the wake distance and `firstStopRoom` of the leg's stop
+    /// (2 km of warning before the wake point); the backup alarm by time is as before. docs/power-save-vectors.json
+    /// `goGPS.firstStop` (Android's `GoGPS.firstStop` the same).
     static func firstStop(standingFor: TimeInterval?, departIn: TimeInterval?, moving: Bool, inVehicle: Bool,
                           metresToStop: Double?, wakeMetres: Double?) -> Bool {
         guard let m = metresToStop, m.isFinite, let w = wakeMetres, w.isFinite else { return false }

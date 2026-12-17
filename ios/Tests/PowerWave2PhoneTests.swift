@@ -222,6 +222,73 @@ final class PowerWave2PhoneTests: XCTestCase {
         }
     }
 
+    // MARK: WatchEnd, the iPhone's guards (2.2, P3 review)
+
+    /// iOS sends no fix while you stand still: an older fix still says where you are while the GPS has run with a
+    /// distance filter since it (its accuracy plus the filter); without one, an old fix is no usable fix (the watch goes on).
+    func test_watchEnd_phoneAccuracy() {
+        XCTAssertEqual(WatchEnd.phoneAccuracy(age: 30, accuracy: 20, filterSince: nil), 20)
+        XCTAssertEqual(WatchEnd.phoneAccuracy(age: 120, accuracy: 20, filterSince: nil), 20)
+        XCTAssertEqual(WatchEnd.phoneAccuracy(age: 121, accuracy: 20, filterSince: nil), -1)
+        XCTAssertEqual(WatchEnd.phoneAccuracy(age: 1800, accuracy: 20, filterSince: 50), 70)
+        XCTAssertEqual(WatchEnd.phoneAccuracy(age: 1800, accuracy: 20, filterSince: 0), -1)
+        XCTAssertEqual(WatchEnd.phoneAccuracy(age: 30, accuracy: -1, filterSince: 50), -1)
+        // a still, filtered GPS with a fix half an hour old, at home 2 km from every stop: it ends
+        let acc = WatchEnd.phoneAccuracy(age: 1800, accuracy: 30, filterSince: 50)
+        XCTAssertTrue(WatchEnd.away(left: true, sinceAnchor: 3600, nearestStop: 2000, accuracy: acc, calmFor: 1800, deadlineIn: nil))
+        // 450 m from the nearest stop with that fix: 450 - 80 is not beyond 400, it goes on
+        XCTAssertFalse(WatchEnd.away(left: true, sinceAnchor: 3600, nearestStop: 450, accuracy: acc, calmFor: 1800, deadlineIn: nil))
+        // the same fix without a filter since it: no usable fix, it goes on
+        let none = WatchEnd.phoneAccuracy(age: 1800, accuracy: 30, filterSince: nil)
+        XCTAssertFalse(WatchEnd.away(left: true, sinceAnchor: 3600, nearestStop: 2000, accuracy: none, calmFor: 1800, deadlineIn: nil))
+    }
+
+    func test_watchEnd_phoneMay() {
+        XCTAssertTrue(WatchEnd.phoneMay(lookingOff: false, online: true, answerAge: 40))
+        XCTAssertTrue(WatchEnd.phoneMay(lookingOff: false, online: true, answerAge: 300))
+        XCTAssertFalse(WatchEnd.phoneMay(lookingOff: false, online: true, answerAge: 301))      // an old answer
+        XCTAssertFalse(WatchEnd.phoneMay(lookingOff: false, online: true, answerAge: nil))      // none, or a saved one
+        XCTAssertFalse(WatchEnd.phoneMay(lookingOff: true, online: true, answerAge: 40))        // keep looking, screen off
+        XCTAssertFalse(WatchEnd.phoneMay(lookingOff: false, online: false, answerAge: 40))      // offline
+    }
+
+    /// Walking to a farther stop after missing the bus: getting 100 m or more nearer to it in 2 to 5 minutes holds the
+    /// watch; standing still somewhere does not.
+    func test_watchEnd_nearer() {
+        let now = at(1000)
+        // walking at 1.4 m/s towards a stop 900 m off: 3 minutes ago it was 250 m further
+        var walk: [(t: Date, metres: Double)] = []
+        for k in stride(from: 360.0, through: 6, by: -6) { walk.append((t: at(1000 - k), metres: 900 + 1.4 * k)) }
+        XCTAssertTrue(WatchEnd.nearer(walk, metres: 900, now: now))
+        // standing at home: the same distance all along
+        let still: [(t: Date, metres: Double)] = stride(from: 360.0, through: 6, by: -6).map { (t: at(1000 - $0), metres: 1200) }
+        XCTAssertFalse(WatchEnd.nearer(still, metres: 1200, now: now))
+        // walking away from the stops
+        let away: [(t: Date, metres: Double)] = stride(from: 360.0, through: 6, by: -6).map { (t: at(1000 - $0), metres: 1200 - 1.4 * $0) }
+        XCTAssertFalse(WatchEnd.nearer(away, metres: 1200, now: now))
+        // 99 m nearer: not yet
+        XCTAssertFalse(WatchEnd.nearer([(t: at(800), metres: 1299)], metres: 1200, now: now))
+        XCTAssertTrue(WatchEnd.nearer([(t: at(800), metres: 1300)], metres: 1200, now: now))
+        // nothing logged 2 to 5 minutes ago, or not known now: the watch goes on
+        XCTAssertTrue(WatchEnd.nearer([(t: at(950), metres: 5000)], metres: 1200, now: now))
+        XCTAssertTrue(WatchEnd.nearer([], metres: 1200, now: now))
+        XCTAssertTrue(WatchEnd.nearer(still, metres: nil, now: now))
+    }
+
+    /// The ways on screen count among the watch's stops only near where the watch began: a way planned from wherever you
+    /// went boards near you, and would keep every watch going.
+    func test_watchEnd_keepsStartOnlyNearWhereItBegan() {
+        XCTAssertTrue(WatchEnd.keepsStart(fromStart: 0, accuracy: 20))
+        XCTAssertTrue(WatchEnd.keepsStart(fromStart: 400, accuracy: 20))
+        XCTAssertFalse(WatchEnd.keepsStart(fromStart: 401, accuracy: 20))
+        XCTAssertFalse(WatchEnd.keepsStart(fromStart: 3000, accuracy: 20))      // cycled away: its ways from there say nothing
+        XCTAssertFalse(WatchEnd.keepsStart(fromStart: 100, accuracy: 250))
+        XCTAssertFalse(WatchEnd.keepsStart(fromStart: nil, accuracy: 20))
+        // 3 km from where it began, its fixed stops 3 km away, a way from here boarding 150 m off: it ends (that way is
+        // not one of its stops)
+        XCTAssertTrue(WatchEnd.away(left: true, sinceAnchor: 3600, nearestStop: 3000, accuracy: 20, calmFor: 900, deadlineIn: nil))
+    }
+
     // MARK: CalmMotion (2.8)
 
     // MARK: the first stop's rough wait (2.1)

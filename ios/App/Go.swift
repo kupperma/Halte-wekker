@@ -349,7 +349,7 @@ final class GoStore: ObservableObject {
         told = [:]; toldEnd = nil; missed = nil
         toldBeats = []
         since = Date()
-        suspectAt = nil                         // (power P3, 2.2)
+        suspectAt = nil; nearLog = []; startStops = []      // (power P3, 2.2)
         let again: Bool = watching
         watching = true
         waitState = WaitStart.State(); reachKnown = [:]; routeStops = [:]; lastWatched = nil; heldPlan = nil; waitLogged = nil; atVehicleSpeed = false; fastSince = nil; movingSome = false
@@ -694,45 +694,90 @@ final class GoStore: ObservableObject {
 
     /// When a bus or train's speed was last suspected by the trip engine's fixes (`VehicleSpeed.suspect`), this watching.
     private var suspectAt: Date?
+    /// (P3 review) Your distance to the nearest boarding stop of the ways planned from where you are, by time (the last
+    /// 6 minutes): getting nearer holds the watch (`WatchEnd.nearer`).
+    private var nearLog: [(t: Date, metres: Double)] = []
+    /// (P3 review) The stops of the ways on screen while you were within 400 m of where the watch began
+    /// (`WatchEnd.keepsStart`): they count among the watch's stops, as the docked way's do.
+    private var startStops: [GeoPoint] = []
 
     /// The watch you went away from ends by itself, as the core's own end (`TC.Watch`) but also when you moved 300 m or
     /// more (`WatchEnd.away`, docs/power-wave2-vectors.json `watchEnd`): the ride the core judges (the docked one) left
-    /// 20 minutes ago and nothing holds it (the look just sent), no deadline ahead, your newest fix (at most 2 minutes
-    /// old) under 200 m, more than 400 m beyond it from every stop of the watch's ways (`watchStops`), and calm for 10
-    /// minutes (`calmFor`). It ends with the quiet "Stopped watching" notice, as the core's end does. Nothing docked: the
-    /// watched ride is the fastest you can still catch, which has not left, so this never ends it.
+    /// 20 minutes ago and nothing holds it (the look just sent), no deadline ahead, your newest fix under 200 m (at most 2
+    /// minutes old, or older while the trip engine's GPS has run with a distance filter since it: `WatchEnd.phoneAccuracy`),
+    /// more than 400 m beyond it from every stop of the watch (`watchStops`: the docked way's, never the ways planned again
+    /// from where you are now), and calm for 10 minutes (`calmFor`). (P3 review) Never while "Keep looking with the screen
+    /// off" runs, offline, without a live answer of the last 5 minutes, or while you are getting nearer to a stop of the
+    /// ways planned from here (`WatchEnd.phoneMay`, `WatchEnd.nearer`). It ends with the quiet "Stopped watching" notice,
+    /// as the core's end does. Nothing docked: the watched ride is the fastest you can still catch, which has not left, so
+    /// this never ends it.
     private func stopIfAway(_ w: TC.WatchIn, now: Date) -> Bool {
-        let left: Bool = w.watching && w.idle && w.verdict == .left && w.hold == .none
-        guard left, !demo else { return false }
         let fix: CLLocation? = [trip?.lastFix, here].compactMap { $0 }.max { $0.timestamp < $1.timestamp }
-        guard let f = fix else { return false }
-        let fresh: Bool = now.timeIntervalSince(f.timestamp) <= 120
-        let p = GeoPoint(f.coordinate)
+        let you: GeoPoint? = fix.map { GeoPoint($0.coordinate) }
+        let live: Bool = best != nil && asOf == nil
+        // on every look: the ways seen near where the watch began, and how far the ways planned from here are
+        if live, let f = fix,
+           WatchEnd.keepsStart(fromStart: openedFrom.map { f.distance(from: $0) }, accuracy: f.horizontalAccuracy) {
+            noteStartStops()
+        }
+        let toWays: Double? = you.flatMap { y in Self.boardingStops(waysOnScreen).map { Geo.metres(y, $0) }.min() }
+        let nearer: Bool = WatchEnd.nearer(nearLog, metres: live ? toWays : nil, now: now)
+        if live, let m = toWays { nearLog.append((t: now, metres: m)) }
+        nearLog.removeAll { now.timeIntervalSince($0.t) > WatchEnd.nearerTo + 60 }
+        let left: Bool = w.watching && w.idle && w.verdict == .left && w.hold == .none
+        guard left, !demo, let f = fix, let p = you, !nearer else { return false }
+        let answerAge: TimeInterval? = live ? updated.map { now.timeIntervalSince($0) } : nil
+        guard WatchEnd.phoneMay(lookingOff: lookingOff != nil, online: Net.online, answerAge: answerAge) else { return false }
+        // the trip engine's GPS has run with its distance filter since its newest fix: that fix still says where you are
+        var filter: Double?
+        if let t = trip, let tf = t.lastFix, tf.timestamp >= f.timestamp { filter = t.gpsFilter(since: tf.timestamp) }
+        let accuracy: Double = WatchEnd.phoneAccuracy(age: now.timeIntervalSince(f.timestamp), accuracy: f.horizontalAccuracy,
+                                                      filterSince: filter)
         let nearest: Double? = watchStops().flatMap { stops in stops.map { Geo.metres(p, $0) }.min() }
         let sinceAnchor: TimeInterval? = w.anchor.map { now.timeIntervalSince1970 - $0 }
-        guard WatchEnd.away(left: left, sinceAnchor: sinceAnchor, nearestStop: nearest, accuracy: fresh ? f.horizontalAccuracy : -1,
+        guard WatchEnd.away(left: left, sinceAnchor: sinceAnchor, nearestStop: nearest, accuracy: accuracy,
                             calmFor: calmFor(now: now), deadlineIn: deadline.map { $0.timeIntervalSince(now) }) else { return false }
         stopWatching(why: WatchEnd.why)
         tell("Stopped watching", WatchEnd.notice + " · open Fastest trip again when you need it", kind: "info", sound: false)
         return true
     }
 
-    /// The stops of the watch's ways: the trip you took or docked (`chosen`) and the ways on screen (`best`, `others`,
-    /// `sameWays`, planned again from where you are), each ride's stop and where it gets off, the ride the core watches,
-    /// and where you're going. Nil (not known: it watches on) when a ride's stop is not known.
+    /// The ways on screen: the one it watches, the others, and the same way's later rides.
+    private var waysOnScreen: [DoorTrip] { [best].compactMap { $0 } + others + sameWays }
+
+    /// Where each way's first ride boards (stops not known left out).
+    private static func boardingStops(_ ways: [DoorTrip]) -> [GeoPoint] {
+        ways.compactMap { t in t.rides.first.flatMap { r in r.fromLat.flatMap { a in r.fromLon.map { GeoPoint(lat: a, lon: $0) } } } }
+    }
+
+    /// (P3 review) The stops of the ways on screen now (you are near where the watch began), kept for `watchStops`.
+    private func noteStartStops() {
+        for t in waysOnScreen {
+            for r in t.rides {
+                let pts: [GeoPoint] = [r.fromLat.flatMap { a in r.fromLon.map { GeoPoint(lat: a, lon: $0) } },
+                                       r.toLat.flatMap { a in r.toLon.map { GeoPoint(lat: a, lon: $0) } }].compactMap { $0 }
+                for g in pts where startStops.count < 300 && !startStops.contains(where: { Geo.metres($0, g) < 30 }) {
+                    startStops.append(g)
+                }
+            }
+        }
+    }
+
+    /// The watch's stops: where you're going, the ride the core watches (the docked one), the trip you took or docked
+    /// (`chosen`: each ride's stop and where it gets off), and the stops of the ways seen while you were near where the
+    /// watch began (`startStops`). (P3 review) Never the ways planned again from where you are now (`best`, `others`,
+    /// `sameWays`): wherever you went, the fastest way from there boards near you, so they kept every watch going. Nil
+    /// (not known: it watches on) when a stop of the docked ride or the chosen trip is not known.
     private func watchStops() -> [GeoPoint]? {
-        var out: [GeoPoint] = [GeoPoint(dest.coordinate)]
+        var out: [GeoPoint] = [GeoPoint(dest.coordinate)] + startStops
         if let r = watchSeen {
             guard let a = r.lat, let o = r.lon else { return nil }
             out.append(GeoPoint(lat: a, lon: o))
         }
-        let ways: [DoorTrip] = [chosen, best].compactMap { $0 } + others + sameWays
-        for t in ways {
-            for r in t.rides {
-                guard let a = r.fromLat, let o = r.fromLon, let ta = r.toLat, let to = r.toLon else { return nil }
-                out.append(GeoPoint(lat: a, lon: o))
-                out.append(GeoPoint(lat: ta, lon: to))
-            }
+        for r in chosen?.rides ?? [] {
+            guard let a = r.fromLat, let o = r.fromLon, let ta = r.toLat, let to = r.toLon else { return nil }
+            out.append(GeoPoint(lat: a, lon: o))
+            out.append(GeoPoint(lat: ta, lon: to))
         }
         return out
     }

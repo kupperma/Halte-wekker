@@ -33,6 +33,59 @@ enum WatchEnd {
     }
 }
 
+// MARK: iPhone only (P3 review, not in docs/): the host's guards around `WatchEnd.away` (GoStore.stopIfAway)
+
+extension WatchEnd {
+    /// s: a fix older than this is current only while the GPS has run with a distance filter since it.
+    static let fixFresh: TimeInterval = 120
+    /// s: ways on screen older than this (or a saved answer, or none) say nothing, so the watch goes on.
+    static let answerOld: TimeInterval = 5 * 60
+    /// m: getting this much nearer to a stop of the ways planned from where you are, against your distance between
+    /// `nearerFrom` and `nearerTo` ago, holds the watch (you may be walking to a farther stop after missing the bus).
+    static let nearerBy = 100.0
+    static let nearerFrom: TimeInterval = 2 * 60
+    static let nearerTo: TimeInterval = 5 * 60
+
+    /// The accuracy to judge your newest fix by (`away`'s `accuracy`): as it is while at most `fixFresh` old; older, while
+    /// the trip engine's GPS has run with a distance filter since it (`filterSince`, m; nil: not so), its accuracy plus
+    /// that filter: the iPhone sends no fix while you stand still, so no newer fix means you moved less than the filter
+    /// (as `GoGPS.standing` takes it); else -1 (no usable fix).
+    static func phoneAccuracy(age: TimeInterval, accuracy: Double, filterSince: Double?) -> Double {
+        guard age.isFinite, accuracy.isFinite, accuracy >= 0 else { return -1 }
+        if age <= fixFresh { return accuracy }
+        guard let f = filterSince, f.isFinite, f > 0 else { return -1 }
+        return accuracy + f
+    }
+
+    /// The watch may end now at all: never while "Keep looking with the screen off" runs, never offline, and only with a
+    /// live answer on screen at most `answerOld` old (`answerAge`; nil: none, or a saved one).
+    static func phoneMay(lookingOff: Bool, online: Bool, answerAge: TimeInterval?) -> Bool {
+        guard !lookingOff, online, let a = answerAge, a.isFinite, a >= -5 else { return false }
+        return a <= answerOld
+    }
+
+    /// Getting nearer to a stop: `log`, your distance to the nearest boarding stop of the ways planned from where you are,
+    /// by time; `metres`, that distance now. Not known now, or none logged between `nearerFrom` and `nearerTo` ago: nearer
+    /// (the watch goes on). Standing still somewhere keeps the distance, so it ends there.
+    static func nearer(_ log: [(t: Date, metres: Double)], metres: Double?, now: Date) -> Bool {
+        guard let m = metres, m.isFinite else { return true }
+        let then = log.filter { e in
+            let a: TimeInterval = now.timeIntervalSince(e.t)
+            return a >= nearerFrom && a <= nearerTo && e.metres.isFinite
+        }
+        guard !then.isEmpty else { return true }
+        return then.contains { $0.metres - m >= nearerBy }
+    }
+
+    /// The ways on screen count among the watch's stops only while you are within `awayMetres` of where the watch began
+    /// (`fromStart`, m; nil: not known) with a fix under `maxAccuracy`: the ways planned again from wherever you went
+    /// always board near you, so they would keep every watch going.
+    static func keepsStart(fromStart: Double?, accuracy: Double) -> Bool {
+        guard let m = fromStart, m.isFinite, accuracy.isFinite, accuracy >= 0, accuracy < maxAccuracy else { return false }
+        return m <= awayMetres
+    }
+}
+
 /// (2.2: Android and-gps-L3, and-gps-L4) A trip nobody is on ends by itself, with a visible "Trip ended" notice. The
 /// iPhone has ended a trip at a change this way since 0.42.25 (`TransferPolicy.giveUp`, which `giveUp` is); the first
 /// leg never boarded (`notBoarded`) and the alarm stopped far from the ride (`afterAlarm`) are Android's levers, kept
@@ -116,6 +169,18 @@ enum BackgroundPace {
         var w: TimeInterval = nightMost
         if let a, a > alarmNear { w = min(w, a - alarmNear) }
         return max(wakeLeast, w)
+    }
+}
+
+// MARK: iPhone only (P3 review, not in docs/): the last way home at night
+
+extension BackgroundPace {
+    /// The iPhone's next background refresh as the host asks it: `wakeIn`, but today's 50 minutes at night too while the
+    /// last way home is due tonight (`lastHomeDue`: its switch on, the evening, away from Home or a way home pending;
+    /// `TravelNotes.lastHomeDue`), which asks again hourly or after you moved a kilometre (`LastTrip.refreshEvery`).
+    static func phoneWakeIn(alarmIn: TimeInterval?, minute: Int, lastHomeDue: Bool) -> TimeInterval {
+        let w: TimeInterval = wakeIn(alarmIn: alarmIn, minute: minute)
+        return lastHomeDue ? min(w, wakeEvery) : w
     }
 }
 

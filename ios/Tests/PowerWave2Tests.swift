@@ -167,6 +167,22 @@ final class PowerWave2Tests: XCTestCase {
         }
     }
 
+    /// (P3 review, iPhone only) The last way home due tonight keeps today's 50 minutes at night; else as `wakeIn`.
+    func test_backgroundPace_lastWayHomeAtNight() {
+        XCTAssertEqual(BackgroundPace.phoneWakeIn(alarmIn: nil, minute: 0, lastHomeDue: false), 7200)
+        XCTAssertEqual(BackgroundPace.phoneWakeIn(alarmIn: nil, minute: 0, lastHomeDue: true), 3000)
+        XCTAssertEqual(BackgroundPace.phoneWakeIn(alarmIn: nil, minute: 1400, lastHomeDue: true), 3000)
+        XCTAssertEqual(BackgroundPace.phoneWakeIn(alarmIn: 11_000, minute: 60, lastHomeDue: true), 200)     // the alarm's own ask first
+        XCTAssertEqual(BackgroundPace.phoneWakeIn(alarmIn: nil, minute: 600, lastHomeDue: false), 3000)    // by day as before
+        for m in stride(from: 0, to: 24 * 60, by: 10) {
+            for a: TimeInterval? in [nil, 5000, 11_000, 30_000] {
+                XCTAssertLessThanOrEqual(BackgroundPace.phoneWakeIn(alarmIn: a, minute: m, lastHomeDue: true), 3000)
+                XCTAssertLessThanOrEqual(BackgroundPace.phoneWakeIn(alarmIn: a, minute: m, lastHomeDue: true),
+                                         BackgroundPace.wakeIn(alarmIn: a, minute: m))
+            }
+        }
+    }
+
     // MARK: 2.6
 
     func test_replan_vectors() {

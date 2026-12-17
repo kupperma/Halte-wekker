@@ -335,6 +335,18 @@ final class TravelNotes: ObservableObject {
     private var askedAt: GeoPoint?
     private var lastBusy = false
 
+    /// (power P3 review, 2.5) The last way home is due tonight: its switch on, the evening (20:00 to 04:00), and a way
+    /// home pending or more than 3 km from Home by the newest fix. The background refresh keeps its 50 minutes at night
+    /// for it (`BackgroundPace.phoneWakeIn`), so a move of a kilometre is seen within the hour, as before.
+    var lastHomeDue: Bool {
+        let now = Date()
+        guard lastHome, LastTrip.evening(now) else { return false }
+        if lastWay != nil { return true }
+        guard let h = here else { return false }
+        let homeP = Place.home.coordinate
+        return LastTrip.wanted(now: now, metresFromHome: h.distance(from: CLLocation(latitude: homeP.latitude, longitude: homeP.longitude)))
+    }
+
     func refreshLastHome(force: Bool) async {
         guard lastHome, !lastBusy else { return }
         let now = Date()

@@ -39,8 +39,8 @@ enum GPSPolicy {
     ///     100 m, every 300 m
     ///   - changeLow: standing at a change, the next ride more than 3 minutes off (`ChangeWait`, 0.42.12): 100 m, every 100 m
     ///   - goWalk: (power P2) Fastest trip while you walk to the stop (`GoGPS.walking`): 10 m, every 15 m
-    ///   - regionRough: (power P3, 2.3) the look after leaving one of your stations while Motion & Fitness says you are
-    ///     on foot or stand and no fix says bus speed (`RegionLookGPS.rough`): 100 m, every 50 m
+    ///   - regionRough: (power P3, 2.3) the look after leaving one of your stations, once Motion & Fitness said on foot
+    ///     3 looks in a row and while it still says so, no fix at bus speed (`RegionLookGPS.step` / `hold`): 100 m, every 50 m
     ///   - firstStopLow: (power P3, 2.1) waiting at the trip's first stop as at a change (`GoGPS.firstStop`): 100 m,
     ///     every 100 m
     static func plan(phase: Phase, demo: Bool, going: Bool, lineWatch: Bool, regionLook: Bool,
