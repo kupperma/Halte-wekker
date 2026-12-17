@@ -53,6 +53,7 @@ final class PowerWave2Tests: XCTestCase {
         XCTAssertEqual(num(c["graceBefore"]), TripEnd.graceBefore)
         XCTAssertEqual(num(c["graceAfter"]), TripEnd.graceAfter)
         XCTAssertEqual(num(c["nearStart"]), TripEnd.nearStart)
+        XCTAssertEqual(num(c["atStop"]), TripEnd.atStop)
         XCTAssertEqual(num(c["alarmStandFor"]), TripEnd.alarmStandFor)
         XCTAssertEqual(num(c["offRoadMetres"]), TripEnd.offRoadMetres)
         XCTAssertEqual(num(c["stopRoom"]), TripEnd.stopRoom)
@@ -68,9 +69,11 @@ final class PowerWave2Tests: XCTestCase {
             XCTAssertEqual(TransferPolicy.giveUp(since: since, firstKnown: known, standingSince: standing, listed: dates(e["listed"]), now: now),
                            flag(e["want"]), name(e))
         }
+        XCTAssertGreaterThan(items(t["notBoarded"]).count, 10)
         for e in items(t["notBoarded"]) {
             XCTAssertEqual(TripEnd.notBoarded(departure: at(num(e["departure"]) ?? 0), standingSince: maybe(num(e["standingSince"])),
-                                              fromStart: num(e["fromStart"]), listed: dates(e["listed"]), now: at(num(e["now"]) ?? 0)),
+                                              fromStart: num(e["fromStart"]), fromStop: num(e["fromStop"]), listed: dates(e["listed"]),
+                                              now: at(num(e["now"]) ?? 0)),
                            flag(e["want"]), name(e))
         }
         for e in items(t["afterAlarm"]) {
@@ -140,8 +143,9 @@ final class PowerWave2Tests: XCTestCase {
         XCTAssertEqual(num(c["alarmNear"]), BackgroundPace.alarmNear)
         XCTAssertEqual(num(c["nightMost"]), BackgroundPace.nightMost)
         XCTAssertEqual(num(c["wakeLeast"]), BackgroundPace.wakeLeast)
+        XCTAssertGreaterThan(items(b["planEvery"]).count, 6)
         for e in items(b["planEvery"]) {
-            XCTAssertEqual(BackgroundPace.planEvery(classIn: num(e["classIn"])), num(e["want"]), name(e))
+            XCTAssertEqual(BackgroundPace.planEvery(classIn: num(e["classIn"]), linked: flag(e["linked"])), num(e["want"]), name(e))
         }
         XCTAssertGreaterThan(items(b["wakeIn"]).count, 5)
         for e in items(b["wakeIn"]) {
@@ -238,12 +242,14 @@ final class PowerWave2Tests: XCTestCase {
         XCTAssertEqual(num(c["travelEveryOff"]), RideClock.travelEveryOff)
         XCTAssertEqual(num(c["freshFor"]), RideClock.freshFor)
         XCTAssertEqual(num(c["tickMost"]), RideClock.tickMost)
+        XCTAssertEqual(num(c["friendsPoll"]), RideClock.friendsPoll)
         XCTAssertEqual(num(c["musicFront"]), RideClock.musicFront)
         XCTAssertEqual(num(c["musicBehind"]), RideClock.musicBehind)
         XCTAssertEqual(num(c["lockFarOff"]), RideClock.lockFarOff)
-        // a friend's card at most `travelEveryOff` + the ride's tick old: within `freshFor`
-        XCTAssertLessThanOrEqual(RideClock.travelEveryOff + RideClock.tickMost, RideClock.freshFor)
-        XCTAssertLessThanOrEqual(RideClock.travelEveryOff + RideTick.every, RideClock.freshFor)
+        // a friend's card as your friend sees it (the put's pace, the ride's tick, the friend's own Friends read): within
+        // `freshFor` (D19)
+        XCTAssertLessThanOrEqual(RideClock.travelEveryOff + RideClock.tickMost + RideClock.friendsPoll, RideClock.freshFor)
+        XCTAssertLessThanOrEqual(RideClock.travelEveryOff + RideTick.every + RideClock.friendsPoll, RideClock.freshFor)
         for e in items(r["near"]) {
             XCTAssertEqual(RideClock.near(metresToStop: num(e["metresToStop"]), wakeMetres: num(e["wakeMetres"]),
                                           secondsToStop: num(e["secondsToStop"]), awake: flag(e["awake"])), flag(e["want"]), name(e))
@@ -254,7 +260,7 @@ final class PowerWave2Tests: XCTestCase {
         for e in items(r["musicEvery"]) {
             XCTAssertEqual(RideClock.musicEvery(screenOn: flag(e["screenOn"]), near: flag(e["near"])), num(e["want"]), "\(e)")
         }
-        XCTAssertEqual(items(r["lockGap"]).count, 8)
+        XCTAssertEqual(items(r["lockGap"]).count, 10)
         for e in items(r["lockGap"]) {
             guard let ch = change(e["change"] as? String) else { XCTFail("\(e)"); continue }
             XCTAssertEqual(RideClock.lockGap(ch, cadenceNear: flag(e["cadenceNear"]), near: flag(e["near"]), screenOn: flag(e["screenOn"])),
@@ -265,13 +271,39 @@ final class PowerWave2Tests: XCTestCase {
     /// The friends' put and read, and the Last.fm look, on the ride's clock: as before with the screen on or near.
     func test_rideClock_friendsAndMusicHosts() {
         let far = RideClock.travelEvery(screenOn: false, near: false)
-        XCTAssertFalse(TravelAge.due(last: t0, now: at(100), every: far))
-        XCTAssertTrue(TravelAge.due(last: t0, now: at(110), every: far))
+        XCTAssertFalse(TravelAge.due(last: t0, now: at(79), every: far))
+        XCTAssertTrue(TravelAge.due(last: t0, now: at(80), every: far))
         XCTAssertTrue(TravelAge.due(last: t0, now: at(55), every: RideClock.travelEvery(screenOn: true, near: false)))
         XCTAssertEqual(TravelAge.every, RideClock.travelOften)          // the default is the old 55 s
         XCTAssertTrue(TravelAge.due(last: t0, now: at(55)))
-        XCTAssertLessThanOrEqual(RideClock.travelEveryOff + RideTick.every, TravelAge.freshFor)
+        XCTAssertLessThanOrEqual(RideClock.travelEveryOff + RideTick.every + RideClock.friendsPoll, TravelAge.freshFor)
         XCTAssertEqual(MusicShare.lookEveryLastfm, RideClock.musicFront)  // the Last.fm look as before when not slowed
+    }
+
+    /// (D19) The host's replay: the ride's tick every `RideTick.every`, your put when `TravelAge.due` with
+    /// `RideClock.travelEvery(screenOn: false, near: false)` (the phone locked, far from the stop), your friend's Friends
+    /// screen reading every `friendsPoll` (each offset). The card your friend holds is never older than `freshFor`, so it
+    /// never turns "may have moved on" for this. The whole Friends check on the tick (the inbox) stays at 55 s.
+    func test_rideClock_friendsCardAsAFriendSeesIt() {
+        let gap = RideClock.travelEvery(screenOn: false, near: false)
+        var worst = 0.0
+        for offset in stride(from: 0.0, to: RideClock.friendsPoll, by: 1) {
+            var lastPut: Date?
+            var held: Date?                   // when the card your friend holds was sent
+            var s = 0.0
+            while s < 3600 {
+                if s.truncatingRemainder(dividingBy: RideTick.every) == 0, TravelAge.due(last: lastPut, now: at(s), every: gap) {
+                    lastPut = at(s)
+                }
+                if (s - offset).truncatingRemainder(dividingBy: RideClock.friendsPoll) == 0 { held = lastPut }
+                if s > 600, let h = held { worst = max(worst, at(s).timeIntervalSince(h)) }
+                s += 1
+            }
+        }
+        XCTAssertGreaterThan(worst, RideTick.every)
+        XCTAssertLessThanOrEqual(worst, TravelAge.freshFor, "worst \(worst)")
+        XCTAssertEqual(RideClock.inboxEvery, TravelAge.every)
+        XCTAssertEqual(RideClock.inboxEvery, 55)
     }
 
     /// Never fewer Live Activity updates near the stop, and what it says always at once.
@@ -281,6 +313,8 @@ final class PowerWave2Tests: XCTestCase {
                 XCTAssertEqual(RideClock.lockGap(ch, cadenceNear: cn, near: true, screenOn: false), ActivityCadence.gap(ch, near: cn))
                 XCTAssertEqual(RideClock.lockGap(ch, cadenceNear: cn, near: false, screenOn: true), ActivityCadence.gap(ch, near: cn))
             }
+            // (D19) the Live Activity's own last 5 minutes alone: as before, whatever near's other inputs say
+            XCTAssertEqual(RideClock.lockGap(ch, cadenceNear: true, near: false, screenOn: false), ActivityCadence.gap(ch, near: true))
         }
         XCTAssertEqual(RideClock.lockGap(.say, cadenceNear: false, near: false, screenOn: false), 0)
         XCTAssertEqual(RideClock.musicEvery(screenOn: false, near: true), RideTick.musicGap(fast: false, inFront: true))

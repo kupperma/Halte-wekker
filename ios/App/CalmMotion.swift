@@ -7,7 +7,7 @@ import Foundation
 /// (a still ring: ready or waiting; the walking figure: walking; a song card: playing). With Reduce Motion nothing moves
 /// (as before). A screen that sits still lets the display drop to a low refresh rate and the main thread rest.
 /// Display only: nothing here feeds a ride, a wake-up, an alarm or the Live Activity. Plain values, Foundation only
-/// (tested: PowerWave3Tests).
+/// (tested: PowerWave2PhoneTests).
 enum CalmMotion {
     /// s a looping animation runs after it starts (or after what it shows changed), then stays still.
     static let loopFor: TimeInterval = 6
@@ -38,7 +38,7 @@ enum CalmMotion {
 /// `stillStep` without a slide (a step, then still); not in front: not at all (it draws again at once when shown).
 /// The home map's vehicles: every `homeStep`, `homeStill` in Low Power Mode. Display only: the map's own loop that
 /// fetches its times and notes its GPS (`GoMap.run`, `LiveBusView.run`) is as before, and nothing here feeds a ride, a
-/// wake-up or an alarm. Plain values, Foundation only (tested: PowerWave3Tests).
+/// wake-up or an alarm. Plain values, Foundation only (tested: PowerWave2PhoneTests).
 enum MapPace {
     static let step: TimeInterval = 2
     static let stillStep: TimeInterval = 3

@@ -326,6 +326,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private var motionVehicle = false                      // Motion & Fitness said "automotive" at the last change
     private var waitLowOn = false                          // the rough GPS while you wait for the one you get on
     private var regionRoughOn = false                      // (power P3, 2.3) the look after leaving a station on rough GPS
+    private var regionGPS = RegionLookGPS.State()          // (power P3, 2.3) that look's looks on foot, rough, woke
     private var regionMotionOn = false                     // (power P3, 2.3) Motion's live updates asked for that look
     private var firstStopAnchor: TransferPolicy.Anchor?    // (power P3, 2.1) at the first stop: where you've stood, since when
     private var firstStopLowOn = false                     // (power P3, 2.1) the rough GPS while you wait there (`GoGPS.firstStop`)
@@ -1564,15 +1565,31 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// Fastest trip looked again: its GPS as it should be now (the time to leave comes nearer without a new fix).
     func goGPSCheck() { if phase == .idle { applyGPS() } }
 
-    /// (power P3, 2.3, ios-gps-L4) The look after leaving one of your stations on rough GPS now (`RegionLookGPS.rough`):
-    /// Motion & Fitness says, sure of it, that you are on foot or stand, no fix says bus speed, no bus or train's speed
-    /// suspected. Motion off or unsure: the best, as before. Not with Fastest trip open (its own GPS rules).
+    /// (power P3, 2.3, ios-gps-L4) The look after leaving one of your stations on rough GPS now: its looks have gone
+    /// rough (`RegionLookGPS.step`: on foot by Motion 3 looks in a row), and (`RegionLookGPS.hold`, each fix and each
+    /// word from Motion) Motion still says, sure of it, walking, running or cycling, no fix says bus speed, no bus or
+    /// train's speed suspected; else the best at once, and the look gets its extra looks. Motion off or unsure: the best,
+    /// as before. Not with Fastest trip open (its own GPS rules).
     private func regionRoughNow() -> Bool {
         guard phase == .idle, watchLeft != nil, !going, !demo else { return false }
+        guard regionGPS.rough else { return false }
         let fixes: [Fix] = speedFixes
         let now = Date()
-        return RegionLookGPS.rough(motion: Motion.shared.now(), fixes: fixes, now: now,
-                                   suspect: VehicleSpeed.suspect(fixes, now: now))
+        let m = Motion.shared.now()
+        regionGPS = RegionLookGPS.hold(regionGPS, afoot: MotionRules.afoot(m),
+                                       wakes: RegionLookGPS.wakes(motion: m, fixes: fixes, now: now, suspect: VehicleSpeed.suspect(fixes, now: now)))
+        return regionGPS.rough
+    }
+
+    /// (power P3, 2.3) One look of the look after leaving a station (`RegionLookGPS.step`), after its ask: `found`, the
+    /// matcher had a bus or train for you. Then its GPS as it should be now.
+    private func regionLookStep(found: Bool) {
+        let fixes: [Fix] = speedFixes
+        let now = Date()
+        let m = Motion.shared.now()
+        let wakes: Bool = found || RegionLookGPS.wakes(motion: m, fixes: fixes, now: now, suspect: VehicleSpeed.suspect(fixes, now: now))
+        regionGPS = RegionLookGPS.step(regionGPS, afoot: MotionRules.afoot(m), wakes: wakes)
+        applyGPS()
     }
 
     /// (power P3, 2.3) The region look's rough GPS in the ride log, and Motion's live updates while that look runs, so
@@ -1581,8 +1598,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private func noteRegionLook(rough: Bool) {
         if rough != regionRoughOn {
             regionRoughOn = rough
-            rideLog(rough ? "gps · leaving on foot (motion): 100 m, every 50 m, the best again at bus speed"
-                          : "gps · the look after leaving: the best (\(motionWords))", once: "regionRough|\(rough)", every: 60)
+            rideLog(rough ? "gps · leaving on foot 3 looks (motion): 100 m, every 50 m, the best again at bus speed or standing"
+                          : "gps · the look after leaving: the best (\(motionWords))\(regionGPS.woke ? ", 2 more looks" : "")",
+                    once: "regionRough|\(rough)", every: 60)
         }
         let wantMotion: Bool = phase == .idle && watchLeft != nil && !demo
         if wantMotion != regionMotionOn {
@@ -1750,7 +1768,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         // Fastest trip: rough GPS while you stand with long to go, the best as soon as you move (`GoGPS`)
         if phase == .idle, going { applyGPS() }
         // (the look after leaving a station takes some 6 minutes: if it went without saying so, GPS doesn’t stay on for it)
-        if phase == .idle, let w = watchLeft, Date().timeIntervalSince(w.at) > 10 * 60 { watchLeft = nil; applyGPS() }
+        if phase == .idle, let w = watchLeft, Date().timeIntervalSince(w.at) > RegionLookGPS.endAfter(regionGPS) { watchLeft = nil; applyGPS() }
         // (power P3, 2.3) its GPS as it should be now: rough on foot, the best on a fix at bus speed
         else if phase == .idle, !going, watchLeft != nil { applyGPS() }
         if phase == .idle, !LineWatchStore.shared.watches.isEmpty, Date().timeIntervalSince(lastIdleMatch) > 20 {
@@ -6501,6 +6519,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             return
         }
         watchLeft = (place, Date())
+        regionGPS = RegionLookGPS.State()                 // (power P3, 2.3) the best until 3 looks on foot
         applyGPS()
         detectTask?.cancel()
         detectTask = Task { [weak self] in
@@ -6509,7 +6528,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             // (0.33: Motion & Fitness, asked once on this wake-up: already "automotive", the first look in 12 s, not 35)
             await Motion.shared.refresh()
             var first = true
-            for _ in 0..<10 {
+            var n = 0
+            // (power P3 review, 2.3) 10 looks as before, 2 more once the look woke from rough GPS (`RegionLookGPS.lookCount`)
+            while n < RegionLookGPS.lookCount(self?.regionGPS ?? RegionLookGPS.State()) {
+                n += 1
                 let wait = first ? MotionRules.firstRegionLook(Motion.shared.now()) : MotionRules.regionLookUsual
                 if first, wait < MotionRules.regionLookUsual { self?.rideLog("motion · automotive on leaving a station: looking in \(Int(wait)) s") }
                 first = false
@@ -6517,6 +6539,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 guard let self, !Task.isCancelled, self.phase == .idle else { return }
                 let ranked: [Match] = await self.matchVehicles(mode: nil)
                 guard self.phase == .idle else { return }
+                self.regionLookStep(found: !ranked.isEmpty)
                 guard let v = ranked.first?.vehicle else { lastBest = nil; continue }
                 // (travel S2a, SPEC 4.6) the region's rule (the same best in two looks in a row) is the start gate's
                 // `ready`, that best its `pick` (run as a tie with the gate's own best when the gate ranks them apart);

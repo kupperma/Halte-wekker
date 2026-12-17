@@ -119,7 +119,9 @@ final class FriendTravelShare: ObservableObject {
         LiveLinkStore.shared.tick()
         if let t = trip { FriendTogetherStore.shared.rideTick(t) }
         let store = FriendStore.shared
-        guard store.hasFriends, !sending, TravelAge.due(last: lastFetch, now: Date(), every: travelGap()) else { return }
+        // (power P3 review, D19) the whole check stays at 55 s with the screen off too (`RideClock.inboxEvery`): it is the
+        // inbox (chat, buddy alerts, delays on shared rides) and your friends' trips; only your own put waits longer
+        guard store.hasFriends, !sending, TravelAge.due(last: lastFetch, now: Date(), every: RideClock.inboxEvery) else { return }
         lastFetch = Date()
         // (0.27) the whole check (the mailbox too, so messages come in on a trip), at most once a minute
         Task { await store.sync(.tick) }
@@ -128,10 +130,11 @@ final class FriendTravelShare: ObservableObject {
     /// The switches changed (the one-time screen, the pause, a friend's switch).
     func settingsChanged() { evaluate(force: true) }
 
-    /// (power P3, 2.9, ios-net-L6; DECISIONS D2) The next put and the friends' trips read on the ride's clock
+    /// (power P3, 2.9, ios-net-L6; DECISIONS D2, D19) The next put of your trip on the ride's clock
     /// (`RideClock.travelEvery`): every 55 s as before with the screen on (as far as the app can tell: `ScreenState`) or
-    /// near the stop, every 110 s with the phone locked far from it (a card at most 110 + 30 s old: under the 150 s it
-    /// counts as now). A new leg, vehicle, stage or coach still goes at once.
+    /// near the stop, every 80 s with the phone locked far from it, so the card as a friend sees it (the put, the ride's
+    /// 30 s tick, their 30 s Friends read) stays under the 150 s it counts as now. A new leg, vehicle, stage or coach
+    /// still goes at once. The whole Friends check on the tick (the inbox, your friends' trips) stays at 55 s.
     private func travelGap() -> TimeInterval {
         guard let t = trip else { return TravelAge.every }
         return RideClock.travelEvery(screenOn: ScreenState.on, near: t.rideClockNear)

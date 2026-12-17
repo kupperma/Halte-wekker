@@ -43,6 +43,9 @@ enum TripEnd {
     static let graceBefore: TimeInterval = TransferPolicy.departureGrace.before
     static let graceAfter: TimeInterval = TransferPolicy.departureGrace.after
     static let nearStart = 500.0
+    /// (P3 review, DECISIONS D16) m from the leg's first stop (beyond the fix's accuracy) within which the first leg
+    /// never ends: you may be waiting there for a later one.
+    static let atStop = 200.0
     static let alarmStandFor: TimeInterval = 20 * 60
     static let offRoadMetres = 1000.0
     static let stopRoom = 2000.0
@@ -57,9 +60,13 @@ enum TripEnd {
     }
 
     /// The first leg never boarded: within 500 m of where the trip began (or the leg's first stop, the nearer:
-    /// `fromStart`) and `giveUp` from its departure (live, else planned).
-    static func notBoarded(departure: Date, standingSince: Date?, fromStart: Double?, listed: [Date], now: Date) -> Bool {
+    /// `fromStart`) and `giveUp` from its departure (live, else planned). (P3 review, D16) Never within `atStop` of the
+    /// leg's first stop (`fromStop`, less the fix's accuracy; nil: not known, so never): standing there, you may be
+    /// waiting for a later one.
+    static func notBoarded(departure: Date, standingSince: Date?, fromStart: Double?, fromStop: Double?, listed: [Date],
+                           now: Date) -> Bool {
         guard let m = fromStart, m.isFinite, m <= nearStart else { return false }
+        guard let stop = fromStop, stop.isFinite, stop > atStop else { return false }
         return giveUp(since: departure, firstKnown: nil, standingSince: standingSince, listed: listed, now: now)
     }
 
@@ -92,7 +99,10 @@ enum BackgroundPace {
     static let wakeLeast: TimeInterval = 60
 
     /// Android's school-plan job: hourly while the next class day's first class is at most 42 hours off, else every 6.
-    static func planEvery(classIn: TimeInterval?) -> TimeInterval {
+    /// (P3 review, D20) Hourly while a calendar link is set (`linked`): on Android the job is the link's only background
+    /// read.
+    static func planEvery(classIn: TimeInterval?, linked: Bool) -> TimeInterval {
+        if linked { return planOften }
         guard let c = classIn, c.isFinite else { return planQuiet }
         return c <= planSoon ? planOften : planQuiet
     }
@@ -196,9 +206,16 @@ enum RideClock {
     static let cadenceNear: TimeInterval = ActivityCadence.nearWithin
     /// (the vectors' `travelEvery`: named apart from the rule `travelEvery(screenOn:near:)`)
     static let travelOften: TimeInterval = 55
-    static let travelEveryOff: TimeInterval = 110
+    /// (P3 review, D19: was 110) So a friend's card, as your friend sees it, stays fresh: `travelEveryOff` + `tickMost`
+    /// + `friendsPoll` at most `freshFor`.
+    static let travelEveryOff: TimeInterval = 80
     static let freshFor: TimeInterval = 150
     static let tickMost: TimeInterval = 30
+    /// s: how often a friend's Friends screen reads your card (`FriendsScreen`'s poll).
+    static let friendsPoll: TimeInterval = 30
+    /// (D19) The whole Friends check on the ride's tick (the inbox: chat, buddy alerts, delays on shared rides; and your
+    /// friends' trips): every 55 s whatever the screen, as before. Only your own trip's put follows `travelEvery`.
+    static let inboxEvery: TimeInterval = travelOften
     static let musicFront: TimeInterval = 15
     static let musicBehind: TimeInterval = 30
     static let lockFarOff: TimeInterval = 180
@@ -210,16 +227,18 @@ enum RideClock {
         return m <= w + nearExtra
     }
 
-    /// The friends trip put and the friends' trips read: every 55 s with the screen on or near, else 110 s.
+    /// The friends trip put and the friends' trips read: every 55 s with the screen on or near, else 80 s (the Friends
+    /// inbox on the ride's tick stays at 55 s: `FriendTravelShare.tick`).
     static func travelEvery(screenOn: Bool, near: Bool) -> TimeInterval { screenOn || near ? travelOften : travelEveryOff }
 
     /// A Spotify or Last.fm look: every 15 s with the screen on or near, else 30 s.
     static func musicEvery(screenOn: Bool, near: Bool) -> TimeInterval { screenOn || near ? musicFront : musicBehind }
 
-    /// The Live Activity's gap for a change: `ActivityCadence.gap` with the screen on or near; far with the screen off,
-    /// the times and the distance every 3 minutes, what it says at once.
+    /// The Live Activity's gap for a change: `ActivityCadence.gap` with the screen on, near, or (P3 review, D19) in its
+    /// own last 5 minutes (`cadenceNear`, which may run ahead of `near`'s inputs: never fewer near the stop); far with the
+    /// screen off, the times and the distance every 3 minutes, what it says at once.
     static func lockGap(_ c: ActivityCadence.Change, cadenceNear: Bool, near: Bool, screenOn: Bool) -> TimeInterval? {
-        if screenOn || near { return ActivityCadence.gap(c, near: cadenceNear) }
+        if screenOn || near || cadenceNear { return ActivityCadence.gap(c, near: cadenceNear) }
         switch c {
         case .none: return nil
         case .say: return 0
