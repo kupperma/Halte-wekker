@@ -358,7 +358,7 @@ fun SettingsTopicScreen(t: SettingsTopic, onBack: () -> Unit, onSetup: () -> Uni
                     Text("Haltewekker for Android ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), made by ${nl.haltewekker.logs.Maker.NAME}.", color = DS.t.text)
                     // (0.21.12) "You're on 0.21.11 · newest 0.21.12", and Update when there's a newer one
                     nl.haltewekker.ui.UpdateAboutLine()
-                    Text("Trips and times: Transitous (MOTIS). Live positions: OVapi and NS. Trains in Belgium: iRail (NMBS/SNCB open data). Map: OpenFreeMap and MapLibre, © OpenStreetMap contributors. Weather: Open-Meteo. Icons: Material Symbols (Apache 2.0).",
+                    Text("Trips and times: Transitous (MOTIS). Live positions: OVapi and NS. Trains in Belgium: iRail (NMBS/SNCB open data). Germany: trips and live times from Transitous. Map: OpenFreeMap and MapLibre, © OpenStreetMap contributors. Weather: Open-Meteo. Icons: Material Symbols (Apache 2.0).",
                         color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
                     // (0.23.3, power P4, DECISIONS D4 / D21) what the app's own relay learns from the bus times it asks for you
                     Text(TRIP_LINES_NOTE, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)

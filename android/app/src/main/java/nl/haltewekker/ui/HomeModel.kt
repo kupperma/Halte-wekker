@@ -121,6 +121,8 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
         if (Iso.now() - pickedAt > 3 * 3600) direction.value = autoDirection()
         val d = direction.value
         val to = target(d) ?: return
+        // (Berlin, 0.24.0, B12) in Germany: no automatic plan home or to school (the card's empty state; Plan by hand works)
+        if (nl.haltewekker.core.Country.awayInGermany(here.value)) { if (_next.value.isNotEmpty()) _next.value = emptyList(); nextDir = null; return }
         val from = here.value ?: origin(d)?.point ?: return
         val now = Iso.now()
         if (Geo.metres(from, to.point) < 400) {

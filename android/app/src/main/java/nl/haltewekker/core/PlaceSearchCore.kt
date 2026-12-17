@@ -26,7 +26,9 @@ object PlaceSearchCore {
 
     fun fold(s: String): String {
         val t = s.replace('’', '\'').replace('‘', '\'')
-        return Normalizer.normalize(t, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase().trim()
+        // (Berlin, 0.24.0) ß (and ẞ, lower-cased to it) as "ss": "Friedrichstrasse" finds Friedrichstraße; no Dutch name has
+        // one. docs/germany-vectors.json `fold`
+        return Normalizer.normalize(t, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase().trim().replace("ß", "ss")
     }
 
     private val roman = mapOf("i" to "1", "ii" to "2", "iii" to "3", "iv" to "4")

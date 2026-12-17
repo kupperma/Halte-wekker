@@ -71,6 +71,12 @@ enum class Country(val code: String) {
             return StopRail.germanStation(id) != null
         }
 
+        /**
+         * (Berlin, B12) You are in Germany (`here` plainly German): no automatic plans home or to school (a 7 h plan every
+         * minute or two) and no last way home (it drops anything over 4 h). Plan by hand still works. Unknown: as before.
+         */
+        fun awayInGermany(here: GeoPoint?): Boolean = here != null && german("", here.lat, here.lon)
+
         /** (Berlin) Every stop plainly German (none: false), as `onlyBelgium`. */
         fun onlyGermany(stops: List<CountryStop>): Boolean = stops.isNotEmpty() && stops.all { german(it.id, it.lat, it.lon) }
 

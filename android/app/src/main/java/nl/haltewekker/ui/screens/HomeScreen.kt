@@ -407,7 +407,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             if (ride == null) nl.haltewekker.ui.UpdateBanner()
             nl.haltewekker.ui.friends.ShareAskCard()
             if (!Locator.granted(context)) Note("Allow location (Settings) for the map around you, the stops near you and trips from where you are.")
-            Text("Trips and times: Transitous (MOTIS). Live positions: OVapi and NS. Trains in Belgium: iRail (NMBS/SNCB open data). Map: OpenFreeMap, © OpenStreetMap contributors.",
+            Text("Trips and times: Transitous (MOTIS). Live positions: OVapi and NS. Trains in Belgium: iRail (NMBS/SNCB open data). Germany: trips and live times from Transitous. Map: OpenFreeMap, © OpenStreetMap contributors.",
                 color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(24.dp))
         }

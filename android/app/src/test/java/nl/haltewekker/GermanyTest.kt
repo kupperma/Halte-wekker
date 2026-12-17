@@ -179,6 +179,15 @@ class GermanyTest {
         assertEquals(arrival - 200, WakeRules.backupAt(arrival, false, 2000.0, start, true)!!, 0.0)
     }
 
+    /** (B12) In Germany: no automatic plans home or to school, no last way home; in the Netherlands or unknown: as before. */
+    @Test fun awayInGermany() {
+        assertTrue(Country.awayInGermany(GeoPoint(52.5219, 13.4132)))
+        assertFalse(Country.awayInGermany(GeoPoint(52.08889, 5.11028)))
+        assertFalse(Country.awayInGermany(GeoPoint(53.1844, 7.19937)))
+        assertFalse(Country.awayInGermany(GeoPoint(51.2172, 4.4211)))
+        assertFalse(Country.awayInGermany(null))
+    }
+
     @Test fun chartCap() {
         for (c in cases("chartCap")) assertEquals(c.toString(), c.d("want")!!, ResultsChart.cap(c.d("shortest"), c.b("german")!!), 0.0)
     }
@@ -194,6 +203,12 @@ class GermanyTest {
         assertEquals(0, ResultsChart.rows(trips, start, { true }).size)
         assertEquals(0, ResultsChart.rows(trips, start, { true }, cap = ResultsChart.cap(25200.0, german = false)).size)
         assertTrue(ResultsChart.span(ResultsChart.rows(trips, start, { true }, cap = cap), start, cap) > ResultsChart.MAX_SPAN)
+    }
+
+    /** (B15) Place search folds ß as "ss" (and the capital ẞ); everything else as before. */
+    @Test fun fold() {
+        for (c in cases("fold")) assertEquals(c.toString(), c.s("want"), nl.haltewekker.core.PlaceSearchCore.fold(c.s("text")!!))
+        assertEquals(listOf("warschauer", "strasse"), nl.haltewekker.core.PlaceSearchCore.words("Warschauer Straße"))
     }
 
     @Test fun liveWords() {

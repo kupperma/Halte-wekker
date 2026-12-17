@@ -232,7 +232,8 @@ object TravelNotes {
 
     private suspend fun refreshLastHome(c: Context, here: GeoPoint, now: Double) {
         val home = profile(c).home ?: return
-        if (!LastTrip.wanted(now, Geo.metres(here, home.point))) { lastHome.value = null; return }
+        // (Berlin, 0.24.0, B12) in Germany: no last way home (it never takes 4 h or less from there)
+        if (nl.haltewekker.core.Country.awayInGermany(here) || !LastTrip.wanted(now, Geo.metres(here, home.point))) { lastHome.value = null; return }
         if (!LastTrip.refreshDue(lastAsked, lastAskedAt, here, lastHome.value, now)) return
         lastAsked = now; lastAskedAt = here
         val opts = ArrayList<LastTrip.Option>()
