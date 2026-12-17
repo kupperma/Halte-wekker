@@ -3787,6 +3787,7 @@ class RideService : Service() {
             asking.map { w -> (live[nl.haltewekker.travel.WatchedRide.key(w)]?.fed ?: w.first.departure) - now },
             asking.mapNotNull { w -> live[nl.haltewekker.travel.WatchedRide.key(w)]?.fed?.let { it - now } })
         if (fedNow) fedPacedAt = now
+        val fedAsk = ArrayList<Pair<String, nl.haltewekker.data.Ride>>()
         for (w in ways) {
             val f = w.first
             if (f.fromId == "onboard") continue
@@ -3802,14 +3803,7 @@ class RideService : Service() {
             // as iOS) In between, the feed kept is read: a way that newly asks shows its "may be late" time at once.
             if (fedWays.any { nl.haltewekker.travel.WatchedRide.key(it) == k }) {
                 fedAsked[k] = now
-                val fetch = fedNow
-                scope.launch {
-                    try {
-                        // (travel S5, live-3) a kept feed's time only while it is live by its own age (`TripUpdatesKeep.live`)
-                        nl.haltewekker.live.TripUpdatesFeed.departure(f, fetch)?.takeIf { nl.haltewekker.live.TripUpdatesKeep.live(it.asOf, Iso.now()) }
-                            ?.let { d -> WaitStore.heard(k) { it.copy(fed = d.at, fedAt = d.asOf) }; nl.haltewekker.ui.DockFeed.send(this@RideService, force = true) }
-                    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
-                }
+                fedAsk += k to f
             }
             // (travel S8b, dock-5) a train: NS's board from 30 min before it leaves, once a minute (`DockBoard`): its live
             // time with the board's own fetch time and its platform go to `WaitStore.live`, and the dock's look at once
@@ -3824,6 +3818,23 @@ class RideService : Service() {
                         }
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
                 }
+            }
+        }
+        // (power P4 review fix, as iOS `departures`) the asking ways' trips go to the feed together: one fetch (one relay
+        // ask for all their lines), each way's time as before
+        if (fedAsk.isNotEmpty()) {
+            val fetch = fedNow
+            scope.launch {
+                try {
+                    val got = nl.haltewekker.live.TripUpdatesFeed.departures(fedAsk.map { it.second }, fetch)
+                    var heard = false
+                    fedAsk.forEachIndexed { i, (k, _) ->
+                        // (travel S5, live-3) a kept feed's time only while it is live by its own age (`TripUpdatesKeep.live`)
+                        got.getOrNull(i)?.takeIf { nl.haltewekker.live.TripUpdatesKeep.live(it.asOf, Iso.now()) }
+                            ?.let { d -> WaitStore.heard(k) { it.copy(fed = d.at, fedAt = d.asOf) }; heard = true }
+                    }
+                    if (heard) nl.haltewekker.ui.DockFeed.send(this@RideService, force = true)
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
             }
         }
     }

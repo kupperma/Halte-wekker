@@ -167,14 +167,158 @@ object TripLines {
     }
 
     /** (Android host) An ask fetches now: when its paced fetch is due (`paced` and `due`, as before P4), or when a feed is
-     *  kept (`hasKept`) that doesn't hold its line ([covers]) and the last fetch went well (`failures` 0: a failing one
-     *  keeps its back-off). */
-    fun fetchNow(hasKept: Boolean, failures: Int, keptLines: String?, need: String?, paced: Boolean, due: Boolean): Boolean =
-        (paced && due) || (hasKept && failures == 0 && !covers(keptLines, need))
+     *  kept (`hasKept`) that doesn't answer its buses (`covered`: [answered]) and the last fetch went well (`failures` 0: a
+     *  failing one keeps its back-off). */
+    fun fetchNow(hasKept: Boolean, failures: Int, covered: Boolean, paced: Boolean, due: Boolean): Boolean =
+        (paced && due) || (hasKept && failures == 0 && !covered)
 
     /** This fetch asks the relay first: a key, and no pause on (`pausedUntil`, null: never paused). */
     fun useRelay(key: String?, pausedUntil: Double?, now: Double): Boolean =
         key != null && (pausedUntil == null || now >= pausedUntil)
+
+    // (power P4 review fix, iOS `answers` / `absent` / `unsure`) A relay answer answers a bus exactly as the whole feed
+    // would, or the whole feed is fetched: the relay files a bus by the route id in OVapi's own trip update, the app names
+    // its line by Transitous's routeId, and a bus where the two differ would be missing from every relay answer (the
+    // ride's arrival is an alarm input). docs/trip-lines-vectors.json (answers, absent, unsure, route, scan).
+
+    /** An asked line the whole feed has nothing of either ([absent]): the relay's "not in it" is believed this long (s). */
+    const val ABSENT_FOR = 300.0
+    /** A line whose asked bus the whole feed files under another route id ([unsure]): its asks count as a line not known
+     *  (OVapi's whole feed) this long (s). */
+    const val UNSURE_FOR = 3600.0
+
+    /** What a kept relay answer holds: the route ids seen in it and the trips in it (OVapi trip keys). */
+    data class Held(val seen: Set<String>, val trips: Set<String>)
+
+    /** One asked bus: its OVapi trip key ([RealPositions.key]) and its line ([line]; null: not known). */
+    data class Want(val trip: String, val line: String?)
+
+    /** A light read of a feed ([scan]): its header time, the route ids of its trip updates and, by trip key, each one's
+     *  route id ("" for none). */
+    data class Scan(val timestamp: Double? = null, val lines: Set<String> = emptySet(), val trips: Map<String, String> = emptyMap())
+
+    /** The routeId learnt with a trip (`route`, null: none) as the asks use it: null while its line is unsure (marked in
+     *  `unsure` (line -> when) less than [UNSURE_FOR] s ago, or at a time ahead of `now`), so the ask takes OVapi's whole
+     *  feed ([lineSet], [covers]). */
+    fun route(route: String?, unsure: Map<String, Double>, now: Double): String? {
+        val r = route ?: return null
+        val l = line(r) ?: return r
+        val at = unsure[l] ?: return r
+        return if (now - at < UNSURE_FOR) null else r
+    }
+
+    /** The kept answer answers `want` exactly as the whole feed would (with [covers] for its lines): the whole feed (`held`
+     *  null) answers everything; a relay answer a bus that is in it, or whose line is seen in it (other buses of that line
+     *  are there: a bus missing from it is missing from the whole feed too), or whose line the whole feed had nothing of
+     *  within [ABSENT_FOR] s (`absent`: line -> when). Otherwise the whole feed. */
+    fun answers(held: Held?, want: List<Want>, absent: Map<String, Double>, now: Double): Boolean {
+        val h = held ?: return true
+        for (w in want) {
+            val l = w.line ?: return false
+            if (w.trip in h.trips || l in h.seen) continue
+            val a = absent[l] ?: return false
+            if (now - a > ABSENT_FOR || now < a - 1) return false
+        }
+        return true
+    }
+
+    /** The feed kept (asked with `keptLines`, holding `held`; both null: OVapi's whole feed) answers every one of `want`:
+     *  each line is one it was asked for ([covers]) and [answers]. */
+    fun answered(keptLines: String?, held: Held?, want: List<Want>, absent: Map<String, Double>, now: Double): Boolean =
+        want.all { covers(keptLines, it.line) } && answers(held, want, absent, now)
+
+    /** After a whole feed (its [scan]): the asked lines it has no entity of, none of their asked buses in it either (a bus
+     *  found there on another line makes its line [unsure] instead). */
+    fun absent(want: List<Want>, scan: Scan): Set<String> {
+        val out = sortedSetOf<String>()
+        for (w in want) {
+            val l = w.line ?: continue
+            if (l in scan.lines || scan.trips.containsKey(w.trip)) continue
+            out += l
+        }
+        return out - unsure(want, scan)
+    }
+
+    /** After a whole feed: the asked lines whose asked bus is in it under another route id (or none): the relay can't
+     *  answer for them, so their buses take the whole feed ([UNSURE_FOR]). */
+    fun unsure(want: List<Want>, scan: Scan): Set<String> {
+        val out = sortedSetOf<String>()
+        for (w in want) {
+            val l = w.line ?: continue
+            val r = scan.trips[w.trip] ?: continue
+            if (r != l) out += l
+        }
+        return out
+    }
+
+    /** The light read: only the header time and each trip update's trip id and route id (never the stops: the times are
+     *  [TripUpdates.parse]'s). `lines` / `trips`: keep only these (null: all). Never throws ([ProtoReader]). */
+    fun scan(b: ByteArray, lines: Set<String>? = null, trips: Set<String>? = null): Scan {
+        var ts: Double? = null
+        val seen = HashSet<String>()
+        val byTrip = HashMap<String, String>()
+        val top = ProtoReader(b, 0, b.size)
+        while (true) {
+            val f = top.next() ?: break
+            val v = f.value as? ProtoReader.Value.Bytes ?: continue
+            if (f.number == 1L) {
+                val h = ProtoReader(b, v.start, v.end)
+                while (true) {
+                    val g = h.next() ?: break
+                    val x = g.value
+                    if (g.number == 3L && x is ProtoReader.Value.Varint && x.v > 0 && x.v < (1L shl 40)) ts = x.v.toDouble()
+                }
+            } else if (f.number == 2L) {
+                val ent = ProtoReader(b, v.start, v.end)
+                while (true) {
+                    val g = ent.next() ?: break
+                    val tu = g.value as? ProtoReader.Value.Bytes ?: continue
+                    if (g.number != 3L) continue
+                    val r = ProtoReader(b, tu.start, tu.end)
+                    while (true) {
+                        val t = r.next() ?: break
+                        val d = t.value as? ProtoReader.Value.Bytes ?: continue
+                        if (t.number != 1L) continue
+                        var id: String? = null
+                        var rid: String? = null
+                        val dr = ProtoReader(b, d.start, d.end)
+                        while (true) {
+                            val k = dr.next() ?: break
+                            val x = k.value as? ProtoReader.Value.Bytes ?: continue
+                            if (k.number == 1L) id = ProtoReader.string(b, x.start, x.end)
+                            if (k.number == 5L) rid = ProtoReader.string(b, x.start, x.end)
+                        }
+                        if (!rid.isNullOrEmpty() && (lines == null || rid in lines)) seen += rid
+                        if (!id.isNullOrEmpty() && (trips == null || id in trips)) byTrip[id] = rid ?: ""
+                        break
+                    }
+                }
+            }
+        }
+        return Scan(ts, seen, byTrip)
+    }
+
+    /** Why one fetch took OVapi's whole feed (or [RELAY]: the relay's answer is the feed), for the field log. */
+    enum class Why { RELAY, NO_KEY, PAUSED, STATUS, NOT_FEED, OLD, NOT_SEEN, UNSURE }
+
+    /** The net log's line for where the bus times came from (iOS `logLine`): counts and reasons only, no line, trip or
+     *  place. `status`: the relay's HTTP status for [Why.STATUS] (-1: no answer). No pause times in it, so a relay that
+     *  keeps failing writes the same line again and again (logged only when it changes). */
+    fun logLine(why: Why, lines: Int, ok: Boolean, status: Int = -1): String {
+        val tail = if (ok) "" else " · failed"
+        if (why == Why.RELAY) return "bus times · from the relay, $lines line${if (lines == 1) "" else "s"}$tail"
+        val text = when (why) {
+            Why.NO_KEY -> "a line not known"
+            Why.PAUSED -> "the relay paused after a failure"
+            Why.STATUS -> if (status < 0) "the relay didn't answer" else "the relay said $status"
+            Why.NOT_FEED -> "the relay's answer is not a feed"
+            Why.OLD -> "the relay's answer is too old"
+            Why.NOT_SEEN -> "a bus and its line not in the relay's answer"
+            Why.UNSURE -> "a bus under another line id"
+            Why.RELAY -> ""
+        }
+        return "bus times · the whole feed ($text)$tail"
+    }
 }
 
 /**

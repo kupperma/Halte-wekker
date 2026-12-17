@@ -47,6 +47,60 @@ class TripLinesTest {
         assertEquals(c.d("pauseGone")!!, TripLines.PAUSE_GONE, 0.0)
         assertEquals(c.d("pauseFail")!!, TripLines.PAUSE_FAIL, 0.0)
         assertEquals(c.d("relayWait")!!, TripLines.RELAY_WAIT, 0.0)
+        assertEquals(c.d("absentFor")!!, TripLines.ABSENT_FOR, 0.0)
+        assertEquals(c.d("unsureFor")!!, TripLines.UNSURE_FOR, 0.0)
+    }
+
+    private fun wants(c: JsonObject) = c.list("asked").map { TripLines.Want(it.s("trip")!!, it.s("line")) }
+    private fun strs(e: JsonElement?): List<String>? = if (e == null || e is JsonNull) null else e.jsonArray.map { it.jsonPrimitive.content }
+    private fun times(e: JsonElement?): Map<String, Double> = e!!.jsonObject.mapValues { it.value.jsonPrimitive.doubleOrNull!! }
+
+    /** (review fix, both apps) A relay answer answers a bus exactly as the whole feed would, or the whole feed is fetched. */
+    @Test fun answers() {
+        val cases = v.list("answers")
+        assertEquals(true, cases.size > 10)
+        for (c in cases) {
+            val h = c["held"]!!.let { if (it is JsonNull) null else TripLines.Held(strs(it.jsonObject["seen"])!!.toSet(), strs(it.jsonObject["trips"])!!.toSet()) }
+            assertEquals(c.name(), c.b("want"), TripLines.answers(h, wants(c), times(c["absent"]), c.d("now")!!))
+        }
+    }
+
+    @Test fun absentAndUnsure() {
+        for (c in v.list("absentUnsure")) {
+            val sc = c["scan"]!!.jsonObject
+            val scan = TripLines.Scan(null, strs(sc["lines"])!!.toSet(), sc["trips"]!!.jsonObject.mapValues { it.value.jsonPrimitive.content })
+            assertEquals(c.name(), strs(c["absent"]), TripLines.absent(wants(c), scan).toList())
+            assertEquals(c.name(), strs(c["unsure"]), TripLines.unsure(wants(c), scan).toList())
+        }
+    }
+
+    @Test fun route() {
+        for (c in v.list("route")) assertEquals(c.name(), c.s("want"), TripLines.route(c.s("route"), times(c["unsure"]), c.d("now")!!))
+    }
+
+    @Test fun scan() {
+        for (c in v.list("scan")) {
+            val w = c["want"]!!.jsonObject
+            val got = TripLines.scan(hex(c.s("hex")!!), strs(c["lines"])?.toSet(), strs(c["trips"])?.toSet())
+            assertEquals(c.name(), TripLines.Scan(num(w["timestamp"]), strs(w["lines"])!!.toSet(),
+                w["trips"]!!.jsonObject.mapValues { it.value.jsonPrimitive.content }), got)
+        }
+        val all = hex(v.list("scan").first().s("hex")!!)
+        assertEquals("cut short: what was whole is read", 1_893_492_000.0, TripLines.scan(all.copyOf(all.size - 5)).timestamp!!, 0.0)
+        assertEquals("but it is no feed to use", false, TripLines.wellFormed(all.copyOf(all.size - 5)))
+    }
+
+    @Test fun logLine() {
+        val by = mapOf("relay" to TripLines.Why.RELAY, "noKey" to TripLines.Why.NO_KEY, "paused" to TripLines.Why.PAUSED,
+            "status" to TripLines.Why.STATUS, "notFeed" to TripLines.Why.NOT_FEED, "old" to TripLines.Why.OLD,
+            "notSeen" to TripLines.Why.NOT_SEEN, "unsure" to TripLines.Why.UNSURE)
+        val cases = v.list("logLine")
+        assertEquals(TripLines.Why.entries.toSet(), cases.map { by[it.s("why")]!! }.toSet())
+        for (c in cases) {
+            val line = TripLines.logLine(by[c.s("why")]!!, c.d("lines")!!.toInt(), c.b("ok"), c.d("status")!!.toInt())
+            assertEquals(c.toString(), c.s("want"), line)
+            assertEquals(false, Regex("\\d{4}").containsMatchIn(line))     // no line, trip or stop numbers
+        }
     }
 
     @Test fun line() {
@@ -121,16 +175,23 @@ class TripLinesTest {
     /** (Android host) When an ask fetches: the pace as before; a kept relay answer without its line fetches at once
      *  (a few KB), but never while a failing fetch's back-off runs; the whole feed answers every ask. */
     @Test fun fetchNow() {
-        assertEquals(true, TripLines.fetchNow(true, 0, null, "7001", paced = true, due = true))
-        assertEquals(false, TripLines.fetchNow(true, 0, null, "7001", paced = true, due = false))
-        assertEquals(false, TripLines.fetchNow(true, 0, null, null, paced = false, due = true))
-        assertEquals(true, TripLines.fetchNow(true, 0, "7001", "7002", paced = false, due = false))
-        assertEquals(true, TripLines.fetchNow(true, 0, "7001", null, paced = true, due = false))
-        assertEquals(false, TripLines.fetchNow(true, 0, "7001,7002", "7002", paced = true, due = false))
-        assertEquals(false, TripLines.fetchNow(true, 1, "7001", "7002", paced = true, due = false))
-        assertEquals(true, TripLines.fetchNow(true, 1, "7001", "7002", paced = true, due = true))
-        assertEquals(false, TripLines.fetchNow(false, 0, null, "7001", paced = false, due = true))
-        assertEquals(true, TripLines.fetchNow(false, 0, null, "7001", paced = true, due = true))
+        fun cov(kept: String?, need: String?) = TripLines.covers(kept, need)
+        assertEquals(true, TripLines.fetchNow(true, 0, cov(null, "7001"), paced = true, due = true))
+        assertEquals(false, TripLines.fetchNow(true, 0, cov(null, "7001"), paced = true, due = false))
+        assertEquals(false, TripLines.fetchNow(true, 0, cov(null, null), paced = false, due = true))
+        assertEquals(true, TripLines.fetchNow(true, 0, cov("7001", "7002"), paced = false, due = false))
+        assertEquals(true, TripLines.fetchNow(true, 0, cov("7001", null), paced = true, due = false))
+        assertEquals(false, TripLines.fetchNow(true, 0, cov("7001,7002", "7002"), paced = true, due = false))
+        assertEquals(false, TripLines.fetchNow(true, 1, cov("7001", "7002"), paced = true, due = false))
+        assertEquals(true, TripLines.fetchNow(true, 1, cov("7001", "7002"), paced = true, due = true))
+        assertEquals(false, TripLines.fetchNow(false, 0, cov(null, "7001"), paced = false, due = true))
+        assertEquals(true, TripLines.fetchNow(false, 0, cov(null, "7001"), paced = true, due = true))
+        // (review fix) a kept relay answer of the right line that doesn't have the bus, nor its line seen: at once
+        val h = TripLines.Held(setOf("7002"), setOf("900002"))
+        val notThere = TripLines.answered("7001,7002", h, listOf(TripLines.Want("900001", "7001")), emptyMap(), 0.0)
+        assertEquals(false, notThere)
+        assertEquals(true, TripLines.fetchNow(true, 0, notThere, paced = false, due = false))
+        assertEquals(true, TripLines.answered(null, null, listOf(TripLines.Want("900001", null)), emptyMap(), 0.0))
     }
 
     @Test fun headerTimeAndDate() {
@@ -147,13 +208,26 @@ class TripLinesTest {
         val src = SourceRules.source("android/app/src/main/java/nl/haltewekker/live/TripUpdatesFeed.kt")
         assertEquals(emptyList<String>(), SourceRules.problems(src, "private suspend fun fetchIfDue\\(",
             listOf("TripLines\\.useRelay\\(key, pausedUntil, now\\)",
-                "Net\\.get\\(RealPositions\\.RELAY \\+ TripLines\\.PATH, listOf\\(TripLines\\.PARAM to key!!\\), limit = TripLines\\.RELAY_WAIT\\)",
+                "ask\\(RealPositions\\.RELAY \\+ TripLines\\.PATH, listOf\\(TripLines\\.PARAM to key!!\\), TripLines\\.RELAY_WAIT\\)",
                 "TripLines\\.after\\(a\\.status, ts != null, fresh\\)",
-                "if \\(good == null\\) \\{\\s*val a = Net\\.get\\(TripUpdates\\.FEED_URL\\)"),
-            listOf("tripId=", "stopId", "fromId")))
+                // (review fix) a good relay answer is used only when it answers the asked buses as the whole feed would
+                "if \\(TripLines\\.answered\\(key, h, want, absent, clock\\(\\)\\)\\) \\{ good = body; lines = key; got = h \\}",
+                "if \\(good == null\\) \\{\\s*val a = ask\\(TripUpdates\\.FEED_URL, emptyList\\(\\), null\\)",
+                "for \\(l in TripLines\\.absent\\(want, sc\\)\\) absent\\[l\\] = t", "for \\(l in u\\) unsure\\[l\\] = t",
+                "FieldEntry\\.Kind\\.NET, way"),
+            listOf("tripId=", "stopId", "fromId", "Kind\\.RIDE")))
         assertEquals(emptyList<String>(), SourceRules.problems(src, "suspend fun arrival\\(",
-            listOf("val b = \\(if \\(k\\.fresh\\) k\\.data else null\\)", "TripUpdates\\.arrival\\(TripUpdates\\.parse\\(b, setOf\\(t\\)\\)\\.trips\\[t\\], s, scheduled\\)"),
+            listOf("val b = \\(if \\(k\\.fresh && covered\\) k\\.data else null\\)", "TripUpdates\\.arrival\\(TripUpdates\\.parse\\(b, setOf\\(t\\)\\)\\.trips\\[t\\], s, scheduled\\)"),
             emptyList()))
+        assertEquals(emptyList<String>(), SourceRules.problems(src, "suspend fun departures\\(",
+            listOf("val b = \\(if \\(covered\\) TripUpdatesKeep\\.usable\\(k, clock\\(\\)\\) else null\\)"), emptyList()))
+        // (review fix, as iOS `departures`) the dock's asking ways go to the feed together: one fetch, one relay ask
+        val ride = SourceRules.source("android/app/src/main/java/nl/haltewekker/ride/RideService.kt")
+        assertEquals(emptyList<String>(), SourceRules.problems(ride, "private fun freshen\\(",
+            listOf("fedAsk \\+= k to f", "TripUpdatesFeed\\.departures\\(fedAsk\\.map \\{ it\\.second \\}, fetch\\)"),
+            listOf("TripUpdatesFeed\\.departure\\(")))
+        assertEquals(emptyList<String>(), SourceRules.problems(src, "private fun note\\(",
+            listOf("TripLines\\.route\\(TripRoutes\\.of\\(trip\\), unsure, now\\)"), emptyList()))
     }
 
     @Test fun routesLearntOnlyTogether() {
