@@ -4,7 +4,7 @@
 // Or:  node relay/test-ov-lines.mjs https://haltewekker-relay.tsfaw1.workers.dev <route>   (asks the live relay)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseLines, indexFeed, filterFeed, OvLinesCore, ovLines, toMidnight, DAY_MAX, RECHECK_MS, KEEP_MS, SOURCE, PATH } from "./ov-lines.js";
+import { parseLines, indexFeed, filterFeed, OvLinesCore, ovLines, toMidnight, DAY_MAX, RECHECK_MS, KEEP_MS, WAIT_MS, SOURCE, PATH } from "./ov-lines.js";
 
 const ARG = process.argv[2] || null;
 
@@ -123,6 +123,7 @@ async function core() {
   assert.equal(asked[0].u, SOURCE);
   assert.equal(asked[0].h["User-Agent"].startsWith("Haltewekker-relay/"), true);
   assert.equal(asked[0].h["If-None-Match"], undefined);
+  assert.equal(asked[0].h["Accept-Encoding"], undefined, "gzipped from OVapi: the runtime asks for it and unpacks it");
   assert.equal((await ask("?lines=x y")).status, 400);
 
   // within 15 s: the copy, no new ask
@@ -171,6 +172,67 @@ async function core() {
   assert.equal(r.headers.get("Retry-After"), String(toMidnight(now)));
   now += 86400000;
   assert.equal((await c3.fetch(new Request("https://do" + PATH + "?lines=7001"))).status, 200);
+}
+
+// (review fix) a slow OVapi never holds an ask while a current copy is kept: the copy answers after WAIT_MS and the
+// check goes on for the next ask; without a current copy the ask waits for the check
+async function slow() {
+  let now = Date.UTC(2030, 0, 1, 10, 0, 0);
+  let fetches = 0;
+  let gate = null;
+  let body = () => feed();
+  const fake = async () => { fetches++; if (gate) await gate.p; return new Response(body(), { status: 200 }); };
+  const deferred = () => { let r; const p = new Promise((res) => { r = res; }); return { p, open: r }; };
+  const waited = [];
+  const kept = [];
+  const ctx = { waitUntil: (p) => kept.push(p) };
+  const c = new OvLinesCore(ctx, {}, fake, () => now, async (ms) => { waited.push(ms); });
+  const ask = async () => { const r = await c.fetch(new Request("https://do" + PATH + "?lines=7001")); return { status: r.status, feed: r.status === 200 ? read(new Uint8Array(await r.arrayBuffer())) : null }; };
+  const pending = async (p) => { let done = false; p.then(() => { done = true; }); await new Promise((res) => setTimeout(res, 5)); return !done; };
+
+  // no copy at all: the ask waits for OVapi, however slow
+  gate = deferred();
+  let a = ask();
+  assert.equal(await pending(a), true, "no copy: waits");
+  gate.open();
+  let r = await a;
+  assert.equal(r.status, 200);
+  assert.equal(r.feed.ts, TS);
+  assert.equal(fetches, 1);
+  assert.deepEqual(waited, []);
+  assert.equal(kept.length, 1, "the check is kept going (waitUntil)");
+
+  // a current copy (15 s to 60 s since OVapi confirmed it) and a slow OVapi: the copy answers after WAIT_MS
+  now += RECHECK_MS;
+  gate = deferred();
+  body = () => feed(TS + 60, [entity("9", "900009", "7001", [stu(1, "500009", TS + 99)])]);
+  r = await ask();
+  assert.equal(r.status, 200);
+  assert.equal(r.feed.ts, TS, "the copy");
+  assert.deepEqual(waited, [WAIT_MS]);
+  assert.equal(fetches, 2);
+  // a second ask meanwhile shares the same check (no new fetch) and also gets the copy
+  r = await ask();
+  assert.equal(r.feed.ts, TS);
+  assert.equal(fetches, 2);
+  // the check comes back: the next ask has the new feed, without asking OVapi again
+  gate.open();
+  await new Promise((res) => setTimeout(res, 5));
+  r = await ask();
+  assert.equal(r.feed.ts, TS + 60);
+  assert.deepEqual([...r.feed.trips.keys()], ["900009"]);
+  assert.equal(fetches, 2);
+
+  // a copy older than KEEP_MS is not current: the ask waits for the check again
+  now += KEEP_MS + 1;
+  gate = deferred();
+  body = () => feed(TS + 120);
+  a = ask();
+  assert.equal(await pending(a), true, "an old copy: waits");
+  gate.open();
+  r = await a;
+  assert.equal(r.feed.ts, TS + 120);
+  gate = null;
 }
 
 async function front() {
@@ -240,6 +302,7 @@ async function live(base, route) {
 
 pure();
 await core();
+await slow();
 await front();
 if (ARG && /^https:/.test(ARG)) await live(ARG, process.argv[3] || "0");
 else if (ARG) await timeReal(ARG);

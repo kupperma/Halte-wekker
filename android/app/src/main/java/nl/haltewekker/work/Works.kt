@@ -159,10 +159,22 @@ class CalendarWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         try {
             // (0.23.2, power P3 2.6, and-net-L17) a calendar change plans at once, the days that changed only: a moved
             // first class or be-there time is planned again, a cancelled one's alarm goes first (`SchoolPlan.plan`)
-            SchoolAlarm.refresh(applicationContext, force = nl.haltewekker.school.Replan.forces(nl.haltewekker.school.Replan.Cause.CALENDAR, null), immediate = true)
-            if (SchoolAlarm.config.value.on) Works.watchCalendar(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
+            try {
+                SchoolAlarm.refresh(applicationContext, force = nl.haltewekker.school.Replan.forces(nl.haltewekker.school.Replan.Cause.CALENDAR, null), immediate = true)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                // (0.23.3, power P4 review fix) a plan that threw still watches the calendar again: a light start
+                // (`App.setUpOnce`) no longer sets the watch again at every start, so it would stay off up to a day
+                rearm()
+                throw e
+            }
+            rearm()
             return Result.success()
         } finally { nl.haltewekker.logs.BatteryLogStore.flushNow() }
+    }
+
+    /** The calendar watched again for its next change (one run per change; while the school alarm is on). */
+    private fun rearm() {
+        if (SchoolAlarm.config.value.on) Works.watchCalendar(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
     }
 }
 

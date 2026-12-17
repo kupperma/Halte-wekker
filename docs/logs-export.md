@@ -298,16 +298,22 @@ Before and after a power change: `node tools/power/compare.mjs logs.txt [--min 2
 platform and version the unplugged rides of 20 minutes or more (battery %/h, the best GPS's share, lock-screen updates,
 checks, CPU, MB and mobile MB per minute), the days (outside rides, wakes, full GPS, MB, CPU, behind) and the watches,
 then per install that ran two versions its rides' medians side by side. Compare two weeks before and after per install.
+It prints aggregates only (installs as 1, 2, …), never an install id or a line. Self-test: `node
+tools/power/compare.test.mjs` (synthetic lines; Android's `CheckVectorsTest` runs it).
 
 ### Bus times for your lines, a light start (power P4: Android 0.23.3, iOS 0.56.3)
 
 - Both apps ask the relay first for OVapi's bus times of only the lines they watch (`/ov/v1/tripupdates?lines=…`, the
   same GTFS-Realtime format as the whole-country feed, read by the same code; docs/trip-lines-vectors.json): the relay
   learns which lines, never the trip, the stop or where you are. The whole feed as before whenever a line is not known
-  for certain or the relay's answer is missing, fails, is not a feed or is too old. Battery & data's new kind
-  `OVapi bus times (your lines)` (`tripLines` in power-vectors.json). Android's ride log says when the way changes:
-  `trip updates · relay, your lines only` / `trip updates · whole feed (a line not known)` (or `(relay 404, again in
-  360 min)`, `(relay no answer, again in 10 min)`, `(relay too old, …)`, `(relay paused)`).
+  for certain, the relay's answer is missing, fails, is not a feed or is too old, or an asked bus is neither in the
+  answer nor its line seen there (then a line whose bus OVapi files under another line id takes the whole feed for an
+  hour). Battery & data's new kind `OVapi bus times (your lines)` (`tripLines` in power-vectors.json). The net log says
+  where the bus times came from when that changes (both apps, the same words: `logLine` in trip-lines-vectors.json):
+  `bus times · from the relay, 2 lines` / `bus times · the whole feed (a line not known)` (or `(the relay paused after
+  a failure)`, `(the relay said 404)`, `(the relay didn't answer)`, `(the relay's answer is not a feed)`, `(the relay's
+  answer is too old)`, `(a bus and its line not in the relay's answer)`, `(a bus under another line id)`), with
+  ` · failed` when no feed came. Android writes no line of its own for a pause that went well.
 - Android: `start · home circles kept (3)` / `start · home circles set again (changed) (3)` / `… set again (an alert
   was gone) (3)` / `start · home circles none wanted`: a start of the app's process kept the home circles (the wanted
   ones are the stored ones and every alert is still there) or set them again; the same line at most once a day. A
@@ -316,8 +322,6 @@ then per install that ran two versions its rides' medians side by side. Compare 
   again at the change`, and `gps · the best again at the change: the network's fixes can't tell you stand` (at most
   every 10 minutes): the change's rough wait now runs only while the network's fixes can show a move (as the first
   stop's, P3); a quiet network holds the best GPS 5 minutes, doubling.
-It prints aggregates only (installs as 1, 2, …), never an install id or a line. Self-test: `node
-tools/power/compare.test.mjs` (synthetic lines; Android's `CheckVectorsTest` runs it).
 
 ### Less battery and data on long rides (0.42.12)
 

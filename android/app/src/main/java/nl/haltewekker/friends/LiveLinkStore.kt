@@ -122,7 +122,7 @@ class LiveRelay(private val base: String = LiveCrypto.RELAY, private val userAge
     companion object {
         /** (0.23.3, power P4 3.3) Its own limits, no retries (signed), the app's connections to the relay shared (`Net.shared`). */
         val client: OkHttpClient by lazy {
-            nl.haltewekker.data.Net.shared(connect = 10, read = 15, call = 20, retry = false, sslRedirects = true,
+            nl.haltewekker.data.Net.shared(connect = 10, read = 15, call = 20, retry = false, sslRedirects = false,
                 listener = nl.haltewekker.logs.BatteryLogStore.listener)
         }
     }

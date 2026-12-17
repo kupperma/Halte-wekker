@@ -39,13 +39,17 @@ class TripUpdatesKeepTest {
         val src = SourceRules.source("android/app/src/main/java/nl/haltewekker/live/TripUpdatesFeed.kt")
         assertEquals(emptyList<String>(), SourceRules.problems(src, "private suspend fun fetchIfDue\\(",
             listOf("kept = TripUpdatesKeep\\.keep\\(kept, good, at\\)"), listOf("body = null")))
-        assertEquals(emptyList<String>(), SourceRules.problems(src, "suspend fun departure\\(",
-            listOf("TripUpdatesKeep\\.usable\\(k, Iso\\.now\\(\\)\\)", "Fed\\(it, asOf\\)")))
+        // ((0.23.3, power P4 review fix) the dock's asks go together, `departures`; a relay answer is read only while it
+        // answers the asked buses, `covered`; the clock is the phone's, `clock()`, replaced only by TripUpdatesFeedTest)
+        assertEquals(emptyList<String>(), SourceRules.problems(src, "suspend fun departures\\(",
+            listOf("TripUpdatesKeep\\.usable\\(k, clock\\(\\)\\)", "Fed\\(it, asOf\\)")))
         assertEquals(emptyList<String>(), SourceRules.problems(src, "suspend fun arrival\\(",
-            listOf("if \\(k\\.fresh\\) k\\.data else null"), listOf("usable")))
+            listOf("if \\(k\\.fresh && covered\\) k\\.data else null"), listOf("usable")))
+        assertEquals(emptyList<String>(), SourceRules.problems(src, "internal var clock",
+            listOf("Iso\\.now\\(\\)"), emptyList()))
         val svc = SourceRules.source("android/app/src/main/java/nl/haltewekker/ride/RideService.kt")
         assertEquals("the dock takes a kept time only while it is live", emptyList<String>(), SourceRules.problems(svc, null,
-            listOf("TripUpdatesFeed\\.departure\\(f, fetch\\)\\?\\.takeIf \\{ nl\\.haltewekker\\.live\\.TripUpdatesKeep\\.live\\(it\\.asOf, Iso\\.now\\(\\)\\) \\}")))
+            listOf("got\\.getOrNull\\(i\\)\\?\\.takeIf \\{ nl\\.haltewekker\\.live\\.TripUpdatesKeep\\.live\\(it\\.asOf, Iso\\.now\\(\\)\\) \\}")))
     }
 
     /** A good fetch after a failure replaces the kept feed and its time. */

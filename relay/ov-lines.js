@@ -18,8 +18,9 @@
 //
 // One copy of the whole feed is kept in memory for everyone, in one Durable Object (`OvLinesCore`: reading the feed
 // takes more CPU than a plain request may use on the free plan), at most 60 s after OVapi last said it is current: it is
-// checked again (a conditional GET: OVapi answers 304 when nothing changed) once it is 15 s old, so an answer is never
-// more than about 15 s behind the whole feed. Reading it once per new feed only walks the protobuf's lengths and each
+// checked again (a conditional GET, gzipped: OVapi answers 304 when nothing changed) once it is 15 s old, so an answer is
+// about 15 s behind the whole feed at most while OVapi answers within 1.5 s (WAIT_MS); a slower check answers from the
+// copy (never more than 60 s behind; the apps' age rule still applies) and goes on for the next ask. Reading it once per new feed only walks the protobuf's lengths and each
 // trip's route id (no full decode); each answer then only copies the entities of its lines. The other routes never
 // touch this Durable Object, and its asks are capped per day (DAY_MAX) so Friends, logs and live links keep their share.
 
@@ -29,6 +30,9 @@ export const USER_AGENT = "Haltewekker-relay/1.0 (+https://github.com/kupperma/H
 export const MAX_LINES = 8;
 export const RECHECK_MS = 15000;
 export const KEEP_MS = 60000;
+/** (review fix) How long an ask waits for a check of a copy that is still current (at most KEEP_MS old) before it is
+ *  answered from that copy; the check goes on for the next ask. Without a current copy, an ask waits for the check. */
+export const WAIT_MS = 1500;
 
 const LINE = /^[A-Za-z0-9._:-]{1,40}$/;
 
@@ -189,11 +193,12 @@ export function toMidnight(nowMs) {
 export const DAY_MAX = 20000;
 
 export class OvLinesCore {
-  constructor(ctx, env, fetchImpl = (u, i) => fetch(u, i), nowFn = Date.now) {
+  constructor(ctx, env, fetchImpl = (u, i) => fetch(u, i), nowFn = Date.now, sleep = (ms) => new Promise((res) => setTimeout(res, ms))) {
     this.ctx = ctx;
     this.env = env;
     this.fetchImpl = fetchImpl;
     this.nowFn = nowFn;
+    this.sleep = sleep;
     this.kept = null;     // { bytes, index, etag, modified, checked (ms: when OVapi last said it is current) }
     this.inflight = null;
     this.day = -1;
@@ -202,7 +207,9 @@ export class OvLinesCore {
 
   async refresh() {
     const kept = this.kept;
-    const headers = { "User-Agent": USER_AGENT, "Accept-Encoding": "identity" };
+    // (review fix) gzipped from OVapi (about 2 MB instead of about 6): the Workers runtime asks for it and unpacks it
+    // itself, as for the relay's other upstream asks
+    const headers = { "User-Agent": USER_AGENT };
     if (kept && kept.etag) headers["If-None-Match"] = kept.etag;
     if (kept && kept.modified) headers["If-Modified-Since"] = kept.modified;
     let r;
@@ -226,8 +233,14 @@ export class OvLinesCore {
     if (this.asks >= DAY_MAX) return new Response("busy", { status: 429, headers: { "Retry-After": String(toMidnight(now)) } });
     this.asks++;
     if (!this.kept || now - this.kept.checked >= RECHECK_MS) {
-      if (!this.inflight) this.inflight = this.refresh().finally(() => { this.inflight = null; });
-      await this.inflight;
+      if (!this.inflight) {
+        this.inflight = this.refresh().finally(() => { this.inflight = null; });
+        try { if (this.ctx && typeof this.ctx.waitUntil === "function") this.ctx.waitUntil(this.inflight); } catch (e) { /* none */ }
+      }
+      // (review fix) a copy OVapi confirmed at most KEEP_MS ago answers once WAIT_MS has passed, so a slow OVapi never
+      // holds the app's ask (its own limit is 4 s, then the whole feed): the check goes on, the next ask has its result
+      if (this.kept && now - this.kept.checked <= KEEP_MS) await Promise.race([this.inflight, this.sleep(WAIT_MS)]);
+      else await this.inflight;
     }
     if (!this.kept || this.nowFn() - this.kept.checked > KEEP_MS) return new Response("OVapi didn't answer", { status: 502 });
     return new Response(filterFeed(this.kept.bytes, this.kept.index, lines), {

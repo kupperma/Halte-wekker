@@ -57,7 +57,7 @@ object LogShareStore {
     private var attached = false
     /** (0.23.3, power P4 3.3) Its own limits, no retries (signed), the app's connections to the relay shared (`Net.shared`). */
     internal val client: OkHttpClient by lazy {
-        nl.haltewekker.data.Net.shared(connect = 10, read = 20, call = 40, retry = false, sslRedirects = true, listener = BatteryLogStore.listener)
+        nl.haltewekker.data.Net.shared(connect = 10, read = 20, call = 40, retry = false, sslRedirects = false, listener = BatteryLogStore.listener)
     }
 
     private fun store() = (ctx.applicationContext as App).store

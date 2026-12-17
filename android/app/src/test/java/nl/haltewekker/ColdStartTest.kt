@@ -170,4 +170,38 @@ class ColdStartTest {
         assertTrue(src("friends/FriendExtrasStore.kt").contains("Regions.update(ctx)"))
         assertTrue(body("auto/Regions.kt", "fun atStart\\(").contains("update(c)"))
     }
+
+    /** (review fix) The host's side of the force-stop guard: `alive` is one live-PendingIntent check per stored circle,
+     *  made exactly as [Regions.update] makes and removes them (same index, same id, FLAG_NO_CREATE: null once Android or
+     *  a force-stop dropped it), and the circles are kept only on the rule's `keep`; a failure sets them again. */
+    @Test fun atStartAsksEveryStoredAlert() {
+        val b = body("auto/Regions.kt", "fun atStart\\(")
+        assertTrue(b.contains("val old = current(c)"))
+        assertTrue(b.contains("ColdStart.circles(old, wantedNow(c), old.mapIndexed { i, r -> pi(c, i, r.id, PendingIntent.FLAG_NO_CREATE) != null })"))
+        assertTrue(b.contains("if (d.keep) d to old.size else d to update(c)"))
+        assertFalse(Regex("List\\(|listOf\\(|\\{ true \\}").containsMatchIn(b))
+        // the `try` body above; its failure path (after it) sets them again
+        val all = SourceScan.code(src("auto/Regions.kt"))
+        val at = all.indexOf("fun atStart(")
+        val tail = all.substring(at, all.indexOf("fun update(c: Context)", at))
+        assertTrue(Regex("\\} catch \\(_: Exception\\) \\{\\s*ColdStart\\.Circles\\(false, ColdStart\\.Why\\.GONE\\) to \\(try \\{ update\\(c\\) \\}")
+            .containsMatchIn(tail))
+        val u = body("auto/Regions.kt", "fun update\\(c: Context\\)")
+        assertTrue(u.contains("old.forEachIndexed { i, r -> pi(c, i, r.id, PendingIntent.FLAG_NO_CREATE)"))
+        assertTrue(u.contains("val p = pi(c, i, r.id, PendingIntent.FLAG_UPDATE_CURRENT)"))
+        // one PendingIntent per circle, by its index and id, as atStart asks for it
+        assertTrue(src("auto/Regions.kt").contains("PendingIntent.getBroadcast(c, 300 + i,"))
+        assertTrue(src("auto/Regions.kt").contains(".setData(Uri.parse(\"hw-region:\$id\"))"))
+    }
+
+    /** (review fix) The calendar trigger is watched again after every run, also when the plan threw: a light start no
+     *  longer sets it again at every start (`App.setUpOnce`). */
+    @Test fun calendarWatchedAgainWhateverThePlanDid() {
+        val b = body("work/Works.kt", "class CalendarWorker")
+        val fail = Regex("catch \\(e: Exception\\) \\{[^}]*rearm\\(\\)\\s*throw e", RegexOption.DOT_MATCHES_ALL)
+        assertTrue("a plan that threw re-arms before the failure", fail.containsMatchIn(b))
+        assertTrue(Regex("rearm\\(\\)\\s*return Result\\.success\\(\\)").containsMatchIn(b))
+        assertTrue(b.contains("catch (e: kotlinx.coroutines.CancellationException) { throw e }"))
+        assertTrue(b.contains("if (SchoolAlarm.config.value.on) Works.watchCalendar(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)"))
+    }
 }

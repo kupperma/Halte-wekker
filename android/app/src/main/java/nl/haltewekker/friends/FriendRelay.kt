@@ -109,7 +109,7 @@ class FriendRelay(val me: FriendIdentity, val device: String, private val base: 
         /** No retries of its own (a signed request must not go twice); short time limits. (0.23.3, power P4 3.3) The
          *  app's connections to the relay shared (`Net.shared`). */
         val client: OkHttpClient by lazy {
-            nl.haltewekker.data.Net.shared(connect = 10, read = 15, call = 20, retry = false, sslRedirects = true,
+            nl.haltewekker.data.Net.shared(connect = 10, read = 15, call = 20, retry = false, sslRedirects = false,
                 listener = nl.haltewekker.logs.BatteryLogStore.listener)
         }
     }

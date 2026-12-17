@@ -40,11 +40,12 @@ class NetSharedTest {
         assertEquals("$name interceptors", 0, c.interceptors.size + c.networkInterceptors.size)
     }
 
-    /** The settings each had before (signed requests never go twice: no retry). */
+    /** The time limits each had before; signed requests never go twice (no retry) and (review fix, PLAN 3.3's words)
+     *  never follow a redirect from HTTPS down to HTTP (the relay never redirects, so nothing else changes). */
     @Test fun ownSettingsAsBefore() {
-        same("friends", FriendRelay.client, connect = 10, read = 15, call = 20, retry = false, sslRedirects = true)
-        same("live link", LiveRelay.client, connect = 10, read = 15, call = 20, retry = false, sslRedirects = true)
-        same("log share", LogShareStore.client, connect = 10, read = 20, call = 40, retry = false, sslRedirects = true)
+        same("friends", FriendRelay.client, connect = 10, read = 15, call = 20, retry = false, sslRedirects = false)
+        same("live link", LiveRelay.client, connect = 10, read = 15, call = 20, retry = false, sslRedirects = false)
+        same("log share", LogShareStore.client, connect = 10, read = 20, call = 40, retry = false, sslRedirects = false)
         // OkHttp's defaults it had before: 10 s to read, its own retry; never from HTTPS down to HTTP
         same("calendar", CalLinkStore.client, connect = 15, read = 10, call = 30, retry = true, sslRedirects = false)
         // and the app's own client as it was
