@@ -58,6 +58,10 @@ object LiveFeeds {
         buses.fixes
     } }
 
+    /** (0.23.3, power P4) NS's same answer again (a 304 to its ETag): each train's fix as of `now`, exactly what
+     *  [RealPositions.parseTrains] gives for the same text at `now` (it times every train by when the answer came). */
+    fun again(trains: Map<Int, GPSFix>, now: Double): Map<Int, GPSFix> = trains.mapValues { it.value.copy(at = now) }
+
     /** NS's positions of every train, through the relay (no place of yours goes with it). */
     suspend fun trainFixes(maxAge: Double = RealPositions.EVERY): Map<Int, GPSFix> = withContext(Dispatchers.Default) { trainLock.withLock {
         val now = Iso.now()
@@ -71,7 +75,12 @@ object LiveFeeds {
                         trains = parsed; trainsAt = now; trainState.etag = a.etag; trainState.failures = 0; trainState.okAt = now
                     } else trainState.failures++
                 }
-                a.status == 304 -> { trainState.failures = 0; trainState.okAt = now }
+                // (0.23.3, power P4, DECISIONS D8) the relay answers 304 when NS's answer is still the one kept (its ETag):
+                // the same as that answer coming again, so its fixes are taken as of now, as a 200 with the same text was
+                a.status == 304 -> {
+                    if (trains.isNotEmpty()) { trains = LiveFeeds.again(trains, now); trainsAt = now }
+                    trainState.failures = 0; trainState.okAt = now
+                }
                 a.status == 404 || a.status == 501 -> { trainState.failures = 0; trainState.next = now + 600; return@withLock trains }
                 else -> trainState.failures++
             }

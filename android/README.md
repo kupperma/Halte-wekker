@@ -98,6 +98,7 @@ The setup asks for your **home** and your **school or work**. That can be an add
 - 🚫 **No ads, no trackers, no Google services.**
 - 📝 **Ride logs** are only sent when you turn on log sharing. They help fix bugs.
 - 🔐 **Live links** go through the app's own relay and are encrypted with a key that is only in the link.
+- 🚌 **Bus times** for a bus with no live time come through the app's own relay, asked for only the lines you watch: it learns which lines, never your trip, your stop or where you are.
 - 📍 **Your location** is sent to the trip planners only to find your stops and trains, without your name. Other people only see it when you share a ride.
 
 <div align="center">

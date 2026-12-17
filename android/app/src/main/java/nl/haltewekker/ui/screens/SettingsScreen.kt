@@ -360,11 +360,17 @@ fun SettingsTopicScreen(t: SettingsTopic, onBack: () -> Unit, onSetup: () -> Uni
                     nl.haltewekker.ui.UpdateAboutLine()
                     Text("Trips and times: Transitous (MOTIS). Live positions: OVapi and NS. Trains in Belgium: iRail (NMBS/SNCB open data). Map: OpenFreeMap and MapLibre, © OpenStreetMap contributors. Weather: Open-Meteo. Icons: Material Symbols (Apache 2.0).",
                         color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
+                    // (0.23.3, power P4, DECISIONS D4 / D21) what the app's own relay learns from the bus times it asks for you
+                    Text(TRIP_LINES_NOTE, color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
     }
 }
+
+/** (0.23.3, power P4) The privacy note on the relay's bus times (iOS says the same). */
+internal const val TRIP_LINES_NOTE = "Bus times for a bus with no live time come through the app's own relay, asked for only the lines you watch: " +
+    "it learns which lines, never your trip, your stop or where you are. When the relay doesn't answer, the app asks OVapi for the whole country's times itself."
 
 @Composable
 internal fun Toggle(title: String, sub: String, on: Boolean, set: (Boolean) -> Unit) {

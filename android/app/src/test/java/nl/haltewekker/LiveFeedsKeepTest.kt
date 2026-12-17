@@ -22,6 +22,13 @@ class LiveFeedsKeepTest {
         assertFalse("no time for the old fixes", LiveFeeds.keep(12, null, null, t))
     }
 
+    /** (0.23.3, power P4, D8) A 304 to the relay's ETag is NS's same answer again: the fixes as parseTrains gives them now. */
+    @Test fun notModifiedIsTheSameAnswerAgain() {
+        val body = String(Fx.resource("ns-vehicles-sample.json"))
+        val first = nl.haltewekker.live.RealPositions.parseTrains(body, t - 40)!!
+        assertEquals(nl.haltewekker.live.RealPositions.parseTrains(body, t)!!, LiveFeeds.again(first, t))
+    }
+
     /** (S8b review) Each feed asks keep before it replaces its fixes: the bus feed and the train feed, each in its own body. */
     @Test fun eachFeedAsksKeep() {
         val src = SourceRules.source("android/app/src/main/java/nl/haltewekker/live/LiveFeeds.kt")

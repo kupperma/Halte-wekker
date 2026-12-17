@@ -1232,7 +1232,10 @@ class RideService : Service() {
         val line = s.vehicleLine ?: s.leg?.line ?: ""
         val stopId = etaStopId
         scope.launch {
-            val a = try { kotlinx.coroutines.withTimeoutOrNull(8_000) { nl.haltewekker.live.TripUpdatesFeed.arrival(id, stopId, sch, line) } } catch (_: Exception) { null }
+            // (0.23.3, power P4) asked first from the relay for your line (at most RELAY_WAIT s), then OVapi's whole feed
+            // with the 8 s it always had: the limit grows by the relay's own
+            val limit = 8_000L + (nl.haltewekker.live.TripLines.RELAY_WAIT * 1000).toLong()
+            val a = try { kotlinx.coroutines.withTimeoutOrNull(limit) { nl.haltewekker.live.TripUpdatesFeed.arrival(id, stopId, sch, line) } } catch (_: Exception) { null }
             if (RideStore.state.value?.vehicleTripId != id || etaTripId != id) return@launch
             if (a != null) ovLive = a to Iso.now()
             if (a != null) ovLiveOwner = id                 // (travel S1b) whose time it is

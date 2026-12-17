@@ -130,6 +130,30 @@ object TripLines {
         else -> null
     }
 
+    /** The header timestamp of a feed (its first header, read as [TripUpdates.parse] reads it); null: none. Lenient: for
+     *  the whole feed too, whose header comes first ([wellFormed] is the strict check of a relay answer). */
+    fun headerTime(b: ByteArray): Double? {
+        val top = ProtoReader(b, 0, b.size)
+        while (true) {
+            val f = top.next() ?: return null
+            val v = f.value as? ProtoReader.Value.Bytes ?: continue
+            if (f.number != 1L) continue
+            var ts: Double? = null
+            val h = ProtoReader(b, v.start, v.end)
+            while (true) {
+                val g = h.next() ?: break
+                val x = g.value
+                if (g.number == 3L && x is ProtoReader.Value.Varint && x.v > 0 && x.v < (1L shl 40)) ts = x.v.toDouble()
+            }
+            return ts
+        }
+    }
+
+    /** An HTTP Date header ("Tue, 01 Jan 2030 10:00:00 GMT") in seconds since 1970; null: none or not one. */
+    fun httpDate(h: String?): Double? = try {
+        h?.let { java.time.ZonedDateTime.parse(it, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toEpochSecond().toDouble() }
+    } catch (_: Exception) { null }
+
     /** What one relay ask leads to: use its answer, or OVapi's whole feed now and for `pause` s. */
     data class After(val use: Boolean, val pause: Double)
 
@@ -141,6 +165,12 @@ object TripLines {
         status in GONE -> After(false, PAUSE_GONE)
         else -> After(false, PAUSE_FAIL)
     }
+
+    /** (Android host) An ask fetches now: when its paced fetch is due (`paced` and `due`, as before P4), or when a feed is
+     *  kept (`hasKept`) that doesn't hold its line ([covers]) and the last fetch went well (`failures` 0: a failing one
+     *  keeps its back-off). */
+    fun fetchNow(hasKept: Boolean, failures: Int, keptLines: String?, need: String?, paced: Boolean, due: Boolean): Boolean =
+        (paced && due) || (hasKept && failures == 0 && !covers(keptLines, need))
 
     /** This fetch asks the relay first: a key, and no pause on (`pausedUntil`, null: never paused). */
     fun useRelay(key: String?, pausedUntil: Double?, now: Double): Boolean =

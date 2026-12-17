@@ -118,6 +118,44 @@ class TripLinesTest {
         assertNull(TripUpdates.parse(cut, setOf("900002")).trips["900002"])
     }
 
+    /** (Android host) When an ask fetches: the pace as before; a kept relay answer without its line fetches at once
+     *  (a few KB), but never while a failing fetch's back-off runs; the whole feed answers every ask. */
+    @Test fun fetchNow() {
+        assertEquals(true, TripLines.fetchNow(true, 0, null, "7001", paced = true, due = true))
+        assertEquals(false, TripLines.fetchNow(true, 0, null, "7001", paced = true, due = false))
+        assertEquals(false, TripLines.fetchNow(true, 0, null, null, paced = false, due = true))
+        assertEquals(true, TripLines.fetchNow(true, 0, "7001", "7002", paced = false, due = false))
+        assertEquals(true, TripLines.fetchNow(true, 0, "7001", null, paced = true, due = false))
+        assertEquals(false, TripLines.fetchNow(true, 0, "7001,7002", "7002", paced = true, due = false))
+        assertEquals(false, TripLines.fetchNow(true, 1, "7001", "7002", paced = true, due = false))
+        assertEquals(true, TripLines.fetchNow(true, 1, "7001", "7002", paced = true, due = true))
+        assertEquals(false, TripLines.fetchNow(false, 0, null, "7001", paced = false, due = true))
+        assertEquals(true, TripLines.fetchNow(false, 0, null, "7001", paced = true, due = true))
+    }
+
+    @Test fun headerTimeAndDate() {
+        assertEquals(1_893_492_000.0, TripLines.headerTime(hex(v.list("wellFormed").first().s("hex")!!))!!, 0.0)
+        assertNull(TripLines.headerTime(ByteArray(0)))
+        assertEquals(1_893_492_000.0, TripLines.httpDate("Tue, 01 Jan 2030 10:00:00 GMT")!!, 0.0)
+        assertNull(TripLines.httpDate("yesterday"))
+        assertNull(TripLines.httpDate(null))
+    }
+
+    /** The feed's fetch asks the relay only by its key and falls back to OVapi's whole feed in the same fetch; the ride's
+     *  arrival still reads only a feed its own last fetch gave, parsed by `TripUpdates.parse` as the whole feed is. */
+    @Test fun feedHostAsksRelayThenWholeFeed() {
+        val src = SourceRules.source("android/app/src/main/java/nl/haltewekker/live/TripUpdatesFeed.kt")
+        assertEquals(emptyList<String>(), SourceRules.problems(src, "private suspend fun fetchIfDue\\(",
+            listOf("TripLines\\.useRelay\\(key, pausedUntil, now\\)",
+                "Net\\.get\\(RealPositions\\.RELAY \\+ TripLines\\.PATH, listOf\\(TripLines\\.PARAM to key!!\\), limit = TripLines\\.RELAY_WAIT\\)",
+                "TripLines\\.after\\(a\\.status, ts != null, fresh\\)",
+                "if \\(good == null\\) \\{\\s*val a = Net\\.get\\(TripUpdates\\.FEED_URL\\)"),
+            listOf("tripId=", "stopId", "fromId")))
+        assertEquals(emptyList<String>(), SourceRules.problems(src, "suspend fun arrival\\(",
+            listOf("val b = \\(if \\(k\\.fresh\\) k\\.data else null\\)", "TripUpdates\\.arrival\\(TripUpdates\\.parse\\(b, setOf\\(t\\)\\)\\.trips\\[t\\], s, scheduled\\)"),
+            emptyList()))
+    }
+
     @Test fun routesLearntOnlyTogether() {
         TripRoutes.clear()
         TripRoutes.note("20300101_10:00_nl-OpenOV_900001", "nl-OpenOV_7001")
