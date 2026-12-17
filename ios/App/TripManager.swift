@@ -281,6 +281,12 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private var backupTask: Task<Void, Never>?
     private var backupOnArrival = false                    // (0.43.4) this trip's backup goes by the leg's arrival
     private var backupHold = false                         // …not while a leg begins (the last one's times still there)
+    // (0.57.0, Berlin) the time ring before a German stop (`RingRule.beforeStop`): on with the leg's backup, its time,
+    // its timer and how its notification sounds
+    private var beforeStopOn = false
+    private var beforeStopAt: Date?
+    private var beforeStopTask: Task<Void, Never>?
+    private var beforeStopSoundSet: Bool?
     private var lastWatchCheck = Date.distantPast
     private var upcomingKey = ""
     private var upcomingBusy = false
@@ -1007,7 +1013,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// on board in that minute (the next leg found the one you got off; at the end, two fixes at a vehicle's speed).
     private func remindCheckOut(gotOff: String?) {
         guard TravelNotes.shared.checkOut, let l = leg else { return }      // (0.42.4: off unless you turn it on)
-        guard !l.to.inBelgium else { return }                                // (0.42.17: no OV-chipkaart there)
+        guard !l.to.inBelgium, !l.to.inGermany else { return }               // (0.42.17, 0.57.0: no OV-chipkaart there)
         let planned = route?.planned
         var rides: [CheckOut.Ride] = legs.indices.map { k in CheckOut.Ride(train: legs[k].mode == .train, company: planned?[safe: k]?.agency) }
         if let v = vehicle, rides.indices.contains(index) { rides[index] = CheckOut.Ride(train: v.isTrain, company: rides[index].company) }
@@ -1043,6 +1049,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         // (0.42.17) trains only in Belgium: NS's money back isn't for them (SNCB's own rules aren't told)
         let trains: [Leg] = legs.filter { $0.mode == .train }
         if !trains.isEmpty, trains.allSatisfy({ $0.from.inBelgium && $0.to.inBelgium }) { return }
+        // (0.57.0) nor trains only in Germany (`Country.allAbroad`: a trip from the Netherlands keeps NS's rules)
+        if !trains.isEmpty, trains.allSatisfy({ $0.from.inGermany && $0.to.inGermany }) { return }
         let lastIsTrain = phase == .finished && legs.last?.mode == .train
         let end: Date? = phase == .finished ? finishedAt : nil
         let m = DelayClaim.minutesLate(plannedEnd: lastIsTrain ? tripPlannedEnd : nil, actualEnd: lastIsTrain ? end : nil, trainDelays: trainLate)
@@ -1977,7 +1985,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// front, a haptic and the card; unlocked, a notification with its normal sound; locked, the full alarm as always. A
     /// gentle one not acknowledged in 60 s (or by the final distance, or locked meanwhile) rings as usual. A stop you
     /// acknowledged never rings again on this trip.
-    private func ring(approach: Bool, why: String = "approach", fire: WakeRule.Fire? = nil) {
+    /// (0.57.0) `learn`: false for the time ring before a German stop, which is no sample for the adaptive wake-up (its
+    /// learned minutes act on Dutch rides too, and a ring by a planned time on a late train would teach the wrong room).
+    private func ring(approach: Bool, why: String = "approach", fire: WakeRule.Fire? = nil, learn: Bool = true) {
         if approach, let k = legStopKey, ackedStops.contains(k) {
             rideLog("alert · not again: acknowledged for this stop · \(why)", once: "acked|\(k)", every: 120)
             phase = .awake
@@ -1993,7 +2003,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         alertApproach = approach
         alertTask?.cancel(); alertTask = nil
         if level.gentle {
-            gentleRing(approach: approach, level: level, why: why, secs: secs)
+            gentleRing(approach: approach, level: level, why: why, secs: secs, learn: learn)
             return
         }
         alertLevel = .full; alertSince = nil
@@ -2008,7 +2018,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         setBackup(0)
         phase = .alarm(approach: approach)
         ringInUse = false
-        if approach, !demo { ringNote = (Date(), legIsTrain, nil) }      // (0.39) for the adaptive wake-up
+        if approach, !demo, learn { ringNote = (Date(), legIsTrain, nil) }      // (0.39) for the adaptive wake-up
         sound.ring(announcement: announcement(approach: approach))
         postRingNotice(approach: approach, secs: secs, kind: kind, gentle: false)
         pushActivity(force: true)
@@ -2032,7 +2042,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// (0.54.21) You're clearly awake: no alarm. The app in front, a strong haptic and the card ("Get off at … · next
     /// stop", Got it); unlocked, a time-sensitive notification with its normal sound. Watched every 5 s (and on each
     /// fix) for when it has to ring as usual after all (`checkAlert`).
-    private func gentleRing(approach: Bool, level: ArrivalAlert.Level, why: String, secs: Double?) {
+    private func gentleRing(approach: Bool, level: ArrivalAlert.Level, why: String, secs: Double?, learn: Bool = true) {
         rideLog(FieldFormat.rideRing(why + ", \(level.name): no alarm, as usual if not acknowledged in \(Int(ArrivalAlert.escalateAfter)) s",
                                      metres: distance, legAge: Date().timeIntervalSince(legStart), started: legStartMetres))
         setBackup(0)
@@ -2041,7 +2051,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         alertLevel = level
         alertSince = Date()
         alertStartMetres = distance
-        if approach, !demo { ringNote = (Date(), legIsTrain, nil) }
+        if approach, !demo, learn { ringNote = (Date(), legIsTrain, nil) }
         if level == .inApp { strongHaptic() } else { postRingNotice(approach: approach, secs: secs, kind: .phoneInUse, gentle: true) }
         pushActivity(force: true)
         alertTask = Task { @MainActor [weak self] in
@@ -2257,6 +2267,14 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         backupTask?.cancel(); backupTask = nil; backupAt = nil
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["backup"])
         backupOnArrival = false
+        // (0.57.0) the time ring before a German stop follows the leg's own backup: on unless it's off (a ring, a stop,
+        // the trip's end and the demo set it off; a trip's start and each next leg on again)
+        let hadBefore: Bool = beforeStopAt != nil
+        beforeStopTask?.cancel(); beforeStopTask = nil; beforeStopAt = nil
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.beforeStopId])
+        beforeStopOn = RingRule.backup(stored: minutes) != .off
+        syncBeforeStop()
+        if hadBefore, beforeStopAt == nil { rideLog("ring · by time before the stop: dropped") }
         switch RingRule.backup(stored: minutes) {
         case .off: return
         case .atArrival:
@@ -2271,6 +2289,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// quiet leg), at its arrival at your stop (live when known) plus 3 minutes; moved when that moves, gone when it
     /// rang, was stopped, or the leg ended or was switched.
     private func syncBackup() {
+        syncBeforeStop()                                  // (0.57.0) before the guard: also with the backup by minutes
         guard backupOnArrival, !backupHold else { return }
         let wakeUp: Bool = phase == .sleeping && !quietLeg && leg != nil
         // (0.54.21) by the time reconciled with the distance left: never sooner than the prediction, later only once the
@@ -2314,6 +2333,65 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         c.userInfo = ["kind": "go"]
         tripNotice(c, .backup, category: RingShow.category(.backup))
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "backup", content: c,
+                                                                     trigger: UNTimeIntervalNotificationTrigger(timeInterval: wait + 15, repeats: false))) { _ in }
+    }
+
+    // MARK: (0.57.0, Berlin) the time ring before a German stop
+
+    /// Its notification's identifier: taken off wherever the backup's is, and with it when the alarm is stopped.
+    static let beforeStopId = "backup-early"
+
+    /// (0.57.0) The time ring before a German stop, as things stand (`RingRule.beforeStop`): underground (the U-Bahn) there
+    /// is no GPS and no vehicle feed, so without it the first ring would be the backup 3 minutes after the arrival. Armed
+    /// while the leg's wake-up is, with the leg's backup on, for a plainly German stop only; at the backup's own arrival
+    /// (read only) minus max(2 min, the wake distance at 25 m/s on a train, 10 m/s on a bus), so always before the backup.
+    /// It rings as the backup's own timer does (`ring` while the leg sleeps), never by the short-leg path, and never
+    /// writes the shown backup time. Dutch and Belgian stops: nothing changes.
+    private func syncBeforeStop() {
+        let l: Leg? = leg
+        let p: PlannedRide? = plannedRide(index)
+        let to: Date? = RingRule.beforeStop(german: l?.to.inGermany ?? false, sleeping: phase == .sleeping, quietLeg: quietLeg,
+                                            hasLeg: l != nil, backupHold: backupHold, on: beforeStopOn,
+                                            arrival: rideEta ?? legTo ?? legArrival, planned: p?.arrival, plannedDeparture: p?.departure,
+                                            legStart: legStart, isTrain: l?.mode != .bus, wakeMetres: wakeKm * 1000, now: Date())
+        guard RingRule.backupMoves(was: beforeStopAt, to: to) || (to != nil && beforeStopSoundSet != backupSoundNow) else { return }
+        let was: Date? = beforeStopAt
+        beforeStopTask?.cancel(); beforeStopTask = nil; beforeStopAt = nil
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.beforeStopId])
+        guard let to else {
+            if was != nil { rideLog("ring · by time before the stop: dropped") }
+            return
+        }
+        let train: Bool = l?.mode != .bus
+        let lead: Int = Int(max(RingRule.beforeLeadMin, wakeKm * 1000 / (train ? RingRule.beforeTrainSpeed : RingRule.beforeBusSpeed)).rounded())
+        rideLog("ring · by time before the stop: \(was == nil ? "armed" : "moved"), \(lead) s before the arrival, in \(Int(max(0, to.timeIntervalSinceNow).rounded())) s")
+        scheduleBeforeStop(at: to)
+    }
+
+    private func scheduleBeforeStop(at: Date) {
+        beforeStopAt = at
+        let wait: TimeInterval = max(1, at.timeIntervalSinceNow)
+        beforeStopTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            // as the backup's own timer: only while this leg's wake-up is armed
+            guard let self, !Task.isCancelled, self.phase == .sleeping else { return }
+            self.beforeStopAt = nil
+            self.rideLog("ring · by time before the stop: rings")
+            self.ring(approach: true, why: "before the stop by time", learn: false)
+        }
+        // A notification as well, in case iOS stops the app (a little after the ring in the app, which takes it back); as
+        // the backup's: never louder than it
+        let c = UNMutableNotificationContent()
+        let t = WristNotice.backup(stop: leg?.to.short)
+        c.title = t.title
+        c.body = t.body
+        let loud: Bool = backupSoundNow
+        beforeStopSoundSet = loud
+        c.sound = loud ? .default : nil
+        c.interruptionLevel = .timeSensitive
+        c.userInfo = ["kind": "go"]
+        tripNotice(c, .backup, category: RingShow.category(.backup))
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Self.beforeStopId, content: c,
                                                                      trigger: UNTimeIntervalNotificationTrigger(timeInterval: wait + 15, repeats: false))) { _ in }
     }
 
@@ -6841,8 +6919,13 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             if let known, known > Date().addingTimeInterval(-120) { t = known } else {
                 // Not recognised yet: the ride that left closest to when you started this leg.
                 let l = legs[i]
-                let opts = await Transit.plan(from: l.from, to: l.to, modes: l.mode.transitModes, at: start.addingTimeInterval(-40 * 60), count: 8, maxTransfers: l.mode == .train ? 1 : 0)
-                    .filter { abs($0.first.departure.timeIntervalSince(start)) < 40 * 60 }
+                // (0.57.0) "RAIL" as before; a German train leg it finds no ride for (a Berlin tram) asks once more
+                // for a tram or ferry (`ReplanModes`)
+                var opts: [DoorTrip] = []
+                for m in ReplanModes.asks(isBus: l.mode == .bus, german: l.from.inGermany && l.to.inGermany) where opts.isEmpty {
+                    opts = await Transit.plan(from: l.from, to: l.to, modes: m, at: start.addingTimeInterval(-40 * 60), count: 8, maxTransfers: l.mode == .train ? 1 : 0)
+                        .filter { abs($0.first.departure.timeIntervalSince(start)) < 40 * 60 }
+                }
                 guard let on = opts.min(by: { abs($0.first.departure.timeIntervalSince(start)) < abs($1.first.departure.timeIntervalSince(start)) }) else { return }
                 t = on.rides.last!.arrival
                 window = (on.first.departure, t)
@@ -6857,8 +6940,13 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                     continue
                 }
                 let l = legs[k]
-                let opts = await Transit.plan(from: l.from, to: l.to, modes: l.mode.transitModes, at: t.addingTimeInterval(120), count: ways, maxTransfers: l.mode == .train ? 1 : 0)
-                    .filter { $0.start >= t.addingTimeInterval(60) }
+                // (0.57.0) as above: a later German tram leg no longer ends the whole update here
+                var opts: [DoorTrip] = []
+                let after: Date = t
+                for m in ReplanModes.asks(isBus: l.mode == .bus, german: l.from.inGermany && l.to.inGermany) where opts.isEmpty {
+                    opts = await Transit.plan(from: l.from, to: l.to, modes: m, at: after.addingTimeInterval(120), count: ways, maxTransfers: l.mode == .train ? 1 : 0)
+                        .filter { $0.start >= after.addingTimeInterval(60) }
+                }
                 guard let best = opts.min(by: { ($0.rides.last!.arrival, $0.first.departure) < ($1.rides.last!.arrival, $1.first.departure) }) else { return }
                 if firstNext == nil { firstNext = best.first; options = opts.map(\.first) }   // (0.39) the others, for the change guide
                 t = best.rides.last!.arrival

@@ -58,7 +58,7 @@ enum AlarmStop {
     /// The trip alarm's notifications on the lock screen, taken away when it's stopped while the trip engine isn't up
     /// (iOS started the app just for the button). Not the backup alarm still to come: it stays, as after a Stop in the
     /// app while nothing rings.
-    static let tripDelivered: [String] = [WristNotice.alarmId, WristNotice.againId, "backup", "heads-up-true", "heads-up-false"]
+    static let tripDelivered: [String] = [WristNotice.alarmId, WristNotice.againId, "backup", "backup-early", "heads-up-true", "heads-up-false"]
 }
 
 /// (0.42.9) How each kind of ring shows: on 2026-11-27 the approach to a change rang while the phone was in use (and no

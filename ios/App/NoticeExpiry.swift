@@ -57,7 +57,7 @@ enum NoticeExpiry {
 
     /// Never taken off by the sweep or a moment.
     static func never(_ id: String) -> Bool {
-        id == "alarm" || id.hasPrefix("alarm-") || id == "backup" || id == "still-on" || id == "which-train"
+        id == "alarm" || id.hasPrefix("alarm-") || id == "backup" || id == "backup-early" || id == "still-on" || id == "which-train"
     }
 
     /// Longest prefix first, so "goboard-" wins over "go-".
