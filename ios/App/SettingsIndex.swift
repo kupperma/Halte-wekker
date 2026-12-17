@@ -146,7 +146,7 @@ enum SettingsIndex {
         SettingsEntry(id: "adv.setupAgain", title: "Set up again", topic: .advanced, keywords: ["setup", "first run", "school and home", "onboarding"]),
         SettingsEntry(id: "adv.testSetup", title: "Test the setup as a new user", topic: .advanced, keywords: ["new student", "first run", "setup", "onboarding"]),
         SettingsEntry(id: "adv.reset", title: "Reset everything", topic: .advanced, keywords: ["erase", "delete", "start over", "clear"]),
-        SettingsEntry(id: "adv.about", title: "About and open data", topic: .advanced, keywords: ["version", "credits", "licence", "license", "transitous", "openstreetmap", "ovapi", "ns", "open-meteo", "rijden de treinen"]),
+        SettingsEntry(id: "adv.about", title: "About and open data", topic: .advanced, keywords: ["version", "credits", "licence", "license", "transitous", "openstreetmap", "ovapi", "ns", "open-meteo", "rijden de treinen", "privacy", "relay", "bus times"]),
     ]
 
     /// The settings this phone shows: the New look switch only on the corridor, Back to my own only in the test setup.

@@ -596,6 +596,7 @@ enum Transit {
                                    fromId: from["stopId"] as? String, toId: to["stopId"] as? String) else { continue }
             let label: String = LineLabel.label(l, mode: mode, train: train)
             let short: String = LineLabel.clean(l["routeShortName"] as? String) ?? LineLabel.clean(l["displayName"] as? String) ?? label
+            TripRoutes.shared.learn(l)      // (power P4, 3.1) its line, for the bus times' relay ask (`TripLines`)
             var walk = 0
             var walkM: Double? = nil
             if i > 0, (legs[i - 1]["mode"] as? String) == "WALK", let a = date(legs[i - 1]["startTime"]), let b = date(legs[i - 1]["endTime"]) {
@@ -1054,6 +1055,7 @@ enum Transit {
             let train = !(mode.contains("BUS") || mode.contains("COACH"))
             let label: String = LineLabel.label(st, mode: mode, train: train)
             let short: String = LineLabel.clean(st["routeShortName"] as? String) ?? LineLabel.clean(st["displayName"] as? String) ?? label
+            TripRoutes.shared.learn(st)     // (power P4, 3.1) its line (`TripLines`)
             let ride = Ride(tripId: id, line: label, name: short, isTrain: train,
                             departure: dep, scheduledDeparture: date(p["scheduledDeparture"]) ?? dep,
                             arrival: arr, scheduledArrival: date(at["scheduledArrival"]) ?? arr,
@@ -1215,6 +1217,7 @@ enum Transit {
                     return list.compactMap { st in
                         let p = st["place"] as? [String: Any] ?? [:]
                         guard let t = date(p["departure"]) ?? date(p["arrival"]) else { return nil }
+                        TripRoutes.shared.learn(st)     // (power P4, 3.1) its line (`TripLines`)
                         return BoardDeparture(tripId: (st["tripId"] as? String) ?? "", stopId: id, stopName: (p["name"] as? String) ?? "",
                                               line: boardLine(st), headsign: (st["headsign"] as? String) ?? "",
                                               time: t, scheduled: date(p["scheduledDeparture"]) ?? t, live: (st["realTime"] as? Bool) ?? false,
@@ -1265,6 +1268,7 @@ enum Transit {
         let sched: Date = date(p["scheduledDeparture"]) ?? t
         let here: String = (p["stopId"] as? String) ?? ""
         let first: String = ((st["tripFrom"] as? [String: Any])?["stopId"] as? String) ?? ""
+        TripRoutes.shared.learn(st)     // (power P4, 3.1) its line (`TripLines`)
         return ChangeChoices.Option(tripId: (st["tripId"] as? String) ?? "", line: boardLine(st),
                                     letter: letter, stop: (p["name"] as? String) ?? "", departure: t.timeIntervalSince1970,
                                     scheduled: sched.timeIntervalSince1970, live: (st["realTime"] as? Bool) ?? false,
@@ -1348,6 +1352,7 @@ enum Transit {
             return (allTrips ? trips : Array(trips.prefix(1))).compactMap { t -> VehicleSegment? in
                 guard let id = t["tripId"] as? String else { return nil }
                 let train: Bool = !(mode.contains("BUS") || mode.contains("COACH"))
+                TripRoutes.shared.learn(t)      // (power P4, 3.1) its line (`TripLines`), when the answer names it
                 return VehicleSegment(tripId: id, line: LineLabel.clean(t["routeShortName"] as? String) ?? LineLabel.label(t, mode: mode, train: train), isTrain: train,
                                       fromName: (from?["name"] as? String) ?? "", toName: (to?["name"] as? String) ?? "",
                                       departure: dep, arrival: arr, path: path,
@@ -1371,6 +1376,7 @@ enum Transit {
                   let dep = date(s["departure"]), let arr = date(s["arrival"]), let poly = s["polyline"] as? String else { return nil }
             let train = !(mode.contains("BUS") || mode.contains("COACH"))
             let line: String = LineLabel.clean(t["routeShortName"] as? String) ?? LineLabel.label(t, mode: mode, train: train)
+            TripRoutes.shared.learn(t)      // (power P4, 3.1) its line (`TripLines`), when the answer names it
             return VehicleSegment(tripId: id, line: train ? trainLabel(line) : line, isTrain: train,
                                   fromName: ((s["from"] as? [String: Any])?["name"] as? String) ?? "", toName: ((s["to"] as? [String: Any])?["name"] as? String) ?? "",
                                   departure: dep, arrival: arr, path: decodePolyline(poly), realTime: (s["realTime"] as? Bool) ?? false,
@@ -1481,6 +1487,7 @@ enum Transit {
                                  stopId: (o["stopId"] as? String) ?? "")
         }
         for l in legs {
+            TripRoutes.shared.learn(l)      // (power P4, 3.1) its line (`TripLines`)
             if let s = LineLabel.clean(l["routeShortName"] as? String) { line = s }
             else if line.isEmpty { let m: String = (l["mode"] as? String) ?? ""; line = LineLabel.label(l, mode: m, train: !(m.contains("BUS") || m.contains("COACH"))) }
             head = (l["headsign"] as? String) ?? head

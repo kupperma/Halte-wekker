@@ -1017,7 +1017,8 @@ private struct AdvancedSettingsRows: View {
             UpdateAboutRows()
                 .settingsAnchor("adv.about")
         } header: { Text("About") } footer: {
-            Text("Open data: trips by Transitous (© OpenStreetMap contributors and open transit data), bus positions by OVapi, trains by NS and, in Belgium, iRail (NMBS/SNCB open data), weather by Open-Meteo, NS station list by Rijden de Treinen (CC BY 4.0).")
+            // (power P4, 3.1; D4, D21) what the relay learns from the bus times' ask (`TripLines`)
+            Text("Open data: trips by Transitous (© OpenStreetMap contributors and open transit data), bus positions and times by OVapi, trains by NS and, in Belgium, iRail (NMBS/SNCB open data), weather by Open-Meteo, NS station list by Rijden de Treinen (CC BY 4.0).\n\nBus times for a bus without a live time of its own come through the app’s own relay, asked by line: it learns which lines you watch, never your trip, your stop or where you are. When it can’t answer, they come straight from OVapi, the whole country at once, as before.")
         }
     }
 }
