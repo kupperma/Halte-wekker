@@ -39,18 +39,29 @@ object Works {
 
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-    fun update(c: Context) {
-        val wm = try { WorkManager.getInstance(c) } catch (_: Exception) { return }
+    /** The background work set as the school alarm and its calendar want (true: done; false: WorkManager not there). */
+    fun update(c: Context): Boolean {
+        val wm = try { WorkManager.getInstance(c) } catch (_: Exception) { return false }
         SchoolAlarm.load(c)
         val on = SchoolAlarm.config.value.on
         if (!on) {
             wm.cancelUniqueWork(PERIODIC); wm.cancelUniqueWork(EARLY); wm.cancelUniqueWork(CALENDAR)
-            return
+            return true
         }
         wm.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, planRequest(every(c)))
-        val prof = (c.applicationContext as App).store.profile.value
-        if (prof.schedule == ScheduleSource.CALENDARS && Calendars.granted(c)) watchCalendar(c, ExistingWorkPolicy.KEEP)
+        if (watchesCalendar(c)) watchCalendar(c, ExistingWorkPolicy.KEEP)
         else wm.cancelUniqueWork(CALENDAR)
+        return true
+    }
+
+    private fun watchesCalendar(c: Context): Boolean =
+        (c.applicationContext as App).store.profile.value.schedule == ScheduleSource.CALENDARS && Calendars.granted(c)
+
+    /** (0.23.3, power wave P4, PLAN 3.2) What [update] depends on, for a start's key (`ColdStart.workKey`): a change sets
+     *  the work up again at the next start, as every start did before. */
+    fun inputs(c: Context): String {
+        SchoolAlarm.load(c)
+        return "school=${SchoolAlarm.config.value.on},calendar=${watchesCalendar(c)}"
     }
 
     /** (0.23.2, power P3 2.5, and-net-L2) The school-plan job's pace now (s): what [pace] set last, else hourly. */
