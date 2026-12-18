@@ -95,7 +95,7 @@ function el(tag, className, text) {
 function peopleVoted(n) { return n === 1 ? "1 person voted" : n + " people voted"; }
 
 function live(o) {
-  var ws = null, delay = 1000, poll = null, closed = false;
+  var ws = null, delay = 1000, poll = null, closed = false, pingT = null, deadT = null;
   var stateUrl = o.hostKey ? "/api/host/state" : "/api/state";
   function status(s) { if (o.onStatus) o.onStatus(s); }
   function fetchState() {
@@ -103,6 +103,21 @@ function live(o) {
   }
   function startPoll() { if (!poll) poll = setInterval(fetchState, 10000); }
   function stopPoll() { if (poll) { clearInterval(poll); poll = null; } }
+  function quiet() { clearTimeout(pingT); clearTimeout(deadT); pingT = deadT = null; }
+  // Heartbeat. Any message (a state, or "pong") shows the socket is alive. After 30 s of quiet send "ping"; after
+  // 45 s with nothing back the connection is half-open (Wi-Fi roam, laptop sleep, a firewall dropping idle
+  // connections) and no close event will come, so drop it and reconnect.
+  function alive(sock) {
+    quiet();
+    pingT = setTimeout(function () { try { sock.send("ping"); } catch (e) {} }, 30000);
+    deadT = setTimeout(function () {
+      if (ws !== sock) return;
+      ws = null;
+      sock.onopen = sock.onmessage = sock.onclose = sock.onerror = null;
+      try { sock.close(); } catch (e) {}
+      retry();
+    }, 45000);
+  }
   function connect() {
     if (closed) return;
     var url = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/api/live";
@@ -110,16 +125,18 @@ function live(o) {
     var mine = ws;
     mine.onopen = function () {
       delay = 1000;
+      alive(mine);
       if (o.hostKey) mine.send(JSON.stringify({ type: "host", key: o.hostKey }));
       stopPoll();
       fetchState();
       status("live");
     };
     mine.onmessage = function (ev) {
+      if (ws === mine) alive(mine);
       var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
       if (m && m.type === "state") o.onState(m);
     };
-    mine.onclose = function () { if (ws === mine) { ws = null; retry(); } };
+    mine.onclose = function () { if (ws === mine) { ws = null; quiet(); retry(); } };
     mine.onerror = function () { try { mine.close(); } catch (e) {} };
   }
   function retry() {
@@ -134,7 +151,7 @@ function live(o) {
   fetchState();
   connect();
   return {
-    close: function () { closed = true; stopPoll(); if (ws) ws.close(); },
+    close: function () { closed = true; quiet(); stopPoll(); if (ws) ws.close(); },
     socket: function () { return ws; }
   };
 }

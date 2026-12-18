@@ -373,6 +373,35 @@ section("screen", async (browser) => {
   assert.ok(!pg.dialogSeen, "an alert fired");
   assert.deepEqual(errors.filter((e) => !/Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(e)), []);
   await ctx.close();
+
+  // Heartbeat on the real runtime: "ping" is answered "pong".
+  const pong = await new Promise((resolve) => {
+    const ws = new WebSocket(base.replace(/^http/, "ws") + "/api/live");
+    const timer = setTimeout(() => { ws.close(); resolve(false); }, 5000);
+    ws.onopen = () => ws.send("ping");
+    ws.onmessage = (e) => { if (e.data === "pong") { clearTimeout(timer); ws.close(); resolve(true); } };
+    ws.onerror = () => { clearTimeout(timer); resolve(false); };
+  });
+  assert.ok(pong, "no pong for a ping");
+
+  // A socket that goes silent (half-open: no close event ever comes) is replaced after 45 s, without a reload.
+  const ctx2 = await browser.newContext({ viewport: VIEW });
+  const pg2 = await ctx2.newPage();
+  let opened = 0;
+  pg2.on("websocket", () => { opened++; });
+  await pg2.clock.install();
+  await pg2.goto(base + "/screen");
+  await pg2.locator("#dot.live").waitFor();
+  assert.equal(opened, 1);
+  await pg2.evaluate(() => { window.__marker = 1; window.pollLive.socket().send = function () {}; }); // pings get lost
+  await pg2.clock.runFor(47000);
+  for (let i = 0; i < 50 && opened < 2; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.equal(opened, 2, "the silent socket was not replaced");
+  await pg2.locator("#dot.live").waitFor({ timeout: 3000 });
+  await castVote([7, 7, 7]);
+  await pg2.getByText("3 people voted").waitFor({ timeout: 3000 });
+  assert.equal(await pg2.evaluate(() => window.__marker), 1, "page was not reloaded");
+  await ctx2.close();
 });
 
 // The projector screen on smaller or scaled screens: no vote count, number or row is cut off, and every row is on screen.

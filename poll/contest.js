@@ -29,6 +29,9 @@ export class ContestCore {
     this.setTimer = opts.setTimer || ((fn, ms) => setTimeout(fn, ms));
     this.socketPair = opts.socketPair || (() => Object.values(new WebSocketPair()));
     this.upgradeResponse = opts.upgradeResponse || ((client) => new Response(null, { status: 101, webSocket: client }));
+    const pair = opts.autoResponse || ((request, response) => new WebSocketRequestResponsePair(request, response));
+    // Heartbeat: pages send "ping" every 30 s of quiet; the runtime answers "pong" itself, without waking the object.
+    if (typeof ctx.setWebSocketAutoResponse === "function") ctx.setWebSocketAutoResponse(pair("ping", "pong"));
     this.lastBroadcast = -Infinity;
     this.timerPending = false;
     this.settings = { ...DEFAULTS, ...cleanSettings(DEFAULTS).settings, open: true, showResults: true };
@@ -78,6 +81,10 @@ export class ContestCore {
 
   async webSocketMessage(ws, message) {
     if (typeof message !== "string") return;
+    if (message === "ping") { // only when the runtime did not answer it already
+      try { ws.send("pong"); } catch { /* gone */ }
+      return;
+    }
     let m;
     try { m = JSON.parse(message); } catch { return; }
     if (!m || m.type !== "host") return;

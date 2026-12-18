@@ -185,7 +185,12 @@ class FakeStorage {
 }
 class FakeSocket {
   constructor() { this.sent = []; this.closed = null; this.attachment = null; this.throws = false; }
-  send(m) { if (this.throws) throw new Error("gone"); this.sent.push(JSON.parse(m)); }
+  send(m) {
+    if (this.throws) throw new Error("gone");
+    let v;
+    try { v = JSON.parse(m); } catch { v = m; } // "pong" is plain text
+    this.sent.push(v);
+  }
   close(code, reason) { this.closed = { code, reason }; }
   serializeAttachment(a) { this.attachment = structuredClone(a); }
   deserializeAttachment() { return this.attachment; }
@@ -195,6 +200,7 @@ class FakeCtx {
   blockConcurrencyWhile(fn) { return fn(); }
   acceptWebSocket(ws) { this.sockets.push(ws); }
   getWebSockets() { return this.sockets; }
+  setWebSocketAutoResponse(pair) { this.autoResponse = pair; }
 }
 function makeCore(env = { HOST_KEY: "k" }, storage) {
   const clock = { t: 1_000_000 };
@@ -204,6 +210,7 @@ function makeCore(env = { HOST_KEY: "k" }, storage) {
     setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
     socketPair: () => [{ client: true }, new FakeSocket()],
     upgradeResponse: () => new Response(null, { status: 200 }),
+    autoResponse: (request, response) => ({ request, response }),
   });
   const call = async (path, { method, body, headers = {}, raw } = {}) => {
     const init = { method: method || (body === undefined && raw === undefined ? "GET" : "POST"), headers };
@@ -481,6 +488,15 @@ test("live: broadcasts are limited to one per second, with one timer", async () 
   await vote(call, code(4)); // still inside the gap after the timed broadcast: a new timer
   assert.equal(timers.length, 2);
 });
+test("live: 'ping' is answered 'pong' by the runtime without waking the object, and by the object if it gets one", async () => {
+  const { core } = makeCore();
+  assert.deepEqual(core.ctx.autoResponse, { request: "ping", response: "pong" });
+  const ws = await connect(core);
+  await core.webSocketMessage(ws, "ping");
+  assert.equal(ws.sent.at(-1), "pong");
+  assert.equal(ws.sent.length, 2);
+  assert.equal(ws.closed, null);
+});
 test("live: a socket that throws does not stop the others", async () => {
   const { core, call } = makeCore();
   const bad = await connect(core);
@@ -565,6 +581,80 @@ test("CLIENT: store falls back to memory, peopleVoted words, api errors carry st
   globalThis.fetch = async () => { throw new TypeError("offline"); };
   try { await fns.api("/x"); assert.fail("should throw"); } catch (e) { assert.deepEqual(e, { status: 0, error: "network" }); }
   globalThis.fetch = real;
+});
+
+// A browser for live(): fake WebSocket, timers and clock.
+function liveHarness() {
+  const clock = { t: 0 };
+  let timers = [], nextId = 1;
+  const add = (fn, ms, every) => { const id = nextId++; timers.push({ id, fn, at: clock.t + ms, every }); return id; };
+  const drop = (id) => { timers = timers.filter((x) => x.id !== id); };
+  const advance = (ms) => {
+    const end = clock.t + ms;
+    for (;;) {
+      timers.sort((a, b) => a.at - b.at || a.id - b.id);
+      const t = timers[0];
+      if (!t || t.at > end) break;
+      clock.t = t.at;
+      if (t.every) t.at += t.every; else timers.shift();
+      t.fn();
+    }
+    clock.t = end;
+  };
+  const sockets = [];
+  class FakeWS {
+    constructor(url) { this.url = url; this.sent = []; this.readyState = 0; this.closed = false; sockets.push(this); }
+    send(m) { this.sent.push(m); }
+    close() { this.closed = true; this.readyState = 3; }
+    open() { this.readyState = 1; this.onopen(); }
+  }
+  const env = {
+    window: {}, document: {}, location: { protocol: "https:", host: "poll.test" }, WebSocket: FakeWS,
+    setTimeout: (fn, ms) => add(fn, ms), clearTimeout: drop, setInterval: (fn, ms) => add(fn, ms, ms), clearInterval: drop,
+    Date: { now: () => clock.t }, fetch: () => new Promise(() => {}),
+  };
+  const { live } = new Function(...Object.keys(env), CLIENT + "; return { live };")(...Object.values(env));
+  return { live, advance, sockets, clock };
+}
+test("CLIENT live: pings a quiet socket every 30 s and replaces one that stays silent for 45 s", () => {
+  const { live, advance, sockets } = liveHarness();
+  const statuses = [], states = [];
+  const h = live({ onState: (s) => states.push(s), onStatus: (s) => statuses.push(s) });
+  assert.equal(sockets.length, 1);
+  const ws = sockets[0];
+  ws.open();
+  assert.equal(statuses.at(-1), "live");
+  advance(29_999);
+  assert.deepEqual(ws.sent, [], "no ping before 30 s of quiet");
+  advance(1);
+  assert.deepEqual(ws.sent, ["ping"]);
+  ws.onmessage({ data: "pong" }); // t = 30 s
+  advance(15_000);
+  assert.deepEqual(ws.sent, ["ping"], "a pong counts as life");
+  ws.onmessage({ data: JSON.stringify({ type: "state", voters: 3 }) }); // t = 45 s: a broadcast counts too
+  assert.equal(states.at(-1).voters, 3);
+  advance(29_999);
+  assert.equal(ws.sent.length, 1);
+  advance(1); // t = 75 s: 30 s quiet, ping; nothing comes back
+  assert.deepEqual(ws.sent, ["ping", "ping"]);
+  advance(14_999);
+  assert.equal(ws.closed, false, "not yet: 44.999 s quiet");
+  advance(1); // t = 90 s: 45 s quiet -> half-open, replace it
+  assert.equal(ws.closed, true);
+  assert.equal(statuses.at(-1), "offline");
+  advance(1_000);
+  assert.equal(sockets.length, 2, "a new socket after the reconnect wait");
+  if (ws.onclose) ws.onclose(); // the old socket's late close event does not start a second reconnect
+  advance(5_000);
+  assert.equal(sockets.length, 2);
+  sockets[1].open();
+  assert.equal(statuses.at(-1), "live");
+  advance(30_000);
+  assert.deepEqual(sockets[1].sent, ["ping"]);
+  h.close();
+  advance(120_000);
+  assert.equal(sockets.length, 2, "close() stops the heartbeat and reconnects");
+  assert.deepEqual(sockets[1].sent, ["ping"]);
 });
 
 if (failed) console.log(failed + " failed");
