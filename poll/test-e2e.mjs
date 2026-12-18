@@ -204,6 +204,89 @@ section("vote", async (browser) => {
   await ctx.close();
 });
 
+let voterSeq = 0;
+// A ballot sent straight to the API, like another phone would. picks: number per category.
+async function castVote(picks) {
+  const code = ("T" + Date.now().toString(36) + (voterSeq++) + "A".repeat(22)).slice(0, 22);
+  const res = await fetch(base + "/api/vote", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ voter: code, own: null, picks }),
+  });
+  assert.ok(res.ok, "vote: " + res.status);
+}
+
+section("screen", async (browser) => {
+  const VIEW = { width: 1920, height: 1080 };
+  const names = Array.from({ length: 12 }, (_, i) => (i === 11 ? "<b>bold</b>" : ""));
+  const cols = (pg) => pg.locator(".col");
+  const overallFirst = (pg) => pg.locator(".col").first().locator(".r").first();
+
+  await resetContest({ names });
+  const ctx = await browser.newContext({ viewport: VIEW });
+  const pg = await ctx.newPage();
+  const errors = [];
+  pg.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  pg.on("dialog", (d) => { pg.dialogSeen = true; d.dismiss(); });
+  await pg.goto(base + "/screen");
+  await cols(pg).first().waitFor();
+  assert.equal(await cols(pg).count(), 4);
+  assert.equal(await cols(pg).first().locator(".ct").innerText(), "Overall");
+  await pg.getByText("Scan to vote").waitFor();
+  await pg.getByText("0 people voted").waitFor();
+
+  // Layout: golden split, QR square and large, row text at least 32 px.
+  const box = async (sel) => (await pg.locator(sel).first().boundingBox());
+  const left = await box(".results"), right = await box(".side");
+  assert.ok(Math.abs(left.width / right.width - 1.618) < 0.1, "golden split " + left.width / right.width);
+  const qr = await box(".side img");
+  assert.ok(Math.abs(qr.width - qr.height) < 2 && qr.width >= 400, "qr size " + qr.width);
+
+  // A vote from another phone shows within 2 s.
+  await castVote([12, 12, 4]);
+  await pg.getByText("1 person voted").waitFor({ timeout: 2000 });
+  const first = overallFirst(pg);
+  await first.getByText("#12").waitFor({ timeout: 2000 });
+  assert.ok((await first.innerText()).includes("<b>bold</b>"), "name shown literally");
+  assert.equal(await pg.locator(".col b").count(), 0, "no element made from a name");
+  const fs = await first.locator(".nm").evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+  assert.ok(fs >= 32, "row text " + fs);
+  assert.ok((await first.locator(".bar i").evaluate((e) => e.getBoundingClientRect().width)) > 0);
+
+  // Hidden results: no rows, message in every column; shown again: rows return.
+  await hostPost("results", { show: false });
+  await pg.getByText("Results hidden until the reveal").first().waitFor({ timeout: 2000 });
+  assert.equal(await pg.getByText("Results hidden until the reveal").count(), 4);
+  assert.equal(await pg.locator(".r").count(), 0);
+  assert.ok(await pg.getByText("1 person voted").isVisible(), "count stays live");
+  await hostPost("results", { show: true });
+  await overallFirst(pg).waitFor({ timeout: 2000 });
+  assert.equal(await pg.getByText("Results hidden until the reveal").count(), 0);
+
+  // Closed voting: message replaces Scan to vote, the QR code stays.
+  await hostPost("voting", { open: false });
+  await pg.getByText("Voting is closed").waitFor({ timeout: 2000 });
+  assert.equal(await pg.getByText("Scan to vote").count(), 0);
+  assert.ok((await pg.locator(".side img").evaluate((i) => i.naturalWidth)) > 0);
+  await hostPost("voting", { open: true });
+  await pg.getByText("Scan to vote").waitFor({ timeout: 2000 });
+
+  // Reconnect: drop the connection, vote meanwhile, come back: current count without a reload.
+  await pg.evaluate(() => { window.__marker = 1; });
+  await ctx.setOffline(true);
+  await pg.evaluate(() => { const s = window.pollLive && window.pollLive.socket(); if (s) s.close(); });
+  await pg.waitForTimeout(3000);
+  await castVote([5, 5, 5]);
+  await ctx.setOffline(false);
+  await pg.getByText("2 people voted").waitFor({ timeout: 12000 });
+  assert.equal(await pg.evaluate(() => window.__marker), 1, "page was not reloaded");
+
+  assert.ok(!pg.dialogSeen, "an alert fired");
+  assert.deepEqual(errors.filter((e) => !/Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(e)), []);
+  await ctx.close();
+});
+
 async function resetContestKeepVotes() {
   const res = await hostPost("settings", { title: "Best magazine", categories: ["Category 1", "Category 2", "Category 3"], magazines: 10, names: [], askOwn: true });
   assert.ok(res.ok);
