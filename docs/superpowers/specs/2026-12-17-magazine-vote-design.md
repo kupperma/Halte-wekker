@@ -164,7 +164,7 @@ Overall       Cover        Layout       Story      │          │
 - **Overall** is the first column and the focal point (rule 1, emphasis): its card sits on `accentSoft` with a heavier
   title; the three categories follow in the organiser's order on plain `surface` cards. Long names are cut with an
   ellipsis; the number is always shown in full.
-- Results hidden: each column, Overall included, shows "Results after voting closes" and the screen keeps the live count.
+- Results hidden: each column, Overall included, shows "Results hidden until the reveal" (the host can reveal before or after closing) and the screen keeps the live count.
 - Voting closed: "Voting is closed" replaces "Scan to vote"; the QR code stays (it shows people their votes).
 - Type sized for distance: the numbers and names at least 32 px on a 1080p screen.
 
