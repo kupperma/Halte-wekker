@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { ContestCore } from "./contest.js";
 import { DEFAULTS, LIMITS, cleanSettings, checkBallot, Tally, rankRows, columns, toCSV } from "./model.js";
 
 let failed = 0;
@@ -161,6 +162,232 @@ test("toCSV escapes names and neutralises formulas", () => {
     const s = { ...settings, names: [c + "x", "y"] };
     assert.ok(toCSV(columns(tallyOf([1]), s, { top: Infinity })).includes("'" + c + "x"));
   }
+});
+
+// ---- core
+class FakeStorage {
+  constructor() { this.map = new Map(); this.alarmAt = null; }
+  async get(k) { const v = this.map.get(k); return v === undefined ? undefined : structuredClone(v); }
+  async put(k, v) { this.map.set(k, structuredClone(v)); }
+  async delete(k) {
+    if (Array.isArray(k)) { let n = 0; for (const x of k) if (this.map.delete(x)) n++; return n; }
+    return this.map.delete(k);
+  }
+  async list({ prefix = "", start = "" } = {}) {
+    const keys = [...this.map.keys()].filter((k) => k.startsWith(prefix) && k >= start).sort();
+    return new Map(keys.map((k) => [k, structuredClone(this.map.get(k))]));
+  }
+  async getAlarm() { return this.alarmAt; }
+  async setAlarm(t) { this.alarmAt = t; }
+  async deleteAlarm() { this.alarmAt = null; }
+}
+class FakeCtx {
+  constructor(storage = new FakeStorage()) { this.storage = storage; }
+  blockConcurrencyWhile(fn) { return fn(); }
+}
+function makeCore(env = { HOST_KEY: "k" }, storage) {
+  const clock = { t: 1_000_000 };
+  const core = new ContestCore(new FakeCtx(storage), env, { now: () => clock.t, setTimer: () => 0 });
+  const call = async (path, { method, body, headers = {}, raw } = {}) => {
+    const init = { method: method || (body === undefined && raw === undefined ? "GET" : "POST"), headers };
+    if (body !== undefined || raw !== undefined) init.body = raw !== undefined ? raw : JSON.stringify(body);
+    return core.fetch(new Request("https://poll.test" + path, init));
+  };
+  const host = (path, body) => call(path, { body, headers: { Authorization: "Bearer k" } });
+  return { core, clock, call, host, storage: core.ctx.storage };
+}
+const code = (i) => String(i).padStart(22, "x");
+const vote = (call, v, picks = [1, 2, 3], headers = {}) => call("/api/vote", { body: { voter: v, own: null, picks }, headers });
+const totals = (state) => state.results.columns.slice(1).map((c) => c.rows.reduce((a, r) => a + r.votes, 0));
+
+test("core: fresh state is the defaults", async () => {
+  const { call } = makeCore();
+  const r = await call("/api/state");
+  assert.equal(r.headers.get("Cache-Control"), "no-store");
+  const s = await r.json();
+  assert.equal(s.type, "state");
+  assert.equal(s.title, DEFAULTS.title);
+  assert.deepEqual(s.categories, DEFAULTS.categories);
+  assert.equal(s.magazines, 37);
+  assert.equal(s.askOwn, true);
+  assert.equal(s.open, true);
+  assert.equal(s.showResults, true);
+  assert.equal(s.voters, 0);
+  assert.equal(s.results.columns.length, 4);
+  for (const c of s.results.columns) assert.deepEqual(c.rows, []);
+});
+test("core: a vote is stored and readable back", async () => {
+  const { call } = makeCore();
+  assert.deepEqual(await (await call("/api/ballot?voter=" + voter)).json(), { picks: null });
+  const r = await vote(call, voter, [5, 6, 7]);
+  assert.deepEqual(await r.json(), { ok: true, voters: 1 });
+  assert.deepEqual(await (await call("/api/ballot?voter=" + voter)).json(), { picks: [5, 6, 7] });
+  const s = await (await call("/api/state")).json();
+  assert.equal(s.voters, 1);
+  assert.equal(s.results.columns[0].rows[0].votes, 1);
+});
+test("core: a bad vote is a 400 with the reason", async () => {
+  const { call } = makeCore();
+  const r = await vote(call, voter, [1, 2, 99]);
+  assert.equal(r.status, 400);
+  assert.deepEqual(await r.json(), { error: "bad_pick" });
+  assert.equal((await call("/api/vote", { raw: "not json" })).status, 400);
+});
+test("core: a re-send replaces the ballot", async () => {
+  const { call } = makeCore();
+  await vote(call, voter, [1, 2, 3]);
+  const r = await vote(call, voter, [4, 5, 6]);
+  assert.equal((await r.json()).voters, 1);
+  const s = await (await call("/api/state")).json();
+  assert.equal(s.voters, 1);
+  assert.deepEqual(totals(s), [1, 1, 1]);
+  assert.deepEqual(s.results.columns[1].rows.map((x) => x.number), [4]);
+});
+test("core: two sends at once count once", async () => {
+  const { call } = makeCore();
+  const [a, b] = await Promise.all([vote(call, voter, [1, 2, 3]), vote(call, voter, [4, 5, 6])]);
+  assert.equal(a.status, 200);
+  assert.equal(b.status, 200);
+  const s = await (await call("/api/state")).json();
+  assert.equal(s.voters, 1);
+  assert.deepEqual(totals(s), [1, 1, 1]);
+});
+test("core: closed refuses votes, reopened accepts", async () => {
+  const { call, host } = makeCore();
+  assert.equal((await host("/api/host/voting", { open: false })).status, 200);
+  const r = await vote(call, voter);
+  assert.equal(r.status, 409);
+  assert.deepEqual(await r.json(), { error: "closed" });
+  await host("/api/host/voting", { open: true });
+  assert.equal((await vote(call, voter)).status, 200);
+});
+test("core: hidden results are absent publicly, present for the host", async () => {
+  const { call, host } = makeCore();
+  await vote(call, voter, [1, 2, 3]);
+  await host("/api/host/results", { show: false });
+  const text = await (await call("/api/state")).text();
+  assert.equal(JSON.parse(text).results, null);
+  assert.ok(!text.includes('"votes"'));
+  assert.ok(!text.includes('"rows"'));
+  const h = await (await call("/api/host/state", { headers: { Authorization: "Bearer k" } })).json();
+  assert.equal(h.host, true);
+  assert.equal(h.results.columns[0].rows.length, 37);
+});
+test("core: public results show the top 5, the host everything", async () => {
+  const { call, host } = makeCore();
+  for (let i = 1; i <= 7; i++) await vote(call, code(i), [i, i, i]);
+  const s = await (await call("/api/state")).json();
+  for (const c of s.results.columns) assert.equal(c.rows.length, 5);
+  const h = await (await call("/api/host/state", { headers: { Authorization: "Bearer k" } })).json();
+  for (const c of h.results.columns) assert.equal(c.rows.length, 37);
+});
+test("core: host routes need the key", async () => {
+  const { call } = makeCore();
+  assert.equal((await call("/api/host/state")).status, 401);
+  assert.equal((await call("/api/host/state", { headers: { Authorization: "Bearer nope" } })).status, 401);
+  assert.equal((await call("/api/host/state", { headers: { Authorization: "k" } })).status, 401);
+  assert.deepEqual(await (await call("/api/host/state")).json(), { error: "unauthorized" });
+  assert.equal((await call("/api/host/state", { headers: { Authorization: "Bearer k" } })).status, 200);
+  const none = makeCore({});
+  const r = await none.call("/api/host/state", { headers: { Authorization: "Bearer k" } });
+  assert.equal(r.status, 503);
+  assert.deepEqual(await r.json(), { error: "not_configured" });
+});
+test("core: host settings are validated and applied", async () => {
+  const { call, host } = makeCore();
+  const bad = await host("/api/host/settings", { ...DEFAULTS, categories: ["a", "b", "c", "d", "e", "f"] });
+  assert.equal(bad.status, 400);
+  assert.deepEqual(await bad.json(), { error: "bad_settings", field: "categories" });
+  const ok = await host("/api/host/settings", { ...DEFAULTS, title: "Mags", magazines: 5, names: "One\nTwo" });
+  const body = await ok.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.state.title, "Mags");
+  assert.equal(body.state.names[1], "Two");
+  assert.equal((await (await call("/api/state")).json()).magazines, 5);
+});
+test("core: settings changed after votes keep working", async () => {
+  const { call, host } = makeCore();
+  await vote(call, voter, [12, 3, 4]);
+  await host("/api/host/settings", { ...DEFAULTS, magazines: 10 });
+  const s = await (await call("/api/state")).json();
+  assert.equal(s.voters, 1);
+  assert.ok(!s.results.columns[1].rows.some((r) => r.number === 12));
+  assert.deepEqual((await (await call("/api/ballot?voter=" + voter)).json()).picks, [12, 3, 4]);
+  await host("/api/host/settings", { ...DEFAULTS, categories: ["Only"], magazines: 20 });
+  assert.equal((await (await call("/api/state")).json()).results.columns.length, 2);
+});
+test("core: flood guard limits new voter codes per address and hour", async () => {
+  const { call, clock } = makeCore();
+  const ip = { "CF-Connecting-IP": "1.2.3.4" };
+  for (let i = 0; i < 600; i++) assert.equal((await vote(call, code(i), [1, 2, 3], ip)).status, 200, "vote " + i);
+  const r = await vote(call, code(600), [1, 2, 3], ip);
+  assert.equal(r.status, 429);
+  assert.deepEqual(await r.json(), { error: "slow_down" });
+  assert.equal((await vote(call, code(5), [4, 5, 6], ip)).status, 200);
+  assert.equal((await vote(call, code(601), [1, 2, 3], { "CF-Connecting-IP": "5.6.7.8" })).status, 200);
+  clock.t += 3_600_000;
+  assert.equal((await vote(call, code(600), [1, 2, 3], ip)).status, 200);
+});
+test("core: a full house refuses new voters but not known ones", async () => {
+  const { core, call } = makeCore();
+  for (let i = 0; i < 5000; i++) core.ballots.set(code(i), { picks: [1, 2, 3], at: 1 });
+  const r = await vote(call, code(9999));
+  assert.equal(r.status, 409);
+  assert.deepEqual(await r.json(), { error: "full" });
+  assert.equal((await vote(call, code(3), [4, 5, 6])).status, 200);
+});
+test("core: oversized bodies are 413", async () => {
+  const { call, host } = makeCore();
+  const big = JSON.stringify({ voter, own: null, picks: [1, 2, 3], pad: "x".repeat(2049) });
+  assert.equal((await call("/api/vote", { raw: big })).status, 413);
+  const huge = await host("/api/host/settings", { ...DEFAULTS, title: "x".repeat(16384) });
+  assert.equal(huge.status, 413);
+});
+test("core: CSV export", async () => {
+  const { call, host } = makeCore();
+  await vote(call, voter, [1, 2, 3]);
+  const r = await call("/api/host/export.csv", { headers: { Authorization: "Bearer k" } });
+  assert.equal(r.headers.get("Content-Type"), "text/csv; charset=utf-8");
+  assert.equal(r.headers.get("Content-Disposition"), 'attachment; filename="magazine-vote-results.csv"');
+  const text = await r.text();
+  assert.ok(text.startsWith("category,rank,number,name,votes\r\n"));
+  assert.ok(text.includes("Category 1,1,1,,1"));
+  assert.equal((await call("/api/host/export.csv")).status, 401);
+});
+test("core: clear needs CLEAR and empties the ballots", async () => {
+  const { call, host, storage, core } = makeCore();
+  await vote(call, voter);
+  assert.equal((await host("/api/host/clear", {})).status, 400);
+  assert.equal((await host("/api/host/clear", { confirm: "clear" })).status, 400);
+  assert.equal((await call("/api/state").then((r) => r.json())).voters, 1);
+  assert.equal((await host("/api/host/clear", { confirm: "CLEAR" })).status, 200);
+  assert.equal((await (await call("/api/state")).json()).voters, 0);
+  assert.ok(![...storage.map.keys()].some((k) => k.startsWith("b:")));
+  assert.equal(await storage.getAlarm(), null);
+  assert.deepEqual(totals(await (await call("/api/host/state", { headers: { Authorization: "Bearer k" } })).json()), [0, 0, 0]);
+});
+test("core: the alarm clears ballots after 60 days and keeps settings", async () => {
+  const { core, call, host, clock, storage } = makeCore();
+  await host("/api/host/settings", { ...DEFAULTS, title: "Kept" });
+  await vote(call, voter);
+  assert.equal(await storage.getAlarm(), clock.t + 5_184_000_000);
+  await core.alarm();
+  const s = await (await call("/api/state")).json();
+  assert.equal(s.voters, 0);
+  assert.equal(s.title, "Kept");
+  assert.ok(![...storage.map.keys()].some((k) => k.startsWith("b:")));
+});
+test("core: a rebuilt core reloads settings and tallies", async () => {
+  const a = makeCore();
+  await a.host("/api/host/settings", { ...DEFAULTS, title: "Again" });
+  await vote(a.call, voter, [1, 2, 3]);
+  await vote(a.call, code(2), [1, 5, 6]);
+  const b = makeCore({ HOST_KEY: "k" }, a.storage);
+  const s = await (await b.call("/api/state")).json();
+  assert.equal(s.title, "Again");
+  assert.equal(s.voters, 2);
+  assert.equal(s.results.columns[0].rows[0].votes, 2);
+  assert.deepEqual((await (await b.call("/api/ballot?voter=" + voter)).json()).picks, [1, 2, 3]);
 });
 
 if (failed) console.log(failed + " failed");
