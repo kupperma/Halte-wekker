@@ -10,4 +10,21 @@ enum ReplanModes {
         if isBus { return ["BUS"] }
         return german ? ["RAIL", "TRAM,FERRY"] : ["RAIL"]
     }
+
+    /// The next ask goes out only when the last one found nothing and did not fail (`Transit.planChecked`): a failed ask
+    /// (no signal underground) is no sign of a tram leg, and a tram's answer could stand in for the U-Bahn's.
+    static func askNext(found: Int, failed: Bool) -> Bool { found == 0 && !failed }
+
+    /// Whether the re-plan takes this answer (its rides' lines, `lines`, and when it gets to the leg's stop, `arrival`)
+    /// for a leg planned with `plannedLine` (arriving `plannedArrival`). The first ask's answers (`ask` 0: "RAIL" or "BUS"):
+    /// all, as before. The tram ask's: only one ride of the planned line, so never a tram for a U-Bahn or S-Bahn leg, nor
+    /// for a leg with no planned line; and for the leg you're on (`current`, whose arrival sets the backup and the ring by
+    /// time) not one that gets there later than the planned ride (a later tram of that line): then the planned time stays.
+    static func takes(ask: Int, plannedLine: String?, lines: [String], arrival: Date, plannedArrival: Date?, current: Bool) -> Bool {
+        if ask == 0 { return true }
+        let p: String = (plannedLine ?? "").trimmingCharacters(in: .whitespaces)
+        guard !p.isEmpty, lines.count == 1, lines[0].trimmingCharacters(in: .whitespaces) == p else { return false }
+        if current, let pa = plannedArrival, arrival > pa { return false }
+        return true
+    }
 }

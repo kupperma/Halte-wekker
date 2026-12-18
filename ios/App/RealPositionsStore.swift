@@ -213,21 +213,22 @@ final class RealPositionsStore: ObservableObject {
     /// for it (its trip, which the app keeps; 4 at most a look, and only once NS's positions are in).
     /// `hold`: keep the positions coming for the next minute and a quarter (not for a confirmed ride's own look: 0.20.7).
     /// (0.57.0) `skip`: OVapi's and NS's downloads would be for nothing (`LiveNeed.skipFeeds`, the caller knows what it
-    /// looks at): no hold on the feeds and no train numbers asked; the fixes already in are still given. `here`: where
-    /// you are; in Germany no train number is asked (`LiveNeed.nsEligible`).
-    func forMatcher(_ tracks: [VehicleTrack], hold: Bool = true, skip: Bool = false, here: GeoPoint? = nil, now: Date = Date()) async -> [VehicleTrack] {
+    /// looks at): no hold on the feeds and no train numbers asked; the fixes already in are still given. A train's number
+    /// is kept only when NS's positions may be put on it by its own first and last stop (`LiveNeed.nsEligible`, as `learn`):
+    /// an S-Bahn in Berlin never, a train from Berlin to Amsterdam as before.
+    func forMatcher(_ tracks: [VehicleTrack], hold: Bool = true, skip: Bool = false, now: Date = Date()) async -> [VehicleTrack] {
         guard Self.enabled else { return tracks }
         let anyTrain = tracks.contains(where: \.isTrain)
         if hold, !skip { matcherLooks(trains: anyTrain, now: now) }
-        let hereStops: [LiveNeed.Stop] = here.map { [LiveNeed.at(lat: $0.lat, lon: $0.lon)] } ?? []
         if anyTrain, !skip, !trainFixes.isEmpty {
             let ask = Array(tracks.filter { t in
-                t.isTrain && LiveNeed.nsEligible(t.tripId, stops: hereStops) && numbers[t.tripId] == nil && (noNumber[t.tripId].map { now.timeIntervalSince($0) > 600 } ?? true)
+                t.isTrain && !Country.belgianTrip(t.tripId) && numbers[t.tripId] == nil && (noNumber[t.tripId].map { now.timeIntervalSince($0) > 600 } ?? true)
             }.map(\.tripId).prefix(4))
             if !ask.isEmpty {
                 let jobs: [@Sendable () async -> Int?] = ask.map { id in
                     { @Sendable in
                         guard let t = await Transit.liveTrip(id), RealPositions.isRail(mode: t.mode) else { return nil }
+                        guard LiveNeed.nsEligible(id, stops: t.endStops) else { return nil }     // (0.57.0) a German train
                         return RealPositions.trainNumber(t.num)
                     }
                 }

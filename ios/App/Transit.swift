@@ -360,7 +360,9 @@ enum Transit {
     /// the search better than any stop ("KW1C Veghel").
     static func findStopsAndPlaces(_ q: String, near: CLLocationCoordinate2D? = nil) async -> [StopHit] {
         let c: CLLocationCoordinate2D = near ?? HereNow.bias(home: Place.home.coordinate)    // (0.57.0: you, in Germany)
-        async let stopsAsk: [StopHit] = findStops(q, near: c)
+        // (0.57.0) stops by their own bias as before (Home; you only while plainly in Germany), never by `near`: a search
+        // near you in the Netherlands keeps Home's stop order
+        async let stopsAsk: [StopHit] = findStops(q)
         async let placesAsk: [PlaceSearchCore.Candidate] = searchPlaces(q, near: c, apple: true)
         let stops: [StopHit] = await stopsAsk
         let found: [PlaceSearchCore.Candidate] = await placesAsk

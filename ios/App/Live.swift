@@ -287,7 +287,7 @@ final class LiveStore: ObservableObject {
             else if let p = s.path.last { st.append(LiveNeed.at(lat: p.latitude, lon: p.longitude)) }
             return LiveNeed.Trip(tripId: s.tripId, stops: st)
         }
-        let tracks = await RealPositionsStore.shared.forMatcher(plain, skip: LiveNeed.skipFeeds(place: you, trips: segTrips), here: you)
+        let tracks = await RealPositionsStore.shared.forMatcher(plain, skip: LiveNeed.skipFeeds(place: you, trips: segTrips))
         BatteryLog.shared.check()
         let history = read()                // (read once the vehicles near you are in)
         let judged: [Judgement]
@@ -575,9 +575,11 @@ final class LiveStore: ObservableObject {
         // leg, each shown as soon as it's in (stopped when you've switched to somewhere else before your trip is in)
         async let boards: Void = loadNearIfAny(from)
         async let panels: Void = loadPanelsIfDue(dir, key: key, force: force)
-        // (Berlin, 0.57.0, B12) in Germany: no automatic plan home or to school (a 7 h plan every minute or two, and a
-        // look for the ride you're on to there): the card's empty state; Plan by hand works, and so does a place you picked
-        let inGermany: Bool = custom == nil && Country.awayInGermany(lastSeen.map { GeoPoint(lat: $0.coordinate.latitude, lon: $0.coordinate.longitude) })
+        // (Berlin, 0.57.0, B12) far away in Germany (more than 400 km from home or school, `Country.farInGermany`): no
+        // automatic plan there (a 7 h plan every minute or two, and a look for the ride you're on to there): the card's
+        // empty state; Plan by hand works, and so does a place you picked. Köln, Düsseldorf, Münster, Frankfurt: as before
+        let inGermany: Bool = custom == nil && Country.farInGermany(lastSeen.map { GeoPoint(lat: $0.coordinate.latitude, lon: $0.coordinate.longitude) },
+                                                                    target: destination(dir).point)
         let trips: [DoorTrip]
         if inGermany { onBoard = nil; onTheMove = false; trips = [] }
         else if let f = from {

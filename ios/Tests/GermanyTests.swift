@@ -229,26 +229,26 @@ final class GermanyTests: XCTestCase {
 
     private let t0 = Date(timeIntervalSince1970: 1_000_000)
 
-    private func ring(german: Bool = true, sleeping: Bool = true, quiet: Bool = false, hasLeg: Bool = true, hold: Bool = false,
-                      on: Bool = true, arrival: Double? = 1500, planned: Double? = nil, plannedDep: Double? = nil,
-                      train: Bool = true, wake: Double = 5000, now: Double = 60) -> Date? {
-        RingRule.beforeStop(german: german, sleeping: sleeping, quietLeg: quiet, hasLeg: hasLeg, backupHold: hold, on: on,
+    private func ring(german: Bool = true, sleeping: Bool = true, awake: Bool = false, quiet: Bool = false, hasLeg: Bool = true,
+                      hold: Bool = false, on: Bool = true, arrival: Double? = 1500, planned: Double? = nil, plannedDep: Double? = nil,
+                      train: Bool = true, wake: Double = 5000, now: Double = 60, armed: Double? = nil) -> Date? {
+        RingRule.beforeStop(german: german, sleeping: sleeping, awake: awake, quietLeg: quiet, hasLeg: hasLeg, backupHold: hold, on: on,
                             arrival: arrival.map { t0.addingTimeInterval($0) }, planned: planned.map { t0.addingTimeInterval($0) },
                             plannedDeparture: plannedDep.map { t0.addingTimeInterval($0) }, legStart: t0,
-                            isTrain: train, wakeMetres: wake, now: t0.addingTimeInterval(now))
+                            isTrain: train, wakeMetres: wake, now: t0.addingTimeInterval(now), armed: armed.map { t0.addingTimeInterval($0) })
     }
 
     func test_beforeStopArming() {
-        // a short German U-Bahn leg (Alexanderplatz to Kottbusser Tor, about 2.5 km, 5 km wake distance, no fixes): armed,
-        // 200 s before the arrival
+        // a German leg asleep (a long one, or a short one before any fix: no wake rule has fired yet): armed, 200 s before
+        // the arrival with the 5 km train wake distance (a bus with 2 km at 10 m/s: 200 s too)
         XCTAssertEqual(ring(), t0.addingTimeInterval(1300))
         XCTAssertEqual(ring(train: false, wake: 2000), t0.addingTimeInterval(1300))
         // a Dutch or Belgian stop: never
         XCTAssertNil(ring(german: false))
-        // the backup off, a quiet leg, not asleep, no leg, a leg beginning: none
+        // the backup off, not asleep (awake after a ring), no leg, a leg beginning: none
         XCTAssertNil(ring(on: false))
-        XCTAssertNil(ring(quiet: true))
         XCTAssertNil(ring(sleeping: false))
+        XCTAssertNil(ring(sleeping: false, awake: true))
         XCTAssertNil(ring(hasLeg: false))
         XCTAssertNil(ring(hold: true))
         // the backup's own arrival first; the planned ride's only with none, and only when it leaves within 40 min
@@ -262,6 +262,57 @@ final class GermanyTests: XCTestCase {
         // not within 30 s of now
         XCTAssertEqual(ring(now: 1269), t0.addingTimeInterval(1300))
         XCTAssertNil(ring(now: 1270))
+    }
+
+    /// A short German U-Bahn leg (Alexanderplatz to Kottbusser Tor, about 2.5 km, 5 km wake distance) goes quiet at once:
+    /// started with a fix inside its wake distance, on its first fix there, after a hand pick there, or 60 s into dead
+    /// reckoning (phase awake, a quiet leg). The ring by time stays armed then, for a German stop only.
+    func test_beforeStopOnAQuietLeg() {
+        XCTAssertEqual(ring(sleeping: false, awake: true, quiet: true), t0.addingTimeInterval(1300))
+        XCTAssertEqual(ring(sleeping: false, awake: true, quiet: true, train: false, wake: 2000), t0.addingTimeInterval(1300))
+        // Dutch and Belgian quiet legs: none, as before
+        XCTAssertNil(ring(german: false, sleeping: false, awake: true, quiet: true))
+        // the other gates as on a sleeping leg
+        XCTAssertNil(ring(sleeping: false, awake: true, quiet: true, on: false))
+        XCTAssertNil(ring(sleeping: false, awake: true, quiet: true, hold: true))
+        XCTAssertNil(ring(sleeping: false, awake: true, quiet: true, hasLeg: false))
+        // ringing or done (neither asleep nor awake): none
+        XCTAssertNil(ring(sleeping: false, awake: false, quiet: true))
+    }
+
+    /// Once armed, its last 30 s don't drop it: the same arrival refreshed keeps it, one moved a little keeps it moved, one
+    /// moved earlier past now rings at once. Only a gate going off, or no arrival at all, drops it.
+    func test_beforeStopKeptOnceArmed() {
+        // armed for 1300; 20 s before, the live time refreshed unchanged or 5 s later
+        XCTAssertEqual(ring(now: 1280, armed: 1300), t0.addingTimeInterval(1300))
+        XCTAssertEqual(ring(arrival: 1505, now: 1280, armed: 1300), t0.addingTimeInterval(1305))
+        // 40 s before, the arrival 30 s earlier: at its own (earlier) time, in 10 s
+        XCTAssertEqual(ring(arrival: 1470, now: 1260, armed: 1300), t0.addingTimeInterval(1270))
+        // 60 s before, the arrival 2 minutes earlier: its time gone, so now
+        XCTAssertEqual(ring(arrival: 1380, now: 1240, armed: 1300), t0.addingTimeInterval(1241))
+        // its own time reached: never in the past
+        XCTAssertEqual(ring(now: 1300, armed: 1300), t0.addingTimeInterval(1301))
+        // a later arrival moves it later, as when arming
+        XCTAssertEqual(ring(arrival: 1800, now: 1280, armed: 1300), t0.addingTimeInterval(1600))
+        // not armed: the 30 s rule as before
+        XCTAssertNil(ring(now: 1280))
+        // gates off or no arrival: dropped, armed or not
+        XCTAssertNil(ring(on: false, now: 1280, armed: 1300))
+        XCTAssertNil(ring(german: false, now: 1280, armed: 1300))
+        XCTAssertNil(ring(sleeping: false, now: 1280, armed: 1300))
+        XCTAssertNil(ring(hold: true, now: 1280, armed: 1300))
+        XCTAssertNil(ring(arrival: nil, now: 1280, armed: 1300))
+        // armed on a quiet leg: kept the same way
+        XCTAssertEqual(ring(sleeping: false, awake: true, quiet: true, now: 1280, armed: 1300), t0.addingTimeInterval(1300))
+    }
+
+    /// docs/germany-vectors.json `quietRing` (Android `QuietRing.armed`): asleep, or quiet with a German stop.
+    func test_quietRing() throws {
+        for c in try cases("quietRing") {
+            let phase: String = s(c, "phase")
+            XCTAssertEqual(RingRule.quietRing(sleeping: phase == "sleeping", awake: phase == "awake", quiet: b(c, "quiet") ?? false,
+                                              german: b(c, "german") ?? false), b(c, "want"), s(c, "why"))
+        }
     }
 
     /// For the same arrival the time ring is always before the backup 3 minutes after it: 180 + max(120, m/v) s.
@@ -320,6 +371,32 @@ final class GermanyTests: XCTestCase {
         XCTAssertEqual(ReplanModes.asks(isBus: false, german: false).first, "RAIL")
     }
 
+    /// The tram ask goes out only after an ask that found nothing and did not fail (no signal underground is no tram
+    /// leg), and takes only one ride of the planned line, for the leg you're on no later than planned.
+    func test_replanTramAnswers() {
+        XCTAssertTrue(ReplanModes.askNext(found: 0, failed: false))
+        XCTAssertFalse(ReplanModes.askNext(found: 0, failed: true))
+        XCTAssertFalse(ReplanModes.askNext(found: 2, failed: false))
+        let planned = t0.addingTimeInterval(1500)
+        // the first ask ("RAIL", "BUS"): every answer, as before, whatever its line or time
+        XCTAssertTrue(ReplanModes.takes(ask: 0, plannedLine: "U8", lines: ["U2", "S8"], arrival: planned.addingTimeInterval(600), plannedArrival: planned, current: true))
+        XCTAssertTrue(ReplanModes.takes(ask: 0, plannedLine: nil, lines: ["M10"], arrival: planned, plannedArrival: nil, current: false))
+        // the tram ask: the M10 leg takes the M10, on time or early
+        XCTAssertTrue(ReplanModes.takes(ask: 1, plannedLine: "M10", lines: ["M10"], arrival: planned, plannedArrival: planned, current: true))
+        XCTAssertTrue(ReplanModes.takes(ask: 1, plannedLine: "M10", lines: ["M10"], arrival: planned.addingTimeInterval(-60), plannedArrival: planned, current: true))
+        XCTAssertTrue(ReplanModes.takes(ask: 1, plannedLine: "M10", lines: ["M10"], arrival: planned, plannedArrival: nil, current: true))
+        // a later one of that line on the leg you're on: no (the planned time stays for the backup and the ring by time)
+        XCTAssertFalse(ReplanModes.takes(ask: 1, plannedLine: "M10", lines: ["M10"], arrival: planned.addingTimeInterval(1), plannedArrival: planned, current: true))
+        // a later leg's next ride: later is fine (it is the next tram, shown, no alarm input)
+        XCTAssertTrue(ReplanModes.takes(ask: 1, plannedLine: "M10", lines: ["M10"], arrival: planned.addingTimeInterval(600), plannedArrival: planned, current: false))
+        // never a tram for a U-Bahn or S-Bahn leg, nor two rides, nor with no planned line
+        XCTAssertFalse(ReplanModes.takes(ask: 1, plannedLine: "U2", lines: ["M2"], arrival: planned, plannedArrival: planned, current: true))
+        XCTAssertFalse(ReplanModes.takes(ask: 1, plannedLine: "U2", lines: ["M2"], arrival: planned, plannedArrival: planned, current: false))
+        XCTAssertFalse(ReplanModes.takes(ask: 1, plannedLine: "M10", lines: ["M10", "M2"], arrival: planned, plannedArrival: planned, current: true))
+        XCTAssertFalse(ReplanModes.takes(ask: 1, plannedLine: nil, lines: ["M10"], arrival: planned, plannedArrival: nil, current: false))
+        XCTAssertFalse(ReplanModes.takes(ask: 1, plannedLine: " ", lines: [" "], arrival: planned, plannedArrival: nil, current: false))
+    }
+
     // MARK: B7 search's bias (iOS only)
 
     func test_searchBias() {
@@ -349,6 +426,33 @@ final class GermanyTests: XCTestCase {
         XCTAssertFalse(Country.awayInGermany(GeoPoint(lat: 52.0894, lon: 5.1101)))        // Utrecht Centraal
         XCTAssertFalse(Country.awayInGermany(GeoPoint(lat: 50.8454, lon: 4.3571)))        // Brussel-Centraal
         XCTAssertFalse(Country.awayInGermany(GeoPoint(lat: 53.1844, lon: 7.19937)))       // Bad Nieuweschans
+    }
+
+    /// docs/germany-vectors.json `farInGermany` (Android `Country.farInGermany`): only far away in Germany (over 400 km
+    /// from home or school) does the home card stop planning by itself; Köln, Münster, Frankfurt: as before.
+    func test_farInGermany() throws {
+        func point(_ o: Any?) -> GeoPoint? {
+            guard let m = o as? [String: Any], let la = (m["lat"] as? NSNumber)?.doubleValue, let lo = (m["lon"] as? NSNumber)?.doubleValue else { return nil }
+            return GeoPoint(lat: la, lon: lo)
+        }
+        for c in try cases("farInGermany") {
+            XCTAssertEqual(Country.farInGermany(point(c["here"]), target: point(c["target"])), b(c, "want"), s(c, "why"))
+        }
+    }
+
+    /// docs/germany-vectors.json `choiceKey` (Android `StopRail.choiceKey`), and the setup's stop choices with it: a
+    /// Berlin station's VBB and DELFI copies are one choice, asked by a real id; Dutch choices as before.
+    func test_choiceKey() throws {
+        for c in try cases("choiceKey") {
+            XCTAssertEqual(StopRail.choiceKey(parentId: c["parentId"] as? String, name: s(c, "name")), c["want"] as? String, s(c, "why"))
+        }
+        let raw = [SetupStopRaw(id: "de-VBB_de:11000:900100003:2:53", name: "S+U Alexanderplatz Bhf (Berlin)", parentId: "de-VBB_de:11000:900100003", metres: 120, rail: true),
+                   SetupStopRaw(id: "de-DELFI_de:11000:900100003:1:50", name: "S+U Alexanderplatz Bhf (Berlin)", parentId: "de-DELFI_de:11000:900100003", metres: 90, rail: true),
+                   SetupStopRaw(id: "p2", name: "Veghel, Busstation", parentId: "area", metres: 300, rail: false),
+                   SetupStopRaw(id: "p1", name: "Veghel, Busstation", parentId: "area", metres: 250, rail: false)]
+        let got = SetupLogic.stopChoices(raw)
+        XCTAssertEqual(got.map(\.id), ["de-DELFI_de:11000:900100003", "area"])
+        XCTAssertEqual(got.map(\.metres), [90, 250])
     }
 
     func test_fold() throws {

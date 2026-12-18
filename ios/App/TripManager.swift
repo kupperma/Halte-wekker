@@ -462,7 +462,11 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     /// (travel S3b, change-22, logs-11) The ride a Switch or Faster took for a leg (its index, the trip id): boarding
     /// it is "took another", never counted as a change made or missed (`noteBoarding`).
     private var changeSwitched: (leg: Int, key: String)?
-    private var quietLeg = false                          // awake without the alarm (short, or started inside its wake)
+    private var quietLeg = false {                        // awake without the alarm (short, or started inside its wake)
+        // (0.57.0) to a German stop the ring by time stays on a quiet leg (`RingRule.quietRing`); set before the phase
+        // goes awake, so it is kept, not dropped and armed again. Dutch and Belgian stops: nothing to do here
+        didSet { if quietLeg != oldValue { syncBeforeStop() } }
+    }
     private var ringInUse = false                         // (0.42.9) the ring now is the one chime while you used the phone
     /// (0.42.9) Where the vehicle you're on really goes (its last stop, else the planned headsign): the ride's headline.
     @Published private(set) var headsign = ""
@@ -825,7 +829,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             rideLog(MyStop.logLine(stop: end.name, at: GeoPoint(end.coordinate), places: [(name: "School", point: Place.school.point), (name: "Home", point: Place.home.point)]))
         }
         if !demo, RideGuards.wakeAtStart(targetMetres: legStartMetres, wakeMetres: wakeKm * 1000) == .awakeSilently {
-            phase = .awake; forceArrival = true; quietLeg = true
+            quietLeg = true; phase = .awake; forceArrival = true      // (0.57.0: quiet first, `RingRule.quietRing`)
             rideLog(FieldFormat.rideWake(startedMetres: legStartMetres))
         }
         // (travel S2b) a leg begun on a vehicle took it from the start gate (Go's and the region's looks, a start by hand,
@@ -1874,7 +1878,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             switch ShortLeg.onFire(legAge: age, short: short) {
             case .quiet:
                 // (a short leg: no alarm at the start, a quiet word a stop before, the announcement at the stop)
-                phase = .awake; forceArrival = true; quietLeg = true
+                quietLeg = true; phase = .awake; forceArrival = true  // (0.57.0: quiet first, `RingRule.quietRing`)
                 if short { rideLog(FieldFormat.rideShort(spanMetres: legSpan, wakeMetres: wakeKm * 1000, after: age)) }
                 else { rideLog(FieldFormat.rideWake(startedMetres: d, after: age)) }
             case .wait:
@@ -2272,7 +2276,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         // the trip's end and the demo set it off; a trip's start and each next leg on again)
         let hadBefore: Bool = beforeStopAt != nil
         beforeStopTask?.cancel(); beforeStopTask = nil; beforeStopAt = nil
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.beforeStopId])
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [TripManager.beforeStopId])
         beforeStopOn = RingRule.backup(stored: minutes) != .off
         syncBeforeStop()
         if hadBefore, beforeStopAt == nil { rideLog("ring · by time before the stop: dropped") }
@@ -2351,6 +2355,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             let id: String = vehicle?.tripId ?? plannedRide(index)?.tripId ?? ""
             trips.append(LiveNeed.Trip(tripId: id, stops: [l.from.liveStop, l.to.liveStop]))
         }
+        // at a change the next leg's ride is looked for too: a German change onto a train to the Netherlands keeps the feeds
+        if phase == .transfer, let n = legs[safe: index + 1] {
+            trips.append(LiveNeed.Trip(tripId: plannedRide(index + 1)?.tripId ?? "", stops: [n.from.liveStop, n.to.liveStop]))
+        }
         return LiveNeed.skipFeeds(place: feedsHere, trips: trips)
     }
 
@@ -2368,14 +2376,15 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private func syncBeforeStop() {
         let l: Leg? = leg
         let p: PlannedRide? = plannedRide(index)
-        let to: Date? = RingRule.beforeStop(german: l?.to.inGermany ?? false, sleeping: phase == .sleeping, quietLeg: quietLeg,
-                                            hasLeg: l != nil, backupHold: backupHold, on: beforeStopOn,
+        let to: Date? = RingRule.beforeStop(german: l?.to.inGermany ?? false, sleeping: phase == .sleeping, awake: phase == .awake,
+                                            quietLeg: quietLeg, hasLeg: l != nil, backupHold: backupHold, on: beforeStopOn,
                                             arrival: rideEta ?? legTo ?? legArrival, planned: p?.arrival, plannedDeparture: p?.departure,
-                                            legStart: legStart, isTrain: l?.mode != .bus, wakeMetres: wakeKm * 1000, now: Date())
+                                            legStart: legStart, isTrain: l?.mode != .bus, wakeMetres: wakeKm * 1000, now: Date(),
+                                            armed: beforeStopAt)
         guard RingRule.backupMoves(was: beforeStopAt, to: to) || (to != nil && beforeStopSoundSet != backupSoundNow) else { return }
         let was: Date? = beforeStopAt
         beforeStopTask?.cancel(); beforeStopTask = nil; beforeStopAt = nil
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.beforeStopId])
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [TripManager.beforeStopId])
         guard let to else {
             if was != nil { rideLog("ring · by time before the stop: dropped") }
             return
@@ -2391,10 +2400,20 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let wait: TimeInterval = max(1, at.timeIntervalSinceNow)
         beforeStopTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
-            // as the backup's own timer: only while this leg's wake-up is armed
-            guard let self, !Task.isCancelled, self.phase == .sleeping else { return }
+            // as the backup's own timer: only while this leg's wake-up is armed, or (0.57.0) on a quiet leg to a German stop
+            guard let self, !Task.isCancelled else { return }
+            let quiet: Bool = self.phase == .awake && self.quietLeg
+            guard RingRule.quietRing(sleeping: self.phase == .sleeping, awake: self.phase == .awake, quiet: self.quietLeg,
+                                     german: self.leg?.to.inGermany ?? false) else { return }
             self.beforeStopAt = nil
-            self.rideLog("ring · by time before the stop: rings")
+            // its notification goes now, whichever way the ring goes (a stop you acknowledged rings nothing)
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [TripManager.beforeStopId])
+            if quiet {
+                // a quiet leg rings as a sleeping one: from now on a leg that rang, no quiet word after it
+                self.readyTold = true
+                self.quietLeg = false
+            }
+            self.rideLog("ring · by time before the stop: rings\(quiet ? ", a quiet leg" : "")")
             self.ring(approach: true, why: "before the stop by time", learn: false)
         }
         // A notification as well, in case iOS stops the app (a little after the ring in the app, which takes it back); as
@@ -2920,7 +2939,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let pre = CandidatePrefilter.filter(tracks, you: youNow, planned: planned) { Self.prefilterCandidate($0, now: Date()) }
         tracks = pre.kept
         // each one with its own fresh GPS fix, when the open data has one
-        if gpsLook { tracks = await RealPositionsStore.shared.forMatcher(tracks, skip: feedsSkip, here: feedsHere) }
+        if gpsLook { tracks = await RealPositionsStore.shared.forMatcher(tracks, skip: feedsSkip) }
         let post = CandidatePrefilter.filter(tracks, you: youNow, planned: planned) { Self.prefilterCandidate($0, now: Date()) }
         tracks = post.kept
         notePrefilter(place, dropped: pre.dropped + post.dropped, of: asked)
@@ -3035,7 +3054,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         var nearBy: [String: Double] = [:]
         for t in tracks { nearBy[t.tripId] = near(t) }
         tracks.sort { (nearBy[$0.tripId] ?? .infinity) < (nearBy[$1.tripId] ?? .infinity) }
-        tracks = await store.forMatcher(tracks, skip: skip, here: feedsHere, now: Date())
+        tracks = await store.forMatcher(tracks, skip: skip, now: Date())
         var ns: [MovingWith.Vehicle] = [], ov: [MovingWith.Vehicle] = []
         var nsNone: Int = 0, ovNone: Int = 0
         for t in tracks {
@@ -3797,7 +3816,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 tracks.append(k)
             }
         }
-        tracks = await RealPositionsStore.shared.forMatcher(tracks, skip: feedsSkip, here: feedsHere)
+        tracks = await RealPositionsStore.shared.forMatcher(tracks, skip: feedsSkip)
         let judged = VehicleMatch.judgeAll(recentFixes, tracks, strictTimes: false)
         let here2 = lastFix ?? here
         var rows = RidePick.gather(here: GeoPoint(here2.coordinate), now: Date(), tracks: tracks, judged: judged,
@@ -3922,7 +3941,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 let d = f.distance(from: CLLocation(latitude: l.to.coordinate.latitude, longitude: l.to.coordinate.longitude))
                 legStartMetres = d
                 if RideGuards.wakeAtStart(targetMetres: d, wakeMetres: wakeKm * 1000) == .awakeSilently {
-                    phase = .awake; forceArrival = true; quietLeg = true
+                    quietLeg = true; phase = .awake; forceArrival = true      // (0.57.0: quiet first, `RingRule.quietRing`)
                     rideLog(FieldFormat.rideWake(startedMetres: d))
                 }
             }
@@ -3986,7 +4005,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             // (only looking, on its road: the positions at most every 2 minutes, no hold on the feed: 0.20.7)
             let skip: Bool = feedsSkip                    // (0.57.0) none in Germany
             if !skip { await RealPositionsStore.shared.refresh(trains: v.isTrain, ifOlderThan: FeedPolicy.confirmedEvery) }
-            let tracks = await RealPositionsStore.shared.forMatcher([plain], hold: false, skip: skip, here: feedsHere)
+            let tracks = await RealPositionsStore.shared.forMatcher([plain], hold: false, skip: skip)
             judged = VehicleMatch.judgeAll(recentFixes, tracks, strictTimes: false)
             BatteryLog.shared.check()
         }
@@ -4401,7 +4420,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             if DeadReckon.mayRing(fire, deadReckoned: true), let fire {
                 if legIsShort {
                     // (0.42.3) a short leg doesn't ring: awake, the quiet word and the announcement (`ShortLeg`)
-                    phase = .awake; forceArrival = true; quietLeg = true
+                    quietLeg = true; phase = .awake; forceArrival = true      // (0.57.0: quiet first, `RingRule.quietRing`)
                     rideLog(FieldFormat.rideShort(spanMetres: legSpan, wakeMetres: wakeKm * 1000))
                     pushActivity(force: true)
                     return
@@ -5079,7 +5098,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         guard vehicle == v, cands.isEmpty else { return }
         let plain = VehicleTrack(tripId: v.tripId, line: v.line, isTrain: v.isTrain, trip: t)
         var track = plain
-        if let k = plain { track = await feed.forMatcher([k], hold: false, skip: skip, here: feedsHere).first }
+        if let k = plain { track = await feed.forMatcher([k], hold: false, skip: skip).first }
         guard vehicle == v, cands.isEmpty else { return }
         BatteryLog.shared.check()
         var judged = track.map { VehicleMatch.judgeAll(recentFixes, [$0], strictTimes: false) } ?? []
@@ -5301,7 +5320,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                                           trip: $0.noCatchUp(asOf: c.fetched, isTrain: c.vehicle.isTrain)) }
         }
         // (each with its own fresh GPS fix, when the open data has one)
-        let tracks = await RealPositionsStore.shared.forMatcher(plain, skip: feedsSkip, here: feedsHere)
+        let tracks = await RealPositionsStore.shared.forMatcher(plain, skip: feedsSkip)
         guard list.map(\.vehicle.tripId) == cands.map(\.vehicle.tripId), phase == .sleeping || phase == .awake else { return }
         BatteryLog.shared.check()
         let judgedAll = VehicleMatch.judgeAll(recentFixes, tracks, strictTimes: false)
@@ -5431,7 +5450,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         var anyKind = false
         if route?.custom != nil, let road = roadOf, road.tripId == v.tripId,
            let plain = VehicleTrack(tripId: v.tripId, line: v.line, isTrain: v.isTrain, trip: road.trip.noCatchUp(asOf: road.at, isTrain: v.isTrain)),
-           let mine = await RealPositionsStore.shared.forMatcher([plain], skip: feedsSkip, here: feedsHere).first,
+           let mine = await RealPositionsStore.shared.forMatcher([plain], skip: feedsSkip).first,
            case .failure(let why)? = VehicleMatch.judgeAll(recentFixes, [mine], strictTimes: false).first?.result {
             anyKind = VehicleMatch.otherKindPossible(why)
         }
@@ -5461,7 +5480,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             found[c.id] = Vehicle(tripId: c.id, line: line, isTrain: c.train)
         }
         // (each with its own fresh GPS fix, when the open data has one)
-        tracks = await RealPositionsStore.shared.forMatcher(tracks, skip: feedsSkip, here: feedsHere)
+        tracks = await RealPositionsStore.shared.forMatcher(tracks, skip: feedsSkip)
         let judged = VehicleMatch.judgeAll(recentFixes, tracks, strictTimes: false)
         // 0.39.1: what their own GPS said here goes into the choice that follows (one that fitted a moment ago isn't
         // dropped as "the only one left", and wins when the one shown is far by its own GPS)
@@ -6933,6 +6952,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         lastEta = Date()
         let legs = self.legs, i = index, start = legStart, known = shownArrival     // (0.54.21) reconciled
         let asked: Int = routeVersion                     // (travel S7) the route's version this answer is for
+        // (0.57.0) each leg's planned ride, for the tram ask's answers (`ReplanModes.takes`)
+        let plannedOf: [PlannedRide?] = legs.indices.map { plannedRide($0) }
         let pick = legPick.map { (leg: $0.leg, ride: $0.ride) }
         let ways = RideNet.ways(4, inFront: UIApplication.shared.applicationState == .active)   // (0.42.12: 3 behind the screen)
         Task {
@@ -6943,11 +6964,16 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 // Not recognised yet: the ride that left closest to when you started this leg.
                 let l = legs[i]
                 // (0.57.0) "RAIL" as before; a German train leg it finds no ride for (a Berlin tram) asks once more
-                // for a tram or ferry (`ReplanModes`)
+                // for a tram or ferry (`ReplanModes`): not after a failed ask, and only the planned line's tram, not
+                // arriving later than planned
                 var opts: [DoorTrip] = []
-                for m in ReplanModes.asks(isBus: l.mode == .bus, german: l.from.inGermany && l.to.inGermany) where opts.isEmpty {
-                    opts = await Transit.plan(from: l.from, to: l.to, modes: m, at: start.addingTimeInterval(-40 * 60), count: 8, maxTransfers: l.mode == .train ? 1 : 0)
-                        .filter { abs($0.first.departure.timeIntervalSince(start)) < 40 * 60 }
+                let p: PlannedRide? = plannedOf[safe: i] ?? nil
+                for (n, m) in ReplanModes.asks(isBus: l.mode == .bus, german: l.from.inGermany && l.to.inGermany).enumerated() {
+                    let got = await Transit.planChecked(from: l.from, to: l.to, modes: m, at: start.addingTimeInterval(-40 * 60), count: 8, maxTransfers: l.mode == .train ? 1 : 0)
+                    opts = got.trips.filter { abs($0.first.departure.timeIntervalSince(start)) < 40 * 60 }
+                        .filter { ReplanModes.takes(ask: n, plannedLine: p?.line, lines: $0.rides.map(\.line), arrival: $0.rides.last!.arrival,
+                                                    plannedArrival: p?.arrival, current: true) }
+                    if !ReplanModes.askNext(found: opts.count, failed: got.failed) { break }
                 }
                 guard let on = opts.min(by: { abs($0.first.departure.timeIntervalSince(start)) < abs($1.first.departure.timeIntervalSince(start)) }) else { return }
                 t = on.rides.last!.arrival
@@ -6964,11 +6990,16 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 }
                 let l = legs[k]
                 // (0.57.0) as above: a later German tram leg no longer ends the whole update here
+                // (a tram's answer only for a leg planned with that tram line: never a tram as the next ride of a U-Bahn leg)
                 var opts: [DoorTrip] = []
                 let after: Date = t
-                for m in ReplanModes.asks(isBus: l.mode == .bus, german: l.from.inGermany && l.to.inGermany) where opts.isEmpty {
-                    opts = await Transit.plan(from: l.from, to: l.to, modes: m, at: after.addingTimeInterval(120), count: ways, maxTransfers: l.mode == .train ? 1 : 0)
-                        .filter { $0.start >= after.addingTimeInterval(60) }
+                let pk: PlannedRide? = plannedOf[safe: k] ?? nil
+                for (n, m) in ReplanModes.asks(isBus: l.mode == .bus, german: l.from.inGermany && l.to.inGermany).enumerated() {
+                    let got = await Transit.planChecked(from: l.from, to: l.to, modes: m, at: after.addingTimeInterval(120), count: ways, maxTransfers: l.mode == .train ? 1 : 0)
+                    opts = got.trips.filter { $0.start >= after.addingTimeInterval(60) }
+                        .filter { ReplanModes.takes(ask: n, plannedLine: pk?.line, lines: $0.rides.map(\.line), arrival: $0.rides.last!.arrival,
+                                                    plannedArrival: pk?.arrival, current: false) }
+                    if !ReplanModes.askNext(found: opts.count, failed: got.failed) { break }
                 }
                 guard let best = opts.min(by: { ($0.rides.last!.arrival, $0.first.departure) < ($1.rides.last!.arrival, $1.first.departure) }) else { return }
                 if firstNext == nil { firstNext = best.first; options = opts.map(\.first) }   // (0.39) the others, for the change guide

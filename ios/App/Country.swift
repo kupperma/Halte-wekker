@@ -175,6 +175,19 @@ extension Country {
         return german(id: "", lat: h.lat, lon: h.lon)
     }
 
+    /// (Berlin, B12) How far a place home or to school is before the home card stops planning it by itself.
+    static let farInGermanyMetres: Double = 400_000
+
+    /// (Berlin, B12) No automatic plan home or to school on the home card (a 7 h plan every minute or two from Berlin) and
+    /// no last way home: only when you are in Germany (`awayInGermany`) and that place is more than 400 km away
+    /// (`Geo.metres`; Berlin to any Dutch home). A day in Köln, Düsseldorf or Frankfurt, or living in Münster with school
+    /// in Enschede, plans as before; Plan by hand always works. Unknown position or place: as before. The same rule on
+    /// Android (`Country.farInGermany`), docs/germany-vectors.json `farInGermany`.
+    static func farInGermany(_ here: GeoPoint?, target: GeoPoint?) -> Bool {
+        guard let h = here, let t = target, awayInGermany(h) else { return false }
+        return Geo.metres(h, t) > farInGermanyMetres
+    }
+
     /// Every stop plainly German (none: false). The mirror of `onlyBelgium`.
     static func onlyGermany(_ stops: [(id: String, lat: Double?, lon: Double?)]) -> Bool {
         !stops.isEmpty && stops.allSatisfy { german(id: $0.id, lat: $0.lat, lon: $0.lon) }

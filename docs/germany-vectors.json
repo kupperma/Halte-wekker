@@ -1,5 +1,5 @@
 {
- "_about": "Haltewekker in Germany (Berlin build: Android 0.24.0, iOS 0.57.0). Which stops are plainly German (Country.german / inGermany / germanStation, beside Country.of, which is unchanged), the Dutch rules that drop there (check out, student OV, NS money back), NS positions and NS lookups never used for German legs and stops, the OVapi/NS downloads skipped when everything asked is German (LiveNeed), German U-/S-Bahn platforms grouped as one station, the alarm's time ring before the stop (iOS mirrors Android's WakeRules.backupAt for German wake stops), the Plan chart's room for long trips to or from Germany, the ride tabs' live-times words on German legs (liveWords), the key that groups a German station's platforms (nearKey) and place search's fold of ß (fold). Checked by Android GermanyTest and iOS GermanyTests. Stop ids are public feed ids; positions are public station positions; trip ids, dates and times are made up.",
+ "_about": "Haltewekker in Germany (Berlin build: Android 0.24.0, iOS 0.57.0). Which stops are plainly German (Country.german / inGermany / germanStation, beside Country.of, which is unchanged), the Dutch rules that drop there (check out, student OV, NS money back), NS positions and NS lookups never used for German legs and stops, the OVapi/NS downloads skipped when everything asked is German (LiveNeed), German U-/S-Bahn platforms grouped as one station, the alarm's time ring before the stop (iOS mirrors Android's WakeRules.backupAt for German wake stops), the Plan chart's room for long trips to or from Germany, the ride tabs' live-times words on German legs (liveWords), the key that groups a German station's platforms (nearKey) and place search's fold of ß (fold), the backup by time kept on a quiet short leg to a German stop (quietRing), the home card's automatic plan skipped only far away in Germany (farInGermany: more than 400 km, by Geo.metres) and the setup's stop choices grouped by a German station (choiceKey). Checked by Android GermanyTest and iOS GermanyTests. Stop ids are public feed ids; positions are public station positions; trip ids, dates and times are made up.",
  "outline": [
   [
    54.95,
@@ -1006,6 +1006,57 @@
    ],
    "want": false,
    "why": "a U-Bahn or bus in Berlin"
+  },
+  {
+   "tripId": "20300107_10:10_de-VBB_100004",
+   "stops": [
+    {
+     "id": "de-VBB_de:11000:900100003:2:53",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": "de-VBB_de:11000:900023201:2:53",
+     "lat": null,
+     "lon": null
+    }
+   ],
+   "want": false,
+   "why": "stops known by their ids only (no position): their German stations say"
+  },
+  {
+   "tripId": "20300107_08:00_de-DELFI_200002",
+   "stops": [
+    {
+     "id": "de-DELFI_000008400058",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": "at-Railway-Current-Reference-Data-2026_de:11000:900003200:1:51",
+     "lat": null,
+     "lon": null
+    }
+   ],
+   "want": true,
+   "why": "Amsterdam to Berlin by ids only: UIC 84 is Dutch, so not every stop is German"
+  },
+  {
+   "tripId": "20300107_10:15_de-VBB_100005",
+   "stops": [
+    {
+     "id": "",
+     "lat": 52.5219,
+     "lon": 13.4132
+    },
+    {
+     "id": "nl-OpenOV_stoparea:17911",
+     "lat": null,
+     "lon": null
+    }
+   ],
+   "want": true,
+   "why": "a stop with an id and no position still counts (a Dutch id here)"
   }
  ],
  "germanTrip": [
@@ -1133,6 +1184,57 @@
    ],
    "want": true,
    "why": "a U-Bahn or bus in Berlin"
+  },
+  {
+   "tripId": "20300107_10:10_de-VBB_100004",
+   "stops": [
+    {
+     "id": "de-VBB_de:11000:900100003:2:53",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": "de-VBB_de:11000:900023201:2:53",
+     "lat": null,
+     "lon": null
+    }
+   ],
+   "want": true,
+   "why": "stops known by their ids only (no position): their German stations say"
+  },
+  {
+   "tripId": "20300107_08:00_de-DELFI_200002",
+   "stops": [
+    {
+     "id": "de-DELFI_000008400058",
+     "lat": null,
+     "lon": null
+    },
+    {
+     "id": "at-Railway-Current-Reference-Data-2026_de:11000:900003200:1:51",
+     "lat": null,
+     "lon": null
+    }
+   ],
+   "want": false,
+   "why": "Amsterdam to Berlin by ids only: UIC 84 is Dutch, so not every stop is German"
+  },
+  {
+   "tripId": "20300107_10:15_de-VBB_100005",
+   "stops": [
+    {
+     "id": "",
+     "lat": 52.5219,
+     "lon": 13.4132
+    },
+    {
+     "id": "nl-OpenOV_stoparea:17911",
+     "lat": null,
+     "lon": null
+    }
+   ],
+   "want": false,
+   "why": "a stop with an id and no position still counts (a Dutch id here)"
   }
  ],
  "skipFeeds": [
@@ -1903,6 +2005,285 @@
    "text": " Utrecht Centraal ",
    "want": "utrecht centraal",
    "why": "as before"
+  }
+ ],
+ "quietRing": [
+  {
+   "phase": "sleeping",
+   "quiet": false,
+   "german": true,
+   "want": true,
+   "why": "a leg asleep, German stop: armed, as before"
+  },
+  {
+   "phase": "sleeping",
+   "quiet": false,
+   "german": false,
+   "want": true,
+   "why": "a leg asleep, Dutch stop: armed, as before"
+  },
+  {
+   "phase": "awake",
+   "quiet": true,
+   "german": true,
+   "want": true,
+   "why": "a short leg to a German stop, quiet since its first fix: the backup before the arrival stays"
+  },
+  {
+   "phase": "awake",
+   "quiet": true,
+   "german": false,
+   "want": false,
+   "why": "a short leg to a Dutch or Belgian stop: none, as before"
+  },
+  {
+   "phase": "awake",
+   "quiet": false,
+   "german": true,
+   "want": false,
+   "why": "awake after a ring (or the alarm stopped): none"
+  },
+  {
+   "phase": "awake",
+   "quiet": false,
+   "german": false,
+   "want": false,
+   "why": "awake after a ring: none"
+  },
+  {
+   "phase": "alarm",
+   "quiet": false,
+   "german": true,
+   "want": false,
+   "why": "ringing: none"
+  },
+  {
+   "phase": "alarm",
+   "quiet": true,
+   "german": true,
+   "want": false,
+   "why": "ringing on a quiet leg: none"
+  },
+  {
+   "phase": "finished",
+   "quiet": false,
+   "german": true,
+   "want": false,
+   "why": "the trip done: none"
+  }
+ ],
+ "farInGermany": [
+  {
+   "here": {
+    "lat": 52.5219,
+    "lon": 13.4132
+   },
+   "target": {
+    "lat": 52.08889,
+    "lon": 5.11028
+   },
+   "want": true,
+   "why": "in Berlin, home in Utrecht (about 565 km): no automatic plan"
+  },
+  {
+   "here": {
+    "lat": 52.5251,
+    "lon": 13.3694
+   },
+   "target": {
+    "lat": 52.2225,
+    "lon": 6.89
+   },
+   "want": true,
+   "why": "in Berlin, home in Enschede (about 440 km): no automatic plan"
+  },
+  {
+   "here": {
+    "lat": 52.5251,
+    "lon": 13.3694
+   },
+   "target": {
+    "lat": 53.2105,
+    "lon": 6.5641
+   },
+   "want": true,
+   "why": "in Berlin, home in Groningen"
+  },
+  {
+   "here": {
+    "lat": 48.1402,
+    "lon": 11.56
+   },
+   "target": {
+    "lat": 52.37889,
+    "lon": 4.90028
+   },
+   "want": true,
+   "why": "in Munich, home in Amsterdam"
+  },
+  {
+   "here": {
+    "lat": 51.0405,
+    "lon": 13.732
+   },
+   "target": {
+    "lat": 52.08889,
+    "lon": 5.11028
+   },
+   "want": true,
+   "why": "in Dresden"
+  },
+  {
+   "here": {
+    "lat": 50.943,
+    "lon": 6.9589
+   },
+   "target": {
+    "lat": 52.08889,
+    "lon": 5.11028
+   },
+   "want": false,
+   "why": "a day in Koeln (about 180 km): as before"
+  },
+  {
+   "here": {
+    "lat": 51.2199,
+    "lon": 6.7943
+   },
+   "target": {
+    "lat": 52.08889,
+    "lon": 5.11028
+   },
+   "want": false,
+   "why": "a day in Duesseldorf: as before"
+  },
+  {
+   "here": {
+    "lat": 51.9566,
+    "lon": 7.6352
+   },
+   "target": {
+    "lat": 52.2225,
+    "lon": 6.89
+   },
+   "want": false,
+   "why": "living in Muenster, school in Enschede: as before"
+  },
+  {
+   "here": {
+    "lat": 50.107,
+    "lon": 8.663
+   },
+   "target": {
+    "lat": 52.08889,
+    "lon": 5.11028
+   },
+   "want": false,
+   "why": "in Frankfurt (about 330 km): as before"
+  },
+  {
+   "here": {
+    "lat": 53.553,
+    "lon": 10.0067
+   },
+   "target": {
+    "lat": 53.2105,
+    "lon": 6.5641
+   },
+   "want": false,
+   "why": "in Hamburg (about 230 km): as before"
+  },
+  {
+   "here": {
+    "lat": 52.08889,
+    "lon": 5.11028
+   },
+   "target": {
+    "lat": 52.5251,
+    "lon": 13.3694
+   },
+   "want": false,
+   "why": "at home, a place in Berlin as the target: as before (you are not in Germany)"
+  },
+  {
+   "here": {
+    "lat": 53.1844,
+    "lon": 7.19937
+   },
+   "target": {
+    "lat": 52.08889,
+    "lon": 5.11028
+   },
+   "want": false,
+   "why": "at Bad Nieuweschans: as before"
+  },
+  {
+   "here": {
+    "lat": 51.2172,
+    "lon": 4.4211
+   },
+   "target": {
+    "lat": 52.08889,
+    "lon": 5.11028
+   },
+   "want": false,
+   "why": "in Belgium: as before"
+  },
+  {
+   "here": null,
+   "target": {
+    "lat": 52.08889,
+    "lon": 5.11028
+   },
+   "want": false,
+   "why": "no position: as before"
+  },
+  {
+   "here": {
+    "lat": 52.5219,
+    "lon": 13.4132
+   },
+   "target": null,
+   "want": false,
+   "why": "no target: as before"
+  }
+ ],
+ "choiceKey": [
+  {
+   "parentId": "de-VBB_de:11000:900100003",
+   "name": "S+U Alexanderplatz Bhf (Berlin)",
+   "want": "p:de:11000:900100003",
+   "why": "a Berlin station in VBB"
+  },
+  {
+   "parentId": "de-DELFI_de:11000:900100003",
+   "name": "S+U Alexanderplatz Bhf (Berlin)",
+   "want": "p:de:11000:900100003",
+   "why": "its DELFI copy: the same choice"
+  },
+  {
+   "parentId": "de-VBB_de:11000:900110001",
+   "name": "S+U Schönhauser Allee (Berlin)",
+   "want": "p:de:11000:900110001",
+   "why": "another Berlin station"
+  },
+  {
+   "parentId": "nl-OpenOV_stoparea:999003",
+   "name": "Utrecht, Centraal Station",
+   "want": "p:nl-OpenOV_stoparea:999003",
+   "why": "a Dutch stop area (made-up id): as before"
+  },
+  {
+   "parentId": null,
+   "name": "Utrecht, Jaarbeursplein",
+   "want": "n:utrecht, jaarbeursplein",
+   "why": "no stop area: by its name, as before"
+  },
+  {
+   "parentId": null,
+   "name": "S+U Schönhauser Allee (Berlin)",
+   "want": "n:s+u schönhauser allee (berlin)",
+   "why": "no stop area, a German name: by its name"
   }
  ]
 }

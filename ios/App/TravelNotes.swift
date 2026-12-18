@@ -343,8 +343,8 @@ final class TravelNotes: ObservableObject {
         guard lastHome, LastTrip.evening(now) else { return false }
         if lastWay != nil { return true }
         guard let h = here else { return false }
-        // (Berlin, 0.57.0, B12) in Germany: no last way home (it never takes 4 h or less from there)
-        if Country.awayInGermany(GeoPoint(lat: h.coordinate.latitude, lon: h.coordinate.longitude)) { return false }
+        // (Berlin, 0.57.0, B12) far away in Germany: no last way home (it never takes 4 h or less from there)
+        if Country.farInGermany(GeoPoint(lat: h.coordinate.latitude, lon: h.coordinate.longitude), target: Place.home.point) { return false }
         let homeP = Place.home.coordinate
         return LastTrip.wanted(now: now, metresFromHome: h.distance(from: CLLocation(latitude: homeP.latitude, longitude: homeP.longitude)))
     }
@@ -355,8 +355,8 @@ final class TravelNotes: ObservableObject {
         guard let h = here else { if !LastTrip.evening(now) { lastWay = nil }; return }
         let homeP = Place.home.coordinate
         let metres = h.distance(from: CLLocation(latitude: homeP.latitude, longitude: homeP.longitude))
-        // (Berlin, 0.57.0, B12) in Germany: no last way home (it never takes 4 h or less from there)
-        let inGermany: Bool = Country.awayInGermany(GeoPoint(lat: h.coordinate.latitude, lon: h.coordinate.longitude))
+        // (Berlin, 0.57.0, B12) far away in Germany: no last way home (it never takes 4 h or less from there)
+        let inGermany: Bool = Country.farInGermany(GeoPoint(lat: h.coordinate.latitude, lon: h.coordinate.longitude), target: Place.home.point)
         guard !inGermany, LastTrip.wanted(now: now, metresFromHome: metres) else {
             if lastWay != nil { lastWay = nil; clearPending(prefix: "lasthome-") }
             return

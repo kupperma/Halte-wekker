@@ -151,7 +151,7 @@ enum SetupLogic {
     static func stopChoices(_ raw: [SetupStopRaw], limit: Int = 8) -> [SetupStop] {
         var out: [SetupStop] = [], seen = Set<String>()
         for r in raw.sorted(by: { $0.metres < $1.metres }) {
-            let key = r.parentId.map { "p:\($0)" } ?? "n:\(r.name.lowercased())"
+            let key: String = StopRail.choiceKey(parentId: r.parentId, name: r.name)    // (0.57.0: a Berlin station once)
             guard seen.insert(key).inserted else { continue }
             out.append(SetupStop(id: r.parentId ?? r.id, name: r.name, metres: r.metres, rail: r.rail, lat: r.lat, lon: r.lon))
             if out.count == limit { break }

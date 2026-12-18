@@ -149,23 +149,43 @@ enum RingRule {
         return at > now + beforeMinAhead ? at : nil
     }
 
+    /// (0.57.0) The ring by time may be armed, and may ring, on this leg: asleep (as the backup), or a quiet leg to a plainly
+    /// German stop. A short leg (`ShortLeg.isShort`: no longer than its wake distance, 5 km for a train by default) goes
+    /// quiet on its first fix inside the wake distance, on a hand pick there, or 60 s into dead reckoning, and its quiet
+    /// "Get off at the next stop" waits for a GPS fix: most Berlin U-Bahn and tram legs are that short, and underground no
+    /// fix comes. So to a German stop the ring by time stays. Awake after a ring, ringing, done: none. Dutch and Belgian
+    /// quiet legs: none, as before. The same rule as Android's `QuietRing.armed`, docs/germany-vectors.json `quietRing`.
+    static func quietRing(sleeping: Bool, awake: Bool, quiet: Bool, german: Bool) -> Bool {
+        sleeping || (awake && quiet && german)
+    }
+
     /// (0.57.0) Whether, and when, the time ring before the stop is armed on this leg: underground (the U-Bahn) there is
     /// no GPS and no vehicle feed, so without it the first ring would be the backup 3 minutes after the arrival. Only:
     /// - for a plainly German wake stop (`german`): Dutch and Belgian stops never get it;
-    /// - while the leg's wake-up is armed (`sleeping`, not a quiet leg, a leg, not while a leg begins: `backupHold`);
+    /// - while the leg's wake-up is armed (`sleeping`), or the leg is a quiet one (`awake` and `quietLeg`: `quietRing`);
+    ///   with a leg, not while a leg begins (`backupHold`);
     /// - with the leg's backup on (`on`: `setBackup` with anything but off; a ring, a stop and the trip's end set it off).
     /// The arrival is the backup's own (`arrival`: the live or re-planned time); with none, the planned ride's (`planned`),
     /// only when that ride leaves (`plannedDeparture`) within 40 minutes of the leg's start. For the same arrival it is
     /// always at least 300 s before the backup (180 s after the arrival), so it never rings later than that.
-    static func beforeStop(german: Bool, sleeping: Bool, quietLeg: Bool, hasLeg: Bool, backupHold: Bool, on: Bool,
-                           arrival: Date?, planned: Date?, plannedDeparture: Date?, legStart: Date,
-                           isTrain: Bool, wakeMetres: Double, now: Date) -> Date? {
-        guard german, sleeping, !quietLeg, hasLeg, !backupHold, on else { return nil }
+    /// `armed`: the time it is armed for now, if any. Not within 30 s of now applies only when arming it: once armed, a
+    /// new time that is that near (the same arrival refreshed in its last 30 s, or one moved earlier) keeps it, and one
+    /// already gone rings it at once (`now` + 1 s). It is dropped only when a gate above says off or no arrival is known.
+    static func beforeStop(german: Bool, sleeping: Bool, awake: Bool = false, quietLeg: Bool, hasLeg: Bool, backupHold: Bool,
+                           on: Bool, arrival: Date?, planned: Date?, plannedDeparture: Date?, legStart: Date,
+                           isTrain: Bool, wakeMetres: Double, now: Date, armed: Date? = nil) -> Date? {
+        guard german, quietRing(sleeping: sleeping, awake: awake, quiet: quietLeg, german: german), hasLeg, !backupHold, on
+        else { return nil }
         var a: Date? = arrival
         if a == nil, let p = planned, let d = plannedDeparture, abs(d.timeIntervalSince(legStart)) < beforePlannedWindow { a = p }
-        guard let t = beforeArrival(arrival: a?.timeIntervalSince1970, isTrain: isTrain, wakeMetres: wakeMetres,
-                                    now: now.timeIntervalSince1970, enabled: true) else { return nil }
-        return Date(timeIntervalSince1970: t)
+        guard let arr = a?.timeIntervalSince1970, arr.isFinite else { return nil }
+        if let t = beforeArrival(arrival: arr, isTrain: isTrain, wakeMetres: wakeMetres, now: now.timeIntervalSince1970, enabled: true) {
+            return Date(timeIntervalSince1970: t)
+        }
+        // within 30 s of now (or gone): only an armed one stays, never later than it is due, never in the past
+        guard armed != nil else { return nil }
+        let lead: Double = max(beforeLeadMin, wakeMetres / (isTrain ? beforeTrainSpeed : beforeBusSpeed))
+        return Date(timeIntervalSince1970: max(arr - lead, now.timeIntervalSince1970 + 1))
     }
 
     /// The backup's notification makes a sound (it's what rings if iOS stopped the app): unless it would only vibrate,

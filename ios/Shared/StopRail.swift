@@ -45,6 +45,14 @@ enum StopRail {
         return germanStation(st) ?? st
     }
 
+    /// The setup's stop choices (`SetupLogic.stopChoices`): one per stop area, a German station's VBB and DELFI copies by
+    /// its DHID; with no stop area, one per name (both sides of the road), as before. The choice keeps its real id.
+    /// The same rule on Android (`StopRail.choiceKey`), docs/germany-vectors.json `choiceKey`.
+    static func choiceKey(parentId: String?, name: String) -> String {
+        guard let p = parentId else { return "n:\(name.lowercased())" }
+        return "p:" + (germanStation(p) ?? p)
+    }
+
     /// One `/v1/map/stops` row as Nearby and the stops around you list it: whether it's rail, the id its board is asked
     /// with (a rail stop's station, `parentId`, else its own id: as before) and the key its platforms are grouped by
     /// (`nearKey` for a stop with a German station in its id, so a Berlin station's VBB, DELFI and other copies are one
