@@ -3,6 +3,7 @@ import { DEFAULTS, cleanSettings, checkBallot, Tally, columns, toCSV } from "./m
 
 const KEEP_MS = 5_184_000_000; // ballots live 60 days after the last accepted vote
 const HOUR_MS = 3_600_000;
+const BROADCAST_GAP_MS = 1000;
 const MAX_BALLOTS = 5000;
 const MAX_NEW_PER_HOUR = 600;
 const MAX_VOTE_BYTES = 2048;
@@ -26,6 +27,10 @@ export class ContestCore {
     this.env = env;
     this.now = opts.now || Date.now;
     this.setTimer = opts.setTimer || ((fn, ms) => setTimeout(fn, ms));
+    this.socketPair = opts.socketPair || (() => Object.values(new WebSocketPair()));
+    this.upgradeResponse = opts.upgradeResponse || ((client) => new Response(null, { status: 101, webSocket: client }));
+    this.lastBroadcast = -Infinity;
+    this.timerPending = false;
     this.settings = { ...DEFAULTS, ...cleanSettings(DEFAULTS).settings, open: true, showResults: true };
     this.ballots = new Map(); // voter -> {picks, at}
     this.tally = new Tally();
@@ -44,8 +49,49 @@ export class ContestCore {
     }
   }
 
-  // Hook for Task 3 (broadcast). Called after every change.
-  changed() {}
+  // Called after every change: broadcast now, or once at the end of the 1000 ms gap.
+  changed() {
+    if (this.timerPending) return;
+    const wait = this.lastBroadcast + BROADCAST_GAP_MS - this.now();
+    if (wait <= 0) return this.broadcast();
+    this.timerPending = true;
+    this.setTimer(() => {
+      this.timerPending = false;
+      this.broadcast();
+    }, wait);
+  }
+
+  broadcast() {
+    this.lastBroadcast = this.now();
+    const sockets = this.ctx.getWebSockets();
+    if (!sockets.length) return;
+    const pub = JSON.stringify(this.publicState());
+    let full = null;
+    for (const ws of sockets) {
+      try {
+        const a = ws.deserializeAttachment();
+        if (a && a.host) full = full || JSON.stringify(this.hostState());
+        ws.send(a && a.host ? full : pub);
+      } catch { /* a dead socket must not stop the others */ }
+    }
+  }
+
+  async webSocketMessage(ws, message) {
+    if (typeof message !== "string") return;
+    let m;
+    try { m = JSON.parse(message); } catch { return; }
+    if (!m || m.type !== "host") return;
+    if (await this.keyOk(typeof m.key === "string" ? m.key : "")) {
+      ws.serializeAttachment({ host: true });
+      try { ws.send(JSON.stringify(this.hostState())); } catch { /* gone */ }
+    } else {
+      ws.close(4001, "unauthorized");
+    }
+  }
+
+  webSocketClose(ws) {
+    try { ws.close(1000, "bye"); } catch { /* already closed */ }
+  }
 
   state(host) {
     const s = this.settings;
@@ -77,6 +123,14 @@ export class ContestCore {
       return json({ picks: b ? b.picks : null });
     }
     if (path === "/api/vote" && method === "POST") return this.vote(request);
+    if (path === "/api/live" && method === "GET") {
+      if (request.headers.get("Upgrade") !== "websocket") return fail("expected_websocket", 426);
+      const [client, server] = this.socketPair();
+      this.ctx.acceptWebSocket(server);
+      server.serializeAttachment({ host: false });
+      server.send(JSON.stringify(this.publicState()));
+      return this.upgradeResponse(client);
+    }
     if (path.startsWith("/api/host/")) {
       const denied = await this.auth(request);
       if (denied) return denied;
@@ -85,15 +139,21 @@ export class ContestCore {
     return fail("not_found", 404);
   }
 
-  async auth(request) {
+  // Constant-time comparison of a presented key with HOST_KEY (hashes first, so lengths match).
+  async keyOk(presented) {
     const key = this.env && this.env.HOST_KEY;
-    if (!key) return fail("not_configured", 503);
-    const m = /^Bearer (.*)$/.exec(request.headers.get("Authorization") || "");
-    const [a, b] = await Promise.all([sha256(m ? m[1] : ""), sha256(key)]);
+    if (!key) return false;
+    const [a, b] = await Promise.all([sha256(presented), sha256(key)]);
     const x = new Uint8Array(a), y = new Uint8Array(b);
     let diff = 0;
     for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
-    return m && diff === 0 ? null : fail("unauthorized", 401);
+    return diff === 0;
+  }
+
+  async auth(request) {
+    if (!(this.env && this.env.HOST_KEY)) return fail("not_configured", 503);
+    const m = /^Bearer (.*)$/.exec(request.headers.get("Authorization") || "");
+    return m && (await this.keyOk(m[1])) ? null : fail("unauthorized", 401);
   }
 
   async readJson(request, limit) {

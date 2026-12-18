@@ -181,20 +181,35 @@ class FakeStorage {
   async setAlarm(t) { this.alarmAt = t; }
   async deleteAlarm() { this.alarmAt = null; }
 }
+class FakeSocket {
+  constructor() { this.sent = []; this.closed = null; this.attachment = null; this.throws = false; }
+  send(m) { if (this.throws) throw new Error("gone"); this.sent.push(JSON.parse(m)); }
+  close(code, reason) { this.closed = { code, reason }; }
+  serializeAttachment(a) { this.attachment = structuredClone(a); }
+  deserializeAttachment() { return this.attachment; }
+}
 class FakeCtx {
-  constructor(storage = new FakeStorage()) { this.storage = storage; }
+  constructor(storage = new FakeStorage()) { this.storage = storage; this.sockets = []; }
   blockConcurrencyWhile(fn) { return fn(); }
+  acceptWebSocket(ws) { this.sockets.push(ws); }
+  getWebSockets() { return this.sockets; }
 }
 function makeCore(env = { HOST_KEY: "k" }, storage) {
   const clock = { t: 1_000_000 };
-  const core = new ContestCore(new FakeCtx(storage), env, { now: () => clock.t, setTimer: () => 0 });
+  const timers = [];
+  const core = new ContestCore(new FakeCtx(storage), env, {
+    now: () => clock.t,
+    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    socketPair: () => [{ client: true }, new FakeSocket()],
+    upgradeResponse: () => new Response(null, { status: 200 }),
+  });
   const call = async (path, { method, body, headers = {}, raw } = {}) => {
     const init = { method: method || (body === undefined && raw === undefined ? "GET" : "POST"), headers };
     if (body !== undefined || raw !== undefined) init.body = raw !== undefined ? raw : JSON.stringify(body);
     return core.fetch(new Request("https://poll.test" + path, init));
   };
   const host = (path, body) => call(path, { body, headers: { Authorization: "Bearer k" } });
-  return { core, clock, call, host, storage: core.ctx.storage };
+  return { core, clock, call, host, timers, storage: core.ctx.storage };
 }
 const code = (i) => String(i).padStart(22, "x");
 const vote = (call, v, picks = [1, 2, 3], headers = {}) => call("/api/vote", { body: { voter: v, own: null, picks }, headers });
@@ -388,6 +403,89 @@ test("core: a rebuilt core reloads settings and tallies", async () => {
   assert.equal(s.voters, 2);
   assert.equal(s.results.columns[0].rows[0].votes, 2);
   assert.deepEqual((await (await b.call("/api/ballot?voter=" + voter)).json()).picks, [1, 2, 3]);
+});
+
+// ---- live updates
+const connect = async (core) => {
+  const res = await core.fetch(new Request("https://poll.test/api/live", { headers: { Upgrade: "websocket" } }));
+  assert.ok(res);
+  return core.ctx.sockets[core.ctx.sockets.length - 1];
+};
+test("live: connecting sends one public state", async () => {
+  const { core } = makeCore();
+  const ws = await connect(core);
+  assert.equal(ws.sent.length, 1);
+  assert.equal(ws.sent[0].type, "state");
+  assert.equal(ws.sent[0].host, undefined);
+  assert.deepEqual(ws.attachment, { host: false });
+});
+test("live: the host handshake needs the right key", async () => {
+  const { core } = makeCore();
+  const ok = await connect(core);
+  await core.webSocketMessage(ok, JSON.stringify({ type: "host", key: "k" }));
+  assert.equal(ok.sent[1].host, true);
+  assert.deepEqual(ok.attachment, { host: true });
+  const bad = await connect(core);
+  await core.webSocketMessage(bad, JSON.stringify({ type: "host", key: "nope" }));
+  assert.deepEqual(bad.closed, { code: 4001, reason: "unauthorized" });
+  const none = makeCore({});
+  const ws = await connect(none.core);
+  await none.core.webSocketMessage(ws, JSON.stringify({ type: "host", key: "" }));
+  assert.equal(ws.closed.code, 4001);
+});
+test("live: other messages are ignored", async () => {
+  const { core } = makeCore();
+  const ws = await connect(core);
+  await core.webSocketMessage(ws, "not json");
+  await core.webSocketMessage(ws, JSON.stringify({ type: "hello" }));
+  await core.webSocketMessage(ws, new ArrayBuffer(4));
+  assert.equal(ws.sent.length, 1);
+  assert.equal(ws.closed, null);
+});
+test("live: a vote reaches public and host sockets, hidden results stay hidden", async () => {
+  const { core, call, host, timers, clock } = makeCore();
+  const pub = await connect(core);
+  const hst = await connect(core);
+  await core.webSocketMessage(hst, JSON.stringify({ type: "host", key: "k" }));
+  await vote(call, voter);
+  assert.equal(pub.sent.at(-1).voters, 1);
+  assert.equal(hst.sent.at(-1).voters, 1);
+  assert.equal(hst.sent.at(-1).results.columns[0].rows.length, 37);
+  assert.equal(pub.sent.at(-1).results.columns[0].rows.length, 3); // only magazines with votes
+  await host("/api/host/results", { show: false });
+  clock.t += 1000;
+  timers.at(-1).fn(); // the broadcast the settings change scheduled
+  assert.equal(pub.sent.at(-1).results, null);
+  clock.t += 1000;
+  await vote(call, code(2));
+  assert.equal(pub.sent.at(-1).results, null);
+  assert.ok(hst.sent.at(-1).results);
+});
+test("live: broadcasts are limited to one per second, with one timer", async () => {
+  const { core, call, timers, clock } = makeCore();
+  const ws = await connect(core);
+  await vote(call, code(1));
+  await vote(call, code(2));
+  await vote(call, code(3));
+  assert.equal(ws.sent.length, 2); // connect + the first vote
+  assert.equal(ws.sent.at(-1).voters, 1);
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].ms, 1000);
+  clock.t += 1000;
+  timers[0].fn();
+  assert.equal(ws.sent.length, 3);
+  assert.equal(ws.sent.at(-1).voters, 3);
+  assert.equal(timers.length, 1);
+  await vote(call, code(4)); // still inside the gap after the timed broadcast: a new timer
+  assert.equal(timers.length, 2);
+});
+test("live: a socket that throws does not stop the others", async () => {
+  const { core, call } = makeCore();
+  const bad = await connect(core);
+  const good = await connect(core);
+  bad.throws = true;
+  await vote(call, voter);
+  assert.equal(good.sent.at(-1).voters, 1);
 });
 
 if (failed) console.log(failed + " failed");
