@@ -5,6 +5,7 @@ import nl.haltewekker.data.Ride
 import nl.haltewekker.data.Transit
 import nl.haltewekker.data.TransitParse
 import nl.haltewekker.live.LiveFeeds
+import nl.haltewekker.live.LiveNeed
 import nl.haltewekker.live.RealPositions
 import nl.haltewekker.logs.FieldFormat
 import nl.haltewekker.match.ChooseGPS
@@ -66,7 +67,10 @@ class WaitLook {
         var tracks = VehicleTrack.group(segs.map { MapPiece(it.tripId, it.line, it.isTrain, it.realTime, TimedPiece(it.departure, it.arrival, it.path)) })
             .filter { VehicleSpeed.fits(kind, it.isTrain) }
         val ns = HashSet<String>()
-        if (real) {
+        // (Berlin, 0.24.0) each trip with what is known of it (the planned ride's stops, else where its path runs): you and
+        // every trip around you in Germany, nothing to fetch (`LiveNeed.skipFeeds`); a German one never takes an NS position
+        val known = tracks.associate { t -> t.tripId to (if (planned != null && t.tripId == planned.tripId) LiveNeed.stops(planned) else LiveNeed.pathStops(t.pieces.map { it.path })) }
+        if (real && !LiveNeed.skipFeeds(c, tracks.map { LiveNeed.Asked(it.tripId, known[it.tripId].orEmpty()) })) {
             val buses = try { LiveFeeds.busFixes() } catch (_: Exception) { emptyMap() }
             val wantTrains = planned?.isTrain == true || (trainLike && tracks.any { it.isTrain })
             val trainFixes = if (wantTrains) try { LiveFeeds.trainFixes() } catch (_: Exception) { emptyMap() } else emptyMap()
@@ -82,7 +86,7 @@ class WaitLook {
             tracks = tracks.map { t ->
                 val n: Int? = if (t.tripId == planned?.tripId) num else if (t.isTrain) numbers[t.tripId] else null
                 val f = RealPositions.usable(buses, t.tripId, now, RealPositions.MATCH_FRESH)
-                    ?: n?.let { k -> trainFixes[k]?.let { RealPositions.usable(it, t.tripId, now, RealPositions.MATCH_FRESH) } }?.also { ns.add(t.tripId) }
+                    ?: n?.let { k -> trainFixes[k]?.let { RealPositions.usable(it, t.tripId, now, RealPositions.MATCH_FRESH, known[t.tripId].orEmpty()) } }?.also { ns.add(t.tripId) }
                 if (f != null) t.copy(gps = VehicleGPS(f)) else t
             }
         }
@@ -154,8 +158,11 @@ class WaitLook {
         fun near(t: VehicleTrack): Double = t.pieces.minOfOrNull { p -> p.path.minOfOrNull { nl.haltewekker.core.Geo.metres(it, c) } ?: Double.MAX_VALUE } ?: Double.MAX_VALUE
         val nearBy = tracks.associate { it.tripId to near(it) }
         tracks = tracks.sortedBy { nearBy[it.tripId] ?: Double.MAX_VALUE }
-        val buses = try { LiveFeeds.busFixes() } catch (_: Exception) { emptyMap() }
-        val trainFixes = if (tracks.any { it.isTrain }) try { LiveFeeds.trainFixes() } catch (_: Exception) { emptyMap() } else emptyMap()
+        // (Berlin, 0.24.0) you and every trip around you in Germany: nothing to fetch; a German one never takes an NS position
+        val known = tracks.associate { t -> t.tripId to LiveNeed.pathStops(t.pieces.map { it.path }) }
+        val skip = LiveNeed.skipFeeds(c, tracks.map { LiveNeed.Asked(it.tripId, known[it.tripId].orEmpty()) })
+        val buses = if (skip) emptyMap() else try { LiveFeeds.busFixes() } catch (_: Exception) { emptyMap() }
+        val trainFixes = if (!skip && tracks.any { it.isTrain }) try { LiveFeeds.trainFixes() } catch (_: Exception) { emptyMap() } else emptyMap()
         if (trainFixes.isNotEmpty()) {
             for (t in tracks.filter { it.isTrain && !numbers.containsKey(it.tripId) }.take(4)) {
                 val lt = trip(t.tripId, now) ?: continue
@@ -167,7 +174,7 @@ class WaitLook {
         var nsNone = 0; var ovNone = 0
         for (t in tracks) {
             val n = if (t.isTrain) numbers[t.tripId] else null
-            val byNS = n?.let { k -> trainFixes[k]?.let { RealPositions.usable(it, t.tripId, now, RealPositions.MATCH_FRESH) } }
+            val byNS = n?.let { k -> trainFixes[k]?.let { RealPositions.usable(it, t.tripId, now, RealPositions.MATCH_FRESH, known[t.tripId].orEmpty()) } }
             val f = byNS ?: RealPositions.usable(buses, t.tripId, now, RealPositions.MATCH_FRESH)
             if (f == null) { if (t.isTrain) nsNone++ else ovNone++; continue }
             val v = MovingWith.Vehicle(t.tripId, t.isTrain, f.point, f.at, f.bearing, f.speed, null)

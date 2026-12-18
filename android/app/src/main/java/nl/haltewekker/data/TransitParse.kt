@@ -27,7 +27,7 @@ object TransitParse {
 
     fun isTrainMode(mode: String) = !(mode.contains("BUS") || mode.contains("COACH"))
 
-    fun isRailStop(modes: List<String>) = modes.any { it.contains("RAIL") || it == "LONG_DISTANCE" || it == "HIGHSPEED" }
+    fun isRailStop(modes: List<String>) = nl.haltewekker.core.StopRail.railToday(modes)
 
     /** "IC", "ICD", "SPR", else the first four letters (iOS `Transit.trainLabel`); (0.19.3) `LineLabel.trainLabel`. */
     fun trainLabel(n: String): String = LineLabel.trainLabel(n)
@@ -184,10 +184,13 @@ object TransitParse {
             val name = m.s("name") ?: return@mapNotNull null
             val la = m.d("lat") ?: return@mapNotNull null
             val lo = m.d("lon") ?: return@mapNotNull null
-            val rail = isRailStop(m.a("modes").mapNotNull { it.text.takeIf { s -> s.isNotEmpty() } })
-            val key = if (rail) (m.s("parentId") ?: id) else id
-            if (!seen.add(key)) return@mapNotNull null
-            NearStop(key, name, la, lo, rail, Geo.metres(here, GeoPoint(la, lo)))
+            val modes = m.a("modes").mapNotNull { it.text.takeIf { s -> s.isNotEmpty() } }
+            // (Berlin, 0.24.0) a German station's S-Bahn and U-Bahn platforms are rail too, and its platforms in every
+            // feed one entry (`StopRail.nearKey`: by its DHID); its board asked with a real id. Dutch stops as before
+            val rail = nl.haltewekker.core.StopRail.isRail(modes, id)
+            val parent = m.s("parentId")
+            if (!seen.add(nl.haltewekker.core.StopRail.nearKey(id, parent, modes))) return@mapNotNull null
+            NearStop(if (rail) (parent ?: id) else id, name, la, lo, rail, Geo.metres(here, GeoPoint(la, lo)))
         }.sortedBy { it.meters }
     }
 
@@ -205,12 +208,13 @@ object TransitParse {
             val la = m.d("lat") ?: return@mapNotNull null
             val lo = m.d("lon") ?: return@mapNotNull null
             Raw(id, name, m.s("parentId"), Geo.metres(here, GeoPoint(la, lo)),
-                isRailStop(m.a("modes").map { it.text }), la, lo)
+                nl.haltewekker.core.StopRail.isRail(m.a("modes").map { it.text }, id), la, lo)
         }
         val out = ArrayList<NearStop>()
         val seen = HashSet<String>()
         for (r in raw.sortedBy { it.m }) {
-            val key = r.parent?.let { "p:$it" } ?: "n:${r.name.lowercase()}"
+            // (Berlin, 0.24.0) a German station's VBB and DELFI copies: one choice, by its DHID
+            val key = nl.haltewekker.core.StopRail.choiceKey(r.parent, r.name)
             if (!seen.add(key)) continue
             out.add(NearStop(r.parent ?: r.id, r.name, r.lat, r.lon, r.rail, r.m))
             if (out.size == limit) break

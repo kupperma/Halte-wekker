@@ -7,6 +7,7 @@ import nl.haltewekker.data.Transit
 import nl.haltewekker.data.TransitParse
 import nl.haltewekker.live.GPSFix
 import nl.haltewekker.live.LiveFeeds
+import nl.haltewekker.live.LiveNeed
 import nl.haltewekker.live.RealPositions
 import nl.haltewekker.logs.FieldFormat
 import nl.haltewekker.logs.FieldLog
@@ -203,11 +204,15 @@ class RideChoice {
 
     /** Each one with its own fresh GPS fix (OVapi for buses, NS by train number), and its previous one when seen. */
     private suspend fun withGPS(tracks: List<VehicleTrack>, byTrip: Map<String, TransitParse.LiveTrip>, now: Double): List<VehicleTrack> {
-        val buses = try { if (tracks.any { !it.isTrain }) LiveFeeds.busFixes() else emptyMap() } catch (_: Exception) { emptyMap() }
-        val trains = try { if (tracks.any { it.isTrain }) LiveFeeds.trainFixes() else emptyMap() } catch (_: Exception) { emptyMap() }
+        // (Berlin, 0.24.0) each trip by its first and last stop: all in Germany, nothing to fetch (`LiveNeed.skipFeeds`); a
+        // German one never takes an NS position by its number
+        val known = tracks.associate { t -> t.tripId to (byTrip[t.tripId]?.stops?.let { s -> LiveNeed.pathStops(listOf(s.map { it.point })) } ?: emptyList()) }
+        val skip = LiveNeed.skipFeeds(null, tracks.map { LiveNeed.Asked(it.tripId, known[it.tripId].orEmpty()) })
+        val buses = try { if (!skip && tracks.any { !it.isTrain }) LiveFeeds.busFixes() else emptyMap() } catch (_: Exception) { emptyMap() }
+        val trains = try { if (!skip && tracks.any { it.isTrain }) LiveFeeds.trainFixes() else emptyMap() } catch (_: Exception) { emptyMap() }
         val ns = HashSet<String>()
         val out = tracks.map { t ->
-            val f = if (t.isTrain) RealPositions.trainNumber(byTrip[t.tripId]?.num ?: "")?.let { n -> trains[n]?.let { RealPositions.usable(it, t.tripId, now, RealPositions.MATCH_FRESH) } }?.also { ns.add(t.tripId) }
+            val f = if (t.isTrain) RealPositions.trainNumber(byTrip[t.tripId]?.num ?: "")?.let { n -> trains[n]?.let { RealPositions.usable(it, t.tripId, now, RealPositions.MATCH_FRESH, known[t.tripId].orEmpty()) } }?.also { ns.add(t.tripId) }
             else RealPositions.usable(buses, t.tripId, now, RealPositions.MATCH_FRESH)
             if (f == null) t else {
                 val p = previous[t.tripId]?.takeIf { it.at < f.at }

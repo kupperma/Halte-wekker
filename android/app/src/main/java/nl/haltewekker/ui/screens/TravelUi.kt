@@ -162,10 +162,10 @@ fun TripNotes(t: DoorTrip, others: List<DoorTrip>, now: Double) {
     LaunchedEffect(t.id, s.studentOV, s.rainAdvice, s.ovFiets) {
         HabitStore.load(c)
         val product = StudentOV.Product.of(s.studentOV)
-        // (0.10.13) a way only in Belgium: the Dutch student OV doesn't count there
-        val belgian = nl.haltewekker.core.Country.onlyBelgium(t.rides.flatMap {
+        // (0.10.13) a way only in Belgium: the Dutch student OV doesn't count there; (Berlin, 0.24.0) nor a way only in Germany
+        val abroad = nl.haltewekker.core.Country.allAbroad(t.rides.flatMap {
             listOf(nl.haltewekker.core.CountryStop(it.fromId, it.fromLat, it.fromLon), nl.haltewekker.core.CountryStop("", it.toLat, it.toLon)) })
-        if (product != StudentOV.Product.NONE && !belgian) {
+        if (product != StudentOV.Product.NONE && !abroad) {
             val codes = NSCodes.get(c)
             val trains = t.rides.filter { it.isTrain }
             val cents = if (trains.isNotEmpty()) {

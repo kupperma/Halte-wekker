@@ -369,6 +369,12 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                 val target = model.target(dir)
                 when {
                     target == null -> Text(if (dir == Direction.TO_SCHOOL) "Set your school in Settings." else "Set your home in Settings.", color = DS.t.secondary)
+                    // (Berlin, 0.24.0, B12) far away in Germany it plans nothing by itself (`HomeModel.refreshNext`): not "no
+                    // trip found", but what to do instead
+                    first == null && nl.haltewekker.core.Country.farInGermany(here, target.point) -> {
+                        Text("Too far away to look up this trip by itself.", color = DS.t.secondary)
+                        QuietButton("Plan a trip") { onPlan(dir) }
+                    }
                     first == null && !loading -> Text("No trip found right now.", color = DS.t.secondary)
                     first != null -> {
                         val habits by nl.haltewekker.travel.HabitStore.book.collectAsState()
@@ -407,7 +413,7 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
             if (ride == null) nl.haltewekker.ui.UpdateBanner()
             nl.haltewekker.ui.friends.ShareAskCard()
             if (!Locator.granted(context)) Note("Allow location (Settings) for the map around you, the stops near you and trips from where you are.")
-            Text("Trips and times: Transitous (MOTIS). Live positions: OVapi and NS. Trains in Belgium: iRail (NMBS/SNCB open data). Map: OpenFreeMap, © OpenStreetMap contributors.",
+            Text("Trips and times: Transitous (MOTIS). Live positions: OVapi and NS. Trains in Belgium: iRail (NMBS/SNCB open data). Germany: trips and live times from Transitous. Map: OpenFreeMap, © OpenStreetMap contributors.",
                 color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(24.dp))
         }

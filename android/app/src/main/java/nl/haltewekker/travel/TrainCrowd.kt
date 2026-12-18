@@ -29,8 +29,14 @@ object TrainCrowd {
 
     private fun now() = System.currentTimeMillis() / 1000.0
 
-    /** A train's forecast (1 quiet, 2 busy, 3 very busy; 0 not known): NS's by its number, else iRail's. */
-    fun of(r: Ride): Int = if (!r.isTrain || r.num.isEmpty()) 0 else crowd[r.num] ?: crowd["be:" + r.num] ?: 0
+    /**
+     * A train's forecast (1 quiet, 2 busy, 3 very busy; 0 not known): NS's by its number, else iRail's. (Berlin, 0.24.0)
+     * A ride in Germany: 0, never a Dutch train's forecast by the same number (S-Bahn numbers are NS numbers too).
+     */
+    fun of(r: Ride): Int = if (!asks(r)) 0 else crowd[r.num] ?: crowd["be:" + r.num] ?: 0
+
+    /** A train with a number, not in Germany: its forecast may be looked up by that number (Dutch and Belgian as before). */
+    fun asks(r: Ride): Boolean = r.isTrain && r.num.isNotEmpty() && !nl.haltewekker.core.Country.onlyGermany(nl.haltewekker.live.LiveNeed.stops(r))
 
     /** A way's crowd as iOS fills it on the first train: its fullest train. */
     fun of(t: DoorTrip): Int = t.rides.filter { it.isTrain }.maxOfOrNull { of(it) } ?: 0

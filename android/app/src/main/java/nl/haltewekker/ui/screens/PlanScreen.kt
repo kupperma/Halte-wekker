@@ -418,6 +418,10 @@ fun PlanScreen(start: Direction?, canStart: Boolean, onBack: () -> Unit, onStart
             onMore = { u, retry -> if (retry) { moreAsked = u; moreTry++ } else if (moreAsked != u) moreAsked = u },
             loadedUntil = nl.haltewekker.travel.ResultsPaging.askFrom((trips + more).maxOfOrNull { it.first.departure }, pageCursor),
             moreEnd = moreEnd, moreFailed = moreFailed,
+            // (Berlin) to or from Germany: the chart's room for long trips (`ResultsChart.cap`)
+            german = dc.point?.let { nl.haltewekker.core.Country.german("", it.lat, it.lon) } == true ||
+                nl.haltewekker.travel.PlanFrom.of(here, foundAt, profile.home?.point, Locator.granted(context)).point
+                    ?.let { nl.haltewekker.core.Country.german("", it.lat, it.lon) } == true,
             onBack = back, onWhen = { whenOpen = true }, menu = menu,
             // Take docks it as Take always did; the page stays open on it and the button becomes the dock's next step.
             // (travel S5, plan-10, INV-22) through `TripDockStore.plan`: more than 3 h ahead it docks as planned

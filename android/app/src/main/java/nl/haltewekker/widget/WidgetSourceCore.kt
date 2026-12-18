@@ -87,7 +87,8 @@ object WidgetSourceCore {
             val la = num(m["lat"]) ?: return@mapNotNull null
             val lo = num(m["lon"]) ?: return@mapNotNull null
             val modes = (m["modes"] as? JsonArray)?.mapNotNull { str(it) } ?: emptyList()
-            val rail = modes.any { it.contains("RAIL") || it == "LONG_DISTANCE" || it == "HIGHSPEED" }
+            // (Berlin, 0.24.0, iOS `StopRail.isRail`) a German station's S-Bahn and U-Bahn platforms are rail too
+            val rail = nl.haltewekker.core.StopRail.isRail(modes, id)
             val parent = str(m["parentId"])?.takeIf { it.isNotEmpty() }
             val key = parent?.let { "p:$it" } ?: ("n:" + name.lowercase())
             Raw(key, StopBoardCore.Stop(parent ?: id, name, lat = la, lon = lo, rail = rail), metres(lat, lon, la, lo))

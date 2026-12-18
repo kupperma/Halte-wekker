@@ -223,6 +223,7 @@ fun PlanResults(
     onTake: (DoorTrip) -> Unit, dark: Boolean, loadedUntil: Double? = null,
     show: nl.haltewekker.travel.TripLoad.Show = nl.haltewekker.travel.TripLoad.Show.FRESH, staleAt: Double? = null,
     onRetry: () -> Unit = {}, onBoard: (() -> Unit)? = null, moreEnd: Boolean = false, moreFailed: Boolean = false,
+    german: Boolean = false,
     extra: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -272,7 +273,10 @@ fun PlanResults(
     LaunchedEffect(start, lastDep, loadingMore, moreFailed, moreEnd) {
         if (!loadingMore && !moreFailed && !moreEnd && lastDep != null && ResultsChart.needsMore(start, lastDep)) more(lastDep, false)
     }
-    val rows = ResultsChart.rows(chart, start, ResultsChart::takeable, bestId)
+    // (Berlin, 0.24.0) a plan to or from Germany whose every trip takes over five hours (Utrecht to Berlin): the track
+    // grows to hold them (`ResultsChart.cap`); every Dutch plan keeps five hours
+    val cap = remember(chart, german) { ResultsChart.cap(chart.minOfOrNull { it.arrive - it.start }, german) }
+    val rows = ResultsChart.rows(chart, start, ResultsChart::takeable, bestId, cap = cap)
     // every window change: said politely (TalkBack)
     var said by remember { mutableStateOf<Double?>(null) }
     LaunchedEffect(start, rows.size) {
@@ -325,7 +329,7 @@ fun PlanResults(
                 Spacer(Modifier.weight(0.6f))
                 ChartCard(rows, now, off, origin, start, lo, hi, live = { live = it }, onStart = { start = it; moved = true }, pickId, bestId, bw,
                     reduce, loadingMore || (loading && trips.isEmpty()), lastDep, step, onSelect, { pick?.let(onTake) }, glass,
-                    hint = ResultsPaging.hint(laterState), laterState = laterState, onLater = later, onPull = pull)
+                    hint = ResultsPaging.hint(laterState), laterState = laterState, onLater = later, onPull = pull, cap = cap)
                 Spacer(Modifier.weight(0.4f))
             }
             }
@@ -437,7 +441,8 @@ private class SnapFling(val decay: androidx.compose.animation.core.DecayAnimatio
 private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, origin: Double, start: Double, lo: Double, hi: Double,
                       live: (Double) -> Unit, onStart: (Double) -> Unit, pickId: String?, bestId: String?, bw: String, reduce: Boolean,
                       loadingMore: Boolean, loadedUntil: Double?, step: (Int) -> Unit, onSelect: (String) -> Unit, onTake: () -> Unit, glass: Color,
-                      hint: String, laterState: ResultsPaging.Later, onLater: () -> Unit, onPull: () -> Unit) {
+                      hint: String, laterState: ResultsPaging.Later, onLater: () -> Unit, onPull: () -> Unit,
+                      cap: Double = ResultsChart.MAX_SPAN) {
     val density = LocalDensity.current
     val view = LocalView.current
     val measurer = rememberTextMeasurer()
@@ -450,7 +455,7 @@ private fun ChartCard(rows: List<ResultsChart.Trip>, now: Double, off: Int, orig
                 val wPx = constraints.maxWidth.toFloat()
                 // (0.20.2) px per second: the track fits the rows' whole bars (`ResultsChart.span`), the flag's room kept free
                 val capPx = with(density) { ResultsChart.CAP_ROOM.dp.toPx() }
-                val span = ResultsChart.span(rows, start)
+                val span = ResultsChart.span(rows, start, cap)
                 val pps = ((wPx - capPx).coerceAtLeast(1f) / span).toFloat()
                 val toPx = { t: Double -> ((t - origin) * pps).toFloat() }
                 val contentW = with(density) { ((hi + wPx / pps - origin) * pps).toFloat().toDp() }

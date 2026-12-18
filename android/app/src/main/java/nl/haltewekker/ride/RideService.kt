@@ -45,6 +45,7 @@ import nl.haltewekker.match.OnBoardRules
 import nl.haltewekker.match.ChooseGPS
 import nl.haltewekker.data.TransitParse
 import nl.haltewekker.live.LiveFeeds
+import nl.haltewekker.live.LiveNeed
 import nl.haltewekker.live.RealPositions
 import kotlin.math.abs
 
@@ -363,7 +364,7 @@ class RideService : Service() {
         if (!goForeground()) {
             // Not allowed to follow location now (started from the background without "all the time"): the backup
             // alarm still rings, from here, and the alarm screen brings the app to the front.
-            if (intent?.action == ACTION_BACKUP && RideStore.state.value?.phase == Phase.SLEEPING) ring("backup alarm by time")
+            if (intent?.action == ACTION_BACKUP) backupDue()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -378,7 +379,7 @@ class RideService : Service() {
         when (intent?.action) {
             ACTION_STOP_ALARM -> stopAlarm()
             ACTION_END -> { end(byHand = intent.getBooleanExtra(EXTRA_BY_HAND, true)); return START_NOT_STICKY }
-            ACTION_BACKUP -> if (RideStore.state.value?.phase == Phase.SLEEPING) ring("backup alarm by time")
+            ACTION_BACKUP -> backupDue()
             ACTION_ON_IT -> onIt()
             ACTION_WAKE -> intent.getDoubleExtra(EXTRA_KM, -1.0).takeIf { it > 0 }?.let(::setWakeKm)
             ACTION_ANSWER -> intent.getStringExtra(EXTRA_TRIP)?.let(::answer)
@@ -1030,9 +1031,10 @@ class RideService : Service() {
         }
     }
 
-    private fun ring(why: String, fire: WakeRule.Fire? = null) {
+    private fun ring(why: String, fire: WakeRule.Fire? = null, fromQuiet: Boolean = false) {
         val s = RideStore.state.value ?: return
-        if (s.phase != Phase.SLEEPING) return
+        // (Berlin, 0.24.0) `fromQuiet`: the backup on a quiet leg to a stop in Germany (`backupDue`), awake but not rung
+        if (s.phase != Phase.SLEEPING && !(fromQuiet && s.phase == Phase.AWAKE)) return
         // (0.21.23, iOS 0.54.21 `ArrivalAlert`) a stop you acknowledged never rings again on this trip
         val key = s.leg?.to?.let { ArrivalAlert.stopKey(it.lat, it.lon) }
         if (key != null && key in s.ackedStops) {
@@ -1541,7 +1543,7 @@ class RideService : Service() {
         return try {
             // a train by its number: the planned one's, else the one the trip look found for it
             val f = if (s.vehicleIsTrain ?: leg.isTrain) ((if (v == leg.tripId) RealPositions.trainNumber(leg.num) else null) ?: look.trainNumbers[v])
-                ?.let { n -> LiveFeeds.trains[n] }?.let { RealPositions.usable(it, v, now, RealPositions.MATCH_FRESH) }
+                ?.let { n -> LiveFeeds.trains[n] }?.let { RealPositions.usable(it, v, now, RealPositions.MATCH_FRESH, LiveNeed.stops(leg)) }
                 else RealPositions.usable(LiveFeeds.buses.fixes, v, now, RealPositions.MATCH_FRESH)
             TravelSnapshot.anchor(v, f, wakeRoute, wakeRouteOwner)
         } catch (_: Exception) { null }
@@ -1739,9 +1741,9 @@ class RideService : Service() {
         // the trains' lateness, for money back
         if (l.isTrain) RideStore.update(this) { it.copy(trainLates = it.trainLates + lateMin, trainEndPlanned = l.scheduledArrival, trainEndActual = now) }
         // "Did you check out?" a minute after getting off, where the card wants it (iOS 0.36)
-        // (0.10.13) not where you got off in Belgium: no OV-chipkaart there
-        val offInBelgium = l.to?.let { nl.haltewekker.core.Country.of("", it.lat, it.lon) == nl.haltewekker.core.Country.BE } ?: false
-        if (st.checkOut && !offInBelgium) {
+        // (0.10.13) not where you got off in Belgium: no OV-chipkaart there; (Berlin, 0.24.0) nor in Germany
+        val offAbroad = l.to?.let { nl.haltewekker.core.Country.abroad("", it.lat, it.lon) } ?: false
+        if (st.checkOut && !offAbroad) {
             val rides = s.trip.rides.map { nl.haltewekker.travel.CheckOut.Ride(it.isTrain, it.agency) }
             if (nl.haltewekker.travel.CheckOut.due(s.index, rides)) {
                 val next = s.trip.rides.getOrNull(s.index + 1)
@@ -1768,9 +1770,10 @@ class RideService : Service() {
     /** Money back for a late train (iOS 0.36), once, after the trip. */
     private fun delayClaim(s: RideState) {
         if (!app.store.settings.value.delayClaim || s.trainLates.isEmpty()) return
-        // (0.10.13) trains only in Belgium: NS's money back isn't for them (SNCB's own rules aren't told)
+        // (0.10.13) trains only in Belgium: NS's money back isn't for them (SNCB's own rules aren't told); (Berlin, 0.24.0)
+        // nor trains only in Germany (S-Bahn, U-Bahn and trams count as trains here). Netherlands to Berlin: as before
         val trains = s.trip.rides.filter { it.isTrain }
-        if (trains.isNotEmpty() && nl.haltewekker.core.Country.onlyBelgium(trains.flatMap {
+        if (trains.isNotEmpty() && nl.haltewekker.core.Country.allAbroad(trains.flatMap {
                 listOf(nl.haltewekker.core.CountryStop(it.fromId, it.fromLat, it.fromLon), nl.haltewekker.core.CountryStop("", it.toLat, it.toLon)) })) return
         val m = nl.haltewekker.travel.DelayClaim.minutesLate(s.trainEndPlanned, s.trainEndActual, s.trainLates)
         if (!nl.haltewekker.travel.DelayClaim.due(m, told = false) || m == null) return
@@ -1813,9 +1816,36 @@ class RideService : Service() {
         FieldLog.ride(if (short) FieldFormat.rideShort(LegAlarm.span(s.leg?.from, s.leg?.to), s.wakeMetres, after) else FieldFormat.rideWake(metres, after))
         RideStore.update(this) { it.copy(phase = Phase.AWAKE, quietLeg = true,
             note = if (short) "A short ride: a quiet word before your stop, no alarm." else "You started close to your stop: it tells you when you're there.") }
-        cancelBackup()
+        // (Berlin, 0.24.0, `QuietRing`) to a stop in Germany the backup before the arrival stays: underground (the U-Bahn)
+        // no fix brings the quiet word. Dutch and Belgian stops: off, as before
+        val to = s.leg?.to
+        if (to != null && QuietRing.armed(Phase.AWAKE, true, nl.haltewekker.core.Country.german("", to.lat, to.lon))) {
+            scheduleBackup()
+            val at = backupScheduledFor
+            if (at != null) {
+                FieldLog.ride("backup · kept on a quiet leg: ${RideStore.state.value?.shownArrival?.let { Math.round(it - at).toString() + " s before the arrival" } ?: "by time"}")
+                RideStore.update(this) { it.copy(note = if (short) "A short ride: a quiet word before your stop; the backup alarm still rings by time."
+                    else "You started close to your stop: it tells you when you're there; the backup alarm still rings by time.") }
+            }
+        } else cancelBackup()
         sendTravel()                                        // (travel S1b) a phase change, after the backup is off (S1b review)
         notifyRide(force = true)
+    }
+
+    /**
+     * The backup alarm's time (AlarmManager): it rings a sleeping leg as always. (Berlin, 0.24.0, `QuietRing`) A quiet leg
+     * to a stop in Germany (a short U-Bahn or tram hop, often underground) rings too, once: from then on it is a leg that
+     * rang (no quiet word after it), and no sample for the learned wake minutes (they act on Dutch rides too).
+     */
+    private fun backupDue() {
+        val s = RideStore.state.value ?: return
+        if (s.phase == Phase.SLEEPING) { ring("backup alarm by time"); return }
+        val to = s.leg?.to ?: return
+        if (s.phase != Phase.AWAKE || !s.quietLeg || !QuietRing.armed(s.phase, s.quietLeg, nl.haltewekker.core.Country.german("", to.lat, to.lon))) return
+        FieldLog.ride("backup · by time on a quiet leg: the alarm, as on a sleeping leg")
+        RideStore.update(this) { it.copy(quietLeg = false, readyTold = true) }
+        ring("backup alarm by time, a short leg", fromQuiet = true)
+        RideStore.update(this) { it.copy(wakeNoted = true) }
     }
 
     /** (iOS `checkShortNotice`) a quiet leg's "Get off at the next stop": once a leg, not in its first minute. */
@@ -1942,7 +1972,9 @@ class RideService : Service() {
     private suspend fun vehicleFixAlong(tripId: String?, leg: nl.haltewekker.data.Ride, route: List<GeoPoint>, now: Double, pace: Double?): Double? {
         if (tripId == null || !app.store.settings.value.realPositions) return null
         val f = try {
-            if (leg.isTrain) RealPositions.trainNumber(leg.num)?.let { n -> LiveFeeds.trainFixes()[n] }?.let { RealPositions.usable(it, tripId, now, 120.0) }
+            // (Berlin, 0.24.0) a leg in Germany is in neither feed: no download on every tunnel step
+            if (LiveNeed.germanTrip(tripId, LiveNeed.stops(leg))) null
+            else if (leg.isTrain) RealPositions.trainNumber(leg.num)?.let { n -> LiveFeeds.trainFixes()[n] }?.let { RealPositions.usable(it, tripId, now, 120.0, LiveNeed.stops(leg)) }
             else RealPositions.usable(LiveFeeds.busFixes(), tripId, now, 120.0)
         } catch (_: Exception) { null } ?: return null
         val pr = Geo.project(f.point, route) ?: return null
@@ -2200,7 +2232,7 @@ class RideService : Service() {
         val v = s.vehicleTripId?.takeIf { !atChange }
         val leg = s.leg
         val fixAge = if (v == null || leg == null || !app.store.settings.value.realPositions) null else try {
-            val f = if (leg.isTrain) RealPositions.trainNumber(leg.num)?.let { n -> LiveFeeds.trains[n] }?.let { RealPositions.usable(it, v, now, MissRule.FIX_FRESH) }
+            val f = if (leg.isTrain) RealPositions.trainNumber(leg.num)?.let { n -> LiveFeeds.trains[n] }?.let { RealPositions.usable(it, v, now, MissRule.FIX_FRESH, LiveNeed.stops(leg)) }
                 else RealPositions.usable(LiveFeeds.buses.fixes, v, now, MissRule.FIX_FRESH)
             f?.let { now - it.at }
         } catch (_: Exception) { null }
@@ -2325,12 +2357,14 @@ class RideService : Service() {
         val none = MissCall.Seen.NONE to null
         if (!atChange || !app.store.settings.value.realPositions) return none
         val from = next.from ?: return none
+        // (Berlin, 0.24.0) a next ride in Germany is in neither feed: no asks, no Dutch train's position by its number
+        if (LiveNeed.germanTrip(next.tripId, LiveNeed.stops(next))) return none
         val t = nextTrip?.takeIf { it.first == next.tripId && now - nextTripAt < 120 }?.second
             ?: (try { Transit.trip(next.tripId, maxAge = 60.0) } catch (_: Exception) { null })?.also { nextTrip = next.tripId to it; nextTripAt = now }
             ?: return none
         val f = try {
             if (next.isTrain || RealPositions.isRail(t.mode)) RealPositions.trainNumber(next.num.ifEmpty { t.num })?.let { n -> LiveFeeds.trainFixes()[n] }
-                ?.let { RealPositions.usable(it, next.tripId, now, MissRule.FIX_FRESH) }
+                ?.let { RealPositions.usable(it, next.tripId, now, MissRule.FIX_FRESH, LiveNeed.stops(next)) }
             else RealPositions.usable(LiveFeeds.busFixes(), next.tripId, now, MissRule.FIX_FRESH)
         } catch (_: Exception) { null } ?: return none
         val seen = MissCall.seenOnRoad(t.path, t.stops.map { it.point }, from, f.point, now - f.at)
@@ -3194,6 +3228,9 @@ class RideService : Service() {
         val v = s.vehicleTripId ?: return
         if (!leg.isTrain || choice.active || s.vehicleSource == VehicleSource.BY_HAND || now - rivalAt < nl.haltewekker.match.TrainRules.RIVAL_EVERY) return
         if (!(s.phase == Phase.SLEEPING || s.phase == Phase.AWAKE) || !app.store.settings.value.realPositions) return
+        // (Berlin, 0.24.0) a leg in Germany: no train there has an NS position, so no rival can be found by one (only the
+        // German veto: Belgian legs keep today's look)
+        if (nl.haltewekker.core.Country.onlyGermany(LiveNeed.stops(leg))) return
         rivalAt = now
         val mine = fixes.toList()
         // the trains' numbers, for their NS positions (their trip answers, a few at a time)
@@ -3240,7 +3277,9 @@ class RideService : Service() {
             val b = try { Transit.board(listOf(key), n = 30, keep = 0.0) } catch (_: Exception) { emptyList() }
             if (b.isNotEmpty()) { list = b; otherBoard = key to b; otherBoardAt = now }
         }
-        val buses = try { LiveFeeds.busFixes() } catch (_: Exception) { emptyMap() }
+        // (Berlin, 0.24.0) at a stop in Germany with only German buses on its board: in OVapi's feed none is, so no download
+        val skipFeed = LiveNeed.skipFeeds(f.p, list.filter { !it.cancelled && !it.train }.map { LiveNeed.Asked(it.tripId, listOf(nl.haltewekker.core.CountryStop(key, from.lat, from.lon))) })
+        val buses = if (skipFeed) emptyMap() else try { LiveFeeds.busFixes() } catch (_: Exception) { emptyMap() }
         val seen = list.filter { !it.cancelled && !it.train }.map { d ->
             val g = RealPositions.usable(buses, d.tripId, now, OtherAtStop.FIX_FRESH)
             OtherAtStop.Seen(d.tripId, d.line, nl.haltewekker.ui.Fmt.place(d.headsign), d.time, g?.let { Geo.metres(it.point, f.p) }, g?.let { now - it.at })
@@ -3266,7 +3305,8 @@ class RideService : Service() {
     private fun scheduleBackup() {
         val s = RideStore.state.value ?: return
         val leg = s.leg ?: return
-        if (s.phase != Phase.SLEEPING) return
+        // (Berlin, 0.24.0) asleep, as before; or a quiet leg to a stop in Germany (`QuietRing`)
+        if (!QuietRing.armed(s.phase, s.quietLeg, leg.to?.let { nl.haltewekker.core.Country.german("", it.lat, it.lon) } == true)) return
         val now = Iso.now()
         val on = app.store.settings.value.backupAlarm
         // (0.10.25, iOS 0.43.4) before the arrival as before; that time gone already (a late start, a leg near its end),
@@ -3274,8 +3314,7 @@ class RideService : Service() {
         // (0.21.23, iOS 0.54.21) by the time reconciled with the distance left (`shownArrival`): never sooner than the
         // prediction (8 December iOS's rang by a stale 10:09 with the bus still 2.9 km out)
         val arr = s.shownArrival
-        val at = WakeRules.backupAt(arr, leg.isTrain, s.wakeMetres, now, on)
-            ?: RingRule.backupAt(if (on) RingRule.Backup.AtArrival else RingRule.Backup.Off, arr, s.legStart, now, wakeUp = !s.quietLeg)
+        val at = QuietRing.backupAt(arr, leg.isTrain, s.wakeMetres, s.legStart, now, on, s.quietLeg)
         if (at == null) { cancelBackup(); return }
         if (backupScheduledFor?.let { abs(it - at) < 30 } == true) return
         backupScheduledFor = at
@@ -3664,7 +3703,9 @@ class RideService : Service() {
         val me = mine.lastOrNull() ?: return null
         val soon = r.ways.filter { kotlin.math.abs(it.first.departure - now) <= StandingWith.FETCH_AHEAD && it.first.fromId != "onboard" }
         if (soon.isEmpty()) return null
-        if (StandingWith.fetchDue(soon.map { it.first.departure }, now, standFetched)) {
+        // (Berlin, 0.24.0) every way leaving soon in Germany, and you there: in neither feed, so no download
+        val skip = LiveNeed.skipFeeds(me.p, soon.map { LiveNeed.Asked(it.first.tripId, LiveNeed.stops(it.first)) })
+        if (!skip && StandingWith.fetchDue(soon.map { it.first.departure }, now, standFetched)) {
             standFetched = now
             standBuses = try { nl.haltewekker.live.LiveFeeds.busFixes() } catch (_: Exception) { standBuses }
             if (soon.any { it.first.isTrain }) standTrains = try { nl.haltewekker.live.LiveFeeds.trainFixes() } catch (_: Exception) { standTrains }
@@ -3672,7 +3713,7 @@ class RideService : Service() {
         var pick: Pair<nl.haltewekker.data.DoorTrip, nl.haltewekker.live.GPSFix>? = null
         for (t in soon) {
             val f = nl.haltewekker.live.RealPositions.usable(standBuses, t.first.tripId, now, nl.haltewekker.live.RealPositions.MATCH_FRESH)
-                ?: nl.haltewekker.live.RealPositions.trainNumber(t.first.num)?.let { n -> standTrains[n]?.let { nl.haltewekker.live.RealPositions.usable(it, t.first.tripId, now, nl.haltewekker.live.RealPositions.MATCH_FRESH) } }
+                ?: nl.haltewekker.live.RealPositions.trainNumber(t.first.num)?.let { n -> standTrains[n]?.let { nl.haltewekker.live.RealPositions.usable(it, t.first.tripId, now, nl.haltewekker.live.RealPositions.MATCH_FRESH, LiveNeed.stops(t.first)) } }
                 ?: continue
             if (t.first.tripId == standState.id) { pick = t to f; break }
             val p = pick

@@ -338,7 +338,7 @@ object LiveLinkStore {
             val saved = nl.haltewekker.ride.RideCacheStore.saved(tripId, s.startedAt, now)
             val num = leg.num.ifEmpty { FriendTravelShare.numbers[tripId] ?: "" }
             val fix = if (s.vehicleTripId == null) null else nl.haltewekker.live.RealPositions.usable(nl.haltewekker.live.LiveFeeds.buses.fixes, tripId, now)
-                ?: num.toIntOrNull()?.let { nl.haltewekker.live.LiveFeeds.trains[it] }?.let { nl.haltewekker.live.RealPositions.usable(it, tripId, now) }
+                ?: num.toIntOrNull()?.let { nl.haltewekker.live.LiveFeeds.trains[it] }?.let { nl.haltewekker.live.RealPositions.usable(it, tripId, now, stops = nl.haltewekker.live.LiveNeed.stops(leg)) }
             val coach = FriendTravelShare.coachTrip.value?.let { id -> FriendTravelShare.coach.value?.let { id to it } }
             val f = nl.haltewekker.ride.TravelHost.frame.value
             // (travel S4) the leg's stops and the next one by where the vehicle is: the frame's rows of this leg (S4 review
