@@ -85,12 +85,17 @@ section("vote", async (browser) => {
   const { devices } = require("playwright");
   const phone = devices["iPhone 13"];
   const names = Array.from({ length: 12 }, (_, i) => (i === 11 ? XSS : ""));
-  const open = async (ctx) => {
+  const open = async (ctx, before) => {
     const pg = await ctx.newPage();
     pg.on("dialog", (d) => { pg.dialogSeen = true; d.dismiss(); });
+    pg.sockets = 0;
+    pg.on("websocket", () => { pg.sockets++; }); // the spec: phones do not open a WebSocket
+    if (before) await before(pg);
     await pg.goto(base + "/");
     return pg;
   };
+  const toFront = (pg) => pg.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  const inView = (loc) => loc.evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
   const tap = (pg, n) => pg.locator(".grid .num").nth(n - 1).click();
 
   // Full flow, names rendered literally, own number blocked.
@@ -117,6 +122,7 @@ section("vote", async (browser) => {
   await pg.getByText("1 person voted").waitFor();
   assert.equal((await hostState()).voters, 1);
   assert.ok(!pg.dialogSeen, "an alert fired");
+  assert.equal(pg.sockets, 0, "the vote page opened a WebSocket");
 
   // Reload shows the Done screen; change a pick.
   await pg.reload();
@@ -165,6 +171,88 @@ section("vote", async (browser) => {
   ctx = await browser.newContext({ ...phone });
   pg = await open(ctx);
   await pg.getByText("Voting is closed").waitFor();
+  await ctx.close();
+
+  // Closed when the phone opens, reopened later: the closed screen checks again on its own (no reload, no socket).
+  await resetContest({ open: false });
+  ctx = await browser.newContext({ ...phone });
+  pg = await open(ctx, (p) => p.clock.install());
+  await pg.getByText("Voting is closed").waitFor();
+  await hostPost("voting", { open: true });
+  await pg.clock.fastForward(30000); // past one 20 s check, short of the 10 s request timeout it starts
+  await pg.getByText("Which magazine is yours?").waitFor({ timeout: 3000 });
+  assert.equal(await pg.getByText("Voting is closed").count(), 0);
+  assert.equal(pg.sockets, 0, "the vote page opened a WebSocket");
+  await ctx.close();
+
+  // Closed mid-vote and reopened: the phone keeps its step and its picks.
+  await resetContest();
+  ctx = await browser.newContext({ ...phone });
+  pg = await open(ctx);
+  await pg.getByRole("button", { name: "I didn't make one" }).click();
+  await pg.getByRole("button", { name: "Next: Category 1" }).click();
+  await tap(pg, 5);
+  await pg.getByRole("button", { name: "Next: Category 2" }).click();
+  await tap(pg, 6);
+  await hostPost("voting", { open: false });
+  await toFront(pg); // the phone comes back to the foreground and asks again
+  await pg.getByText("Voting is closed").waitFor({ timeout: 3000 });
+  await hostPost("voting", { open: true });
+  await toFront(pg);
+  await pg.getByText("3 of 5").waitFor({ timeout: 3000 });
+  assert.equal(await pg.locator(".grid .num").nth(5).getAttribute("aria-pressed"), "true", "pick kept");
+  await pg.getByRole("button", { name: "Next: Category 3" }).click();
+  await tap(pg, 7);
+  await pg.getByRole("button", { name: "Check my votes" }).click();
+  // Closed while on Check: Send meets 409; after the reopen the Check step returns with the picks.
+  await hostPost("voting", { open: false });
+  await pg.getByRole("button", { name: "Send my votes" }).click();
+  await pg.getByText("Voting is closed").waitFor();
+  await hostPost("voting", { open: true });
+  await toFront(pg);
+  await pg.getByRole("button", { name: "Send my votes" }).waitFor({ timeout: 3000 });
+  assert.deepEqual(await pg.locator(".sum").allInnerTexts(), ["Category 1 · 5", "Category 2 · 6", "Category 3 · 7"]);
+  await pg.getByRole("button", { name: "Send my votes" }).click();
+  await pg.getByText("Your votes are in").waitFor();
+  hs = await hostState();
+  assert.equal(hs.voters, 1);
+  assert.deepEqual(hs.results.columns.slice(1).map((c) => c.rows.find((r) => r.votes > 0).number), [5, 6, 7]);
+  assert.equal(pg.sockets, 0, "the vote page opened a WebSocket");
+  await ctx.close();
+
+  // A small phone (320x568): every new step opens at the top, with its title and step count in view;
+  // a tap inside a step keeps the scroll position.
+  await resetContest({ categories: ["Cover", "Layout", "Story"] });
+  ctx = await browser.newContext({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  pg = await open(ctx);
+  await pg.getByRole("button", { name: "I didn't make one" }).click();
+  await pg.getByRole("button", { name: "Next: Cover" }).click();
+  await tap(pg, 37);
+  assert.ok((await pg.evaluate(() => scrollY)) > 0, "a tap inside a step keeps the scroll position");
+  await pg.getByRole("button", { name: "Next: Layout" }).click();
+  assert.equal(await pg.locator("h2").innerText(), "Layout");
+  assert.ok(await inView(pg.locator("h2")), "the Layout title is off-screen after Next");
+  assert.ok(await inView(pg.getByText("3 of 5")), "the step count is off-screen after Next");
+  await tap(pg, 36);
+  await pg.getByRole("button", { name: "‹ Back" }).click();
+  assert.equal(await pg.locator("h2").innerText(), "Cover");
+  assert.ok(await inView(pg.locator("h2")), "the Cover title is off-screen after Back");
+  await pg.getByRole("button", { name: "Next: Layout" }).click();
+  await tap(pg, 36);
+  await pg.getByRole("button", { name: "Next: Story" }).click();
+  assert.ok(await inView(pg.locator("h2")), "the Story title is off-screen after Next");
+  await tap(pg, 35);
+  await pg.getByRole("button", { name: "Check my votes" }).click();
+  assert.ok(await inView(pg.getByText("Check your votes")), "the Check title is off-screen");
+  await pg.locator(".sum").nth(1).click();
+  assert.equal(await pg.locator("h2").innerText(), "Layout");
+  assert.ok(await inView(pg.locator("h2")), "the Layout title is off-screen after a Check row");
+  await tap(pg, 34);
+  await pg.getByRole("button", { name: "Next: Story" }).click();
+  await pg.getByRole("button", { name: "Check my votes" }).click();
+  await pg.getByRole("button", { name: "Send my votes" }).click();
+  await pg.getByText("Your votes are in").waitFor();
+  assert.ok(await inView(pg.getByText("Your votes are in")), "the Done title is off-screen");
   await ctx.close();
 
   // No working localStorage: voting still works for the visit.

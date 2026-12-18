@@ -36,10 +36,14 @@ var voter = null;      // 22-char code
 var saved = null;      // ballot picks stored on the server for this phone, or null
 var own = null;        // null = not answered, 0 = didn't make one, n = number
 var picks = [];        // per category: number or null
-var view = "steps";    // steps | done | closed
+var view = "steps";    // steps | done. "Voting is closed" is not a view: it shows whenever S.open is false,
+                       // and the view underneath (with its step and picks) comes back when voting reopens.
 var step = 0;
 var sending = false;
 var note = "";         // error line for the current step
+var shownKey = null;   // which screen is on show (closed, done or a step): a new one starts at the top
+var closedTimer = null;
+var CLOSED_POLL_MS = 20000; // while "Voting is closed" shows, ask again this often (no WebSocket on phones)
 
 function newVoter() {
   var b = new Uint8Array(16);
@@ -86,12 +90,12 @@ function header(n, total) {
 function foot() { return el("p", "t-foot muted", "Anonymous: this phone keeps a random code, not your name."); }
 function focusTitle(t) { t.setAttribute("tabindex", "-1"); try { t.focus({ preventScroll: true }); } catch (e) {} }
 
-function picksList() {
+function picksList(values) {
   var list = el("div", "list");
   for (var c = 0; c < S.categories.length; c++) {
     var r = el("div", "rowline t-body");
     r.appendChild(el("span", "", S.categories[c]));
-    r.appendChild(el("span", "strong", label(picks[c])));
+    r.appendChild(el("span", "strong", label(values[c])));
     list.appendChild(r);
   }
   return list;
@@ -100,10 +104,16 @@ function picksList() {
 function render() {
   if (!S) return;
   clear();
-  if (view === "closed" || (!S.open && view !== "done")) { renderClosed(); return; }
-  if (view === "done") { renderDone(); return; }
   if (step >= stepCount()) step = stepCount() - 1;
-  renderStep();
+  var key = !S.open ? "closed" : view === "done" ? "done" : "step" + step;
+  if (!S.open) renderClosed();
+  else if (view === "done") renderDone();
+  else renderStep();
+  watchClosed(!S.open);
+  // A new screen (Next, Back, a Check row, an error that moves the step, Done, closed or reopened) starts at the
+  // top, so its title and step count are in view; a re-render within the same screen keeps the scroll position.
+  if (key !== shownKey) { shownKey = key; try { window.scrollTo(0, 0); } catch (e) {} }
+  if (note) { var shown = main.querySelector(".err"); if (shown && shown.scrollIntoView) shown.scrollIntoView({ block: "nearest" }); }
 }
 
 function renderClosed() {
@@ -111,7 +121,7 @@ function renderClosed() {
   box.appendChild(header());
   var t = el("h2", "t-large", "Voting is closed");
   box.appendChild(t);
-  if (saved) { picks = savedPicks(); box.appendChild(picksList()); }
+  if (saved) box.appendChild(picksList(savedPicks())); // the picks being edited stay in picks for the reopen
   box.appendChild(foot());
   main.appendChild(box);
   focusTitle(t);
@@ -122,7 +132,7 @@ function renderDone() {
   box.appendChild(header());
   var t = el("h2", "t-large", "Your votes are in");
   box.appendChild(t);
-  box.appendChild(picksList());
+  box.appendChild(picksList(picks));
   box.appendChild(el("p", "t-sub muted", peopleVoted(S.voters)));
   if (S.open) {
     var b = el("button", "btn wide", "Change my votes");
@@ -214,8 +224,9 @@ function renderStep() {
 
   var t = el("h2", "t-large", title);
   box.appendChild(t);
-  box.appendChild(content);
+  // The error line sits right under the title, so it is in view when its step opens at the top (hierarchy: position).
   if (note) { var e = el("p", "err t-sub", note); e.setAttribute("role", "alert"); box.appendChild(e); }
+  box.appendChild(content);
   box.appendChild(foot());
   var dock = el("div", "dock");
   var go = el("button", "cta", cta);
@@ -226,7 +237,6 @@ function renderStep() {
   box.appendChild(dock);
   main.appendChild(box);
   if (step > 0 || note) focusTitle(t);
-  if (note) { var shown = box.querySelector(".err"); if (shown && shown.scrollIntoView) shown.scrollIntoView({ block: "nearest" }); }
 }
 
 function send() {
@@ -252,8 +262,7 @@ function send() {
       step = at + (S.askOwn ? 1 : 0);
       note = "That is your own magazine. Pick another one.";
     } else if (code === "closed") {
-      S.open = false;
-      view = "closed";
+      S.open = false; // shows "Voting is closed"; view, step and picks stay for when voting reopens
       note = "";
     } else {
       note = "Couldn't send. Try again.";
@@ -264,11 +273,22 @@ function send() {
 
 voter = getVoter();
 
+// New state from the server. Within a step nothing is redrawn (the voter keeps their place); the Done and closed
+// screens are redrawn, and so is every screen when voting opens or closes.
 function onState(s) {
+  var wasOpen = S ? S.open : null;
   S = s;
-  if (!S.open && view === "steps") view = "closed";
-  if (view === "done" || view === "closed") render();
+  if (S.open !== wasOpen) note = ""; // an old error line does not belong on the reopened step
+  if (view === "done" || !S.open || S.open !== wasOpen) render();
 }
+function refresh() { return api("/api/state").then(onState, function () {}); }
+function watchClosed(on) {
+  if (on && !closedTimer) closedTimer = setInterval(function () { if (document.visibilityState !== "hidden") refresh(); }, CLOSED_POLL_MS);
+  if (!on && closedTimer) { clearInterval(closedTimer); closedTimer = null; }
+}
+// Phones do not open a WebSocket (spec): the page asks for the state when it opens, after sending, when it comes
+// back to the foreground, and every 20 s while it shows "Voting is closed".
+document.addEventListener("visibilitychange", function () { if (S && document.visibilityState === "visible") refresh(); });
 
 function start() {
   main.appendChild(el("p", "t-sub muted", "Loading…"));
@@ -279,9 +299,8 @@ function start() {
     S = r[0];
     saved = Array.isArray(r[1]) ? r[1] : null;
     begin();
-    view = !S.open ? "closed" : saved ? "done" : "steps";
+    view = saved ? "done" : "steps";
     render();
-    live({ onState: onState });
   }, function () {
     clear();
     var box = el("div", "stack");
