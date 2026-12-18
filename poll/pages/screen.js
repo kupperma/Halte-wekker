@@ -6,31 +6,39 @@
 // Colour reasons: accent green = the app's brand colour (consistency) and "quality" for bars and the live dot;
 // secondary grey for "reconnecting" (neutral, not alarming, since nobody on the stage can act on it);
 // the QR card is white with dark text in both themes because a code must be dark on a light, calm background (rule 6).
-// Type is sized in vw with a 32 px floor so names and numbers read from the back of the room at 1080p.
+// Type is sized for distance on both axes and on the column's own width (--fs below): 32.6 px at 1920x1080 with three
+// categories, smaller on smaller or scaled screens and with more columns, so a number or a vote count is never cut.
 import { page } from "./base.js";
 
 const CSS = String.raw`
 body{overflow:hidden}
 main.screen{max-width:none;height:100vh;margin:0;padding:clamp(16px,1.7vw,32px);display:grid;grid-template-columns:61.8fr 38.2fr;gap:clamp(16px,1.7vw,32px)}
 .results{min-width:0;display:flex;flex-direction:column;gap:clamp(16px,1.7vw,32px)}
-.results h1{font-size:clamp(40px,3.4vw,64px);line-height:1.1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.results h1{font-size:clamp(28px,min(3.4vw,6.4vh),64px);line-height:1.1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cols{flex:1;min-height:0;display:flex;gap:16px}
-.col{flex:1 1 0;min-width:0;background:var(--surface);border-radius:24px;padding:16px;display:flex;flex-direction:column;gap:16px;overflow:hidden}
+.col{flex:1 1 0;min-width:0;background:var(--surface);border-radius:24px;padding:16px;display:flex;flex-direction:column;gap:16px;overflow:hidden;container-type:inline-size}
+/* Row and column-title size. 1.7vw is 32.6 px at 1920 wide; 3.2vh keeps five rows with names on a short screen
+   (1280x600); (column width - the row's two 8 px gaps) / 5.4 em keeps "=5 #37 125" (4.9 em in a wide font) on one
+   line in a narrow column (4:3 projector, a laptop at 125 %, or five categories). Never below 12 px or above 48 px. */
+.col{--fs:max(12px,min(clamp(18px,min(1.7vw,3.2vh),48px),calc((100cqi - 16px) / 5.4)))}
 .col.overall{background:var(--accent-soft)}
-.ct{font-size:clamp(32px,1.7vw,48px);line-height:1.2;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct{font-size:var(--fs);line-height:1.2;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .overall .ct{font-weight:800;color:var(--accent-soft-text)}
 .r{min-width:0}
-.r1{display:flex;align-items:baseline;gap:8px;font-size:clamp(32px,1.7vw,48px);line-height:1.2;font-weight:700}
+.r1{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;font-size:var(--fs);line-height:1.2;font-weight:700}
 .rk{color:var(--secondary)}
 .overall .rk{color:var(--accent-soft-text)}
-.no{flex:1}
+/* Rank and count never shrink. If a row is still too wide at 12 px (five categories on a 4:3 screen), .r1 wraps the
+   count under the number, right-aligned, instead of cutting anything; the number is only cut if even that fails. */
+.rk,.vt{flex-shrink:0;white-space:nowrap}
+.no{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vt{margin-left:auto}
-.nm{font-size:clamp(32px,1.7vw,48px);line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:1.2em}
+.nm{font-size:var(--fs);line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:1.2em}
 .nm:empty{display:none}
 .bar{height:12px;border-radius:6px;background:var(--surface3);overflow:hidden;margin-top:4px}
 .overall .bar{background:var(--surface)}
 .bar i{display:block;height:100%;width:0;border-radius:6px;background:var(--accent);transition:width 380ms cubic-bezier(.2,.8,.2,1)}
-.hide{font-size:clamp(32px,1.7vw,48px);line-height:1.2;color:var(--secondary)}
+.hide{font-size:var(--fs);line-height:1.2;color:var(--secondary)}
 .overall .hide{color:var(--accent-soft-text)}
 .side{min-width:0;background:#FFFFFF;color:#14171A;border-radius:24px;padding:clamp(16px,1.7vw,32px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center}
 .side img{display:block;width:min(100%,calc(100vh - 380px));aspect-ratio:1;height:auto}

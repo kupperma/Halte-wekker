@@ -31,6 +31,9 @@ Replace `<worker>` with the address Cloudflare gives the Worker (`haltewekker-po
 4. Before the event, open the vote page on the school Wi-Fi with a phone and vote once, watch it appear on `/screen`,
    then press **Clear all votes** on the host page.
    Some school networks block `*.workers.dev` or WebSockets. If that happens, use a custom domain (next section).
+5. Before the event, open `/screen` on the real projector in fullscreen (F11; Ctrl+Cmd+F on a Mac) and check that
+   every number and vote count is visible. The text shrinks to fit smaller screens, so a full-screen window shows it
+   largest. With four or five categories, use a 1920x1080 screen.
 
 ### Custom domain fallback
 

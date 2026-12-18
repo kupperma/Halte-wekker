@@ -375,6 +375,64 @@ section("screen", async (browser) => {
   await ctx.close();
 });
 
+// The projector screen on smaller or scaled screens: no vote count, number or row is cut off, and every row is on screen.
+section("screen-fit", async (browser) => {
+  const NAMES = ["Vrij Nederland", "Studio Zes", "Pixel & Ink", "De Gids", "Nova", "Kiosk", "Fold", "Grain", "Urban Pulse", "Het Blad", "Zine Zone", "Papier Hier"];
+  const names = Array.from({ length: 37 }, (_, i) => NAMES[i % 12] + " " + (i + 1));
+  // Every column gets 5 rows with two-digit (Overall: up to three-digit) counts and a tie ("=2").
+  const fill = async (cats, plan) => {
+    await resetContest({ categories: cats, names });
+    for (const [n, number] of plan) for (let i = 0; i < n; i++) await castVote(cats.map(() => number));
+  };
+  const check = async (vp, label, minFont) => {
+    const ctx = await browser.newContext({ viewport: vp });
+    const pg = await ctx.newPage();
+    await pg.goto(base + "/screen");
+    await pg.locator(".col .r").nth(4).waitFor();
+    const m = await pg.evaluate(() => {
+      const bad = [];
+      const H = innerHeight;
+      let font = Infinity;
+      for (const col of document.querySelectorAll(".col")) {
+        const c = col.getBoundingClientRect(), cs = getComputedStyle(col);
+        const right = c.right - parseFloat(cs.paddingRight) + 0.5, bottom = Math.min(c.bottom - parseFloat(cs.paddingBottom), H) + 0.5;
+        const title = col.querySelector(".ct").textContent;
+        const rows = col.querySelectorAll(".r");
+        if (rows.length !== 5) bad.push(title + ": " + rows.length + " rows");
+        rows.forEach((r, i) => {
+          const at = title + " row " + (i + 1) + " (" + r.querySelector(".r1").textContent + ")";
+          for (const k of [".rk", ".no", ".vt"]) {
+            const e = r.querySelector(k);
+            if (e.getBoundingClientRect().right > right) bad.push(at + ": " + k + " outside its column");
+            if (e.scrollWidth > e.clientWidth + 0.5) bad.push(at + ": " + k + " cut");
+          }
+          if (r.getBoundingClientRect().bottom > bottom) bad.push(at + ": below the card or the screen");
+          font = Math.min(font, parseFloat(getComputedStyle(r.querySelector(".r1")).fontSize));
+        });
+      }
+      return { bad, font };
+    });
+    assert.deepEqual(m.bad, [], label + " " + vp.width + "x" + vp.height);
+    if (minFont) assert.ok(m.font >= minFont, label + " row text " + m.font + " px at " + vp.width + "x" + vp.height);
+    await ctx.close();
+  };
+
+  // Three categories (the event): 4:3 projector, a 1366x768 laptop at 125 %, 720p in a window, 1080p.
+  await fill(["Cover", "Layout", "Story"], [[34, 37], [10, 12], [10, 4], [5, 20], [3, 8]]);
+  await check({ width: 1024, height: 768 }, "3 categories");
+  await check({ width: 1093, height: 614 }, "3 categories");
+  await check({ width: 1280, height: 600 }, "3 categories");
+  await check({ width: 1280, height: 720 }, "3 categories");
+  await check({ width: 1920, height: 1080 }, "3 categories", 32);
+
+  // Five categories (six columns) with three-digit Overall counts.
+  await fill(["Cover", "Layout", "Story", "Paper", "Photos"], [[21, 37], [4, 12], [4, 4], [2, 20], [1, 8]]);
+  await check({ width: 1920, height: 1080 }, "5 categories");
+  await check({ width: 1280, height: 800 }, "5 categories");
+  await check({ width: 1280, height: 720 }, "5 categories");
+  await check({ width: 1024, height: 768 }, "5 categories");
+});
+
 section("host", async (browser) => {
   await resetContest({ names: ["Alpha", XSS] });
   const ctx = await browser.newContext({ acceptDownloads: true });
