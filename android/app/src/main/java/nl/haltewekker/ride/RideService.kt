@@ -364,7 +364,7 @@ class RideService : Service() {
         if (!goForeground()) {
             // Not allowed to follow location now (started from the background without "all the time"): the backup
             // alarm still rings, from here, and the alarm screen brings the app to the front.
-            if (intent?.action == ACTION_BACKUP && RideStore.state.value?.phase == Phase.SLEEPING) ring("backup alarm by time")
+            if (intent?.action == ACTION_BACKUP) backupDue()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -379,7 +379,7 @@ class RideService : Service() {
         when (intent?.action) {
             ACTION_STOP_ALARM -> stopAlarm()
             ACTION_END -> { end(byHand = intent.getBooleanExtra(EXTRA_BY_HAND, true)); return START_NOT_STICKY }
-            ACTION_BACKUP -> if (RideStore.state.value?.phase == Phase.SLEEPING) ring("backup alarm by time")
+            ACTION_BACKUP -> backupDue()
             ACTION_ON_IT -> onIt()
             ACTION_WAKE -> intent.getDoubleExtra(EXTRA_KM, -1.0).takeIf { it > 0 }?.let(::setWakeKm)
             ACTION_ANSWER -> intent.getStringExtra(EXTRA_TRIP)?.let(::answer)
@@ -1031,9 +1031,10 @@ class RideService : Service() {
         }
     }
 
-    private fun ring(why: String, fire: WakeRule.Fire? = null) {
+    private fun ring(why: String, fire: WakeRule.Fire? = null, fromQuiet: Boolean = false) {
         val s = RideStore.state.value ?: return
-        if (s.phase != Phase.SLEEPING) return
+        // (Berlin, 0.24.0) `fromQuiet`: the backup on a quiet leg to a stop in Germany (`backupDue`), awake but not rung
+        if (s.phase != Phase.SLEEPING && !(fromQuiet && s.phase == Phase.AWAKE)) return
         // (0.21.23, iOS 0.54.21 `ArrivalAlert`) a stop you acknowledged never rings again on this trip
         val key = s.leg?.to?.let { ArrivalAlert.stopKey(it.lat, it.lon) }
         if (key != null && key in s.ackedStops) {
@@ -1815,9 +1816,36 @@ class RideService : Service() {
         FieldLog.ride(if (short) FieldFormat.rideShort(LegAlarm.span(s.leg?.from, s.leg?.to), s.wakeMetres, after) else FieldFormat.rideWake(metres, after))
         RideStore.update(this) { it.copy(phase = Phase.AWAKE, quietLeg = true,
             note = if (short) "A short ride: a quiet word before your stop, no alarm." else "You started close to your stop: it tells you when you're there.") }
-        cancelBackup()
+        // (Berlin, 0.24.0, `QuietRing`) to a stop in Germany the backup before the arrival stays: underground (the U-Bahn)
+        // no fix brings the quiet word. Dutch and Belgian stops: off, as before
+        val to = s.leg?.to
+        if (to != null && QuietRing.armed(Phase.AWAKE, true, nl.haltewekker.core.Country.german("", to.lat, to.lon))) {
+            scheduleBackup()
+            val at = backupScheduledFor
+            if (at != null) {
+                FieldLog.ride("backup · kept on a quiet leg: ${RideStore.state.value?.shownArrival?.let { Math.round(it - at).toString() + " s before the arrival" } ?: "by time"}")
+                RideStore.update(this) { it.copy(note = if (short) "A short ride: a quiet word before your stop; the backup alarm still rings by time."
+                    else "You started close to your stop: it tells you when you're there; the backup alarm still rings by time.") }
+            }
+        } else cancelBackup()
         sendTravel()                                        // (travel S1b) a phase change, after the backup is off (S1b review)
         notifyRide(force = true)
+    }
+
+    /**
+     * The backup alarm's time (AlarmManager): it rings a sleeping leg as always. (Berlin, 0.24.0, `QuietRing`) A quiet leg
+     * to a stop in Germany (a short U-Bahn or tram hop, often underground) rings too, once: from then on it is a leg that
+     * rang (no quiet word after it), and no sample for the learned wake minutes (they act on Dutch rides too).
+     */
+    private fun backupDue() {
+        val s = RideStore.state.value ?: return
+        if (s.phase == Phase.SLEEPING) { ring("backup alarm by time"); return }
+        val to = s.leg?.to ?: return
+        if (s.phase != Phase.AWAKE || !s.quietLeg || !QuietRing.armed(s.phase, s.quietLeg, nl.haltewekker.core.Country.german("", to.lat, to.lon))) return
+        FieldLog.ride("backup · by time on a quiet leg: the alarm, as on a sleeping leg")
+        RideStore.update(this) { it.copy(quietLeg = false, readyTold = true) }
+        ring("backup alarm by time, a short leg", fromQuiet = true)
+        RideStore.update(this) { it.copy(wakeNoted = true) }
     }
 
     /** (iOS `checkShortNotice`) a quiet leg's "Get off at the next stop": once a leg, not in its first minute. */
@@ -3277,7 +3305,8 @@ class RideService : Service() {
     private fun scheduleBackup() {
         val s = RideStore.state.value ?: return
         val leg = s.leg ?: return
-        if (s.phase != Phase.SLEEPING) return
+        // (Berlin, 0.24.0) asleep, as before; or a quiet leg to a stop in Germany (`QuietRing`)
+        if (!QuietRing.armed(s.phase, s.quietLeg, leg.to?.let { nl.haltewekker.core.Country.german("", it.lat, it.lon) } == true)) return
         val now = Iso.now()
         val on = app.store.settings.value.backupAlarm
         // (0.10.25, iOS 0.43.4) before the arrival as before; that time gone already (a late start, a leg near its end),
@@ -3285,8 +3314,7 @@ class RideService : Service() {
         // (0.21.23, iOS 0.54.21) by the time reconciled with the distance left (`shownArrival`): never sooner than the
         // prediction (8 December iOS's rang by a stale 10:09 with the bus still 2.9 km out)
         val arr = s.shownArrival
-        val at = WakeRules.backupAt(arr, leg.isTrain, s.wakeMetres, now, on)
-            ?: RingRule.backupAt(if (on) RingRule.Backup.AtArrival else RingRule.Backup.Off, arr, s.legStart, now, wakeUp = !s.quietLeg)
+        val at = QuietRing.backupAt(arr, leg.isTrain, s.wakeMetres, s.legStart, now, on, s.quietLeg)
         if (at == null) { cancelBackup(); return }
         if (backupScheduledFor?.let { abs(it - at) < 30 } == true) return
         backupScheduledFor = at

@@ -53,7 +53,13 @@ object LiveNeed {
         return listOf(CountryStop("", a.lat, a.lon), CountryStop("", b.lat, b.lon))
     }
 
-    /** A leg's from and to as the rules take them. */
+    /**
+     * A leg's from and to as the rules take them. A stop known by its id only (no position) still counts, by its id
+     * (`Country.german`: a UIC number or a German station in it); one with neither is left out.
+     */
     fun stops(from: GeoPoint?, to: GeoPoint?, fromId: String = "", toId: String = ""): List<CountryStop> =
-        listOfNotNull(from?.let { CountryStop(fromId, it.lat, it.lon) }, to?.let { CountryStop(toId, it.lat, it.lon) })
+        listOfNotNull(stop(from, fromId), stop(to, toId))
+
+    private fun stop(p: GeoPoint?, id: String): CountryStop? =
+        if (p != null) CountryStop(id, p.lat, p.lon) else if (id.isNotEmpty()) CountryStop(id, null, null) else null
 }

@@ -77,7 +77,8 @@ object StopBoardCore {
             val areas = (m["areas"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
             val a = areas.firstOrNull { bool(it["default"]) } ?: areas.firstOrNull { bool(it["matched"]) } ?: areas.firstOrNull()
             val modes = (m["modes"] as? JsonArray)?.mapNotNull { str(it) } ?: emptyList()
-            val rail = modes.any { it.contains("RAIL") || it == "LONG_DISTANCE" || it == "HIGHSPEED" } || (modes.isEmpty() && name.lowercase().startsWith("station "))
+            // (Berlin, 0.24.0, iOS `StopRail.isRail`) a German station's S-Bahn and U-Bahn platforms are rail too
+            val rail = nl.haltewekker.core.StopRail.isRail(modes, id) || (modes.isEmpty() && name.lowercase().startsWith("station "))
             Stop(id, name, str(a?.get("name")) ?: "", la, lo, rail)
         }
     }

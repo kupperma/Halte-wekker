@@ -34,4 +34,11 @@ object StopRail {
         val station = parentId ?: id
         return germanStation(station) ?: station
     }
+
+    /**
+     * The setup's stop choices (`TransitParse.stopChoices`): one per stop area, a German station's VBB and DELFI copies by
+     * its DHID; with no stop area, one per name (both sides of the road), as before. docs/germany-vectors.json `choiceKey`.
+     */
+    fun choiceKey(parentId: String?, name: String): String =
+        parentId?.let { "p:" + (germanStation(it) ?: it) } ?: "n:${name.lowercase()}"
 }

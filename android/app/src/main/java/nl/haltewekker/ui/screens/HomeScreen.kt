@@ -369,6 +369,12 @@ fun HomeScreen(ride: RideState?, onPlan: (Direction?) -> Unit, onRide: () -> Uni
                 val target = model.target(dir)
                 when {
                     target == null -> Text(if (dir == Direction.TO_SCHOOL) "Set your school in Settings." else "Set your home in Settings.", color = DS.t.secondary)
+                    // (Berlin, 0.24.0, B12) far away in Germany it plans nothing by itself (`HomeModel.refreshNext`): not "no
+                    // trip found", but what to do instead
+                    first == null && nl.haltewekker.core.Country.farInGermany(here, target.point) -> {
+                        Text("Too far away to look up this trip by itself.", color = DS.t.secondary)
+                        QuietButton("Plan a trip") { onPlan(dir) }
+                    }
                     first == null && !loading -> Text("No trip found right now.", color = DS.t.secondary)
                     first != null -> {
                         val habits by nl.haltewekker.travel.HabitStore.book.collectAsState()

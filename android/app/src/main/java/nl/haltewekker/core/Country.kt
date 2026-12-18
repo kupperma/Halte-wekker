@@ -71,11 +71,20 @@ enum class Country(val code: String) {
             return StopRail.germanStation(id) != null
         }
 
-        /**
-         * (Berlin, B12) You are in Germany (`here` plainly German): no automatic plans home or to school (a 7 h plan every
-         * minute or two) and no last way home (it drops anything over 4 h). Plan by hand still works. Unknown: as before.
-         */
+        /** (Berlin) You are in Germany: `here` plainly German. Unknown: false. */
         fun awayInGermany(here: GeoPoint?): Boolean = here != null && german("", here.lat, here.lon)
+
+        /** (Berlin, B12) How far a place home or to school is before the home card stops planning it by itself. */
+        const val FAR_IN_GERMANY_M = 400_000.0
+
+        /**
+         * (Berlin, B12) No automatic plan home or to school on the home card (a 7 h plan every minute or two from Berlin):
+         * only when you are in Germany and that place is more than 400 km away (`Geo.metres`; Berlin to any Dutch home).
+         * A day in Köln, Düsseldorf or Frankfurt, or living in Münster with school in Enschede, plans as before; Plan by
+         * hand always works. Unknown position or place: as before. docs/germany-vectors.json `farInGermany`.
+         */
+        fun farInGermany(here: GeoPoint?, target: GeoPoint?): Boolean =
+            here != null && target != null && awayInGermany(here) && Geo.metres(here, target) > FAR_IN_GERMANY_M
 
         /** (Berlin) Every stop plainly German (none: false), as `onlyBelgium`. */
         fun onlyGermany(stops: List<CountryStop>): Boolean = stops.isNotEmpty() && stops.all { german(it.id, it.lat, it.lon) }

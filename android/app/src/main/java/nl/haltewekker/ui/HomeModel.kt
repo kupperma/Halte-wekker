@@ -89,6 +89,9 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
     fun target(d: Direction): SavedPlace? = store.profile.value.let { if (d == Direction.TO_SCHOOL) it.school else it.home }
     fun origin(d: Direction): SavedPlace? = store.profile.value.let { if (d == Direction.TO_SCHOOL) it.home else it.school }
 
+    /** (Berlin, 0.24.0, B12) Far away in Germany from this way's place (`Country.farInGermany`): no automatic plan to it. */
+    fun farInGermany(d: Direction): Boolean = nl.haltewekker.core.Country.farInGermany(here.value, target(d)?.point)
+
     fun setBounds(sw: GeoPoint, ne: GeoPoint, z: Double) { box = sw to ne; zoom = z }
 
     /** The departures near you (your home stops when you're home), each minute or after 300 m. */
@@ -121,8 +124,9 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
         if (Iso.now() - pickedAt > 3 * 3600) direction.value = autoDirection()
         val d = direction.value
         val to = target(d) ?: return
-        // (Berlin, 0.24.0, B12) in Germany: no automatic plan home or to school (the card's empty state; Plan by hand works)
-        if (nl.haltewekker.core.Country.awayInGermany(here.value)) { if (_next.value.isNotEmpty()) _next.value = emptyList(); nextDir = null; return }
+        // (Berlin, 0.24.0, B12) far away in Germany (more than 400 km): no automatic plan home or to school (the card says
+        // so, with Plan; Plan by hand works). Köln, Düsseldorf, Münster, Frankfurt: as before
+        if (farInGermany(d)) { if (_next.value.isNotEmpty()) _next.value = emptyList(); nextDir = null; return }
         val from = here.value ?: origin(d)?.point ?: return
         val now = Iso.now()
         if (Geo.metres(from, to.point) < 400) {

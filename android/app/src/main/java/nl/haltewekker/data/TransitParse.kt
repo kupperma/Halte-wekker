@@ -214,7 +214,7 @@ object TransitParse {
         val seen = HashSet<String>()
         for (r in raw.sortedBy { it.m }) {
             // (Berlin, 0.24.0) a German station's VBB and DELFI copies: one choice, by its DHID
-            val key = r.parent?.let { "p:" + (nl.haltewekker.core.StopRail.germanStation(it) ?: it) } ?: "n:${r.name.lowercase()}"
+            val key = nl.haltewekker.core.StopRail.choiceKey(r.parent, r.name)
             if (!seen.add(key)) continue
             out.add(NearStop(r.parent ?: r.id, r.name, r.lat, r.lon, r.rail, r.m))
             if (out.size == limit) break
