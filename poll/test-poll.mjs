@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { ContestCore } from "./contest.js";
+import { handle } from "./app.js";
+import { page, CLIENT } from "./pages/base.js";
 import { DEFAULTS, LIMITS, cleanSettings, checkBallot, Tally, rankRows, columns, toCSV } from "./model.js";
 
 let failed = 0;
@@ -486,6 +488,83 @@ test("live: a socket that throws does not stop the others", async () => {
   bad.throws = true;
   await vote(call, voter);
   assert.equal(good.sent.at(-1).voters, 1);
+});
+
+// ---- router
+function routerEnv() {
+  const { core } = makeCore();
+  return { HOST_KEY: "k", CONTEST: { idFromName: (n) => n, get: () => ({ fetch: (req) => core.fetch(req) }) } };
+}
+const route = (path, init) => handle(new Request("https://poll.test" + path, init), routerEnv());
+test("router: pages are html with the CSP and security headers", async () => {
+  for (const path of ["/", "/screen", "/host"]) {
+    const res = await route(path);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("Content-Type"), "text/html; charset=utf-8");
+    assert.equal(res.headers.get("Cache-Control"), "no-cache");
+    assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.equal(res.headers.get("Referrer-Policy"), "no-referrer");
+    const csp = res.headers.get("Content-Security-Policy");
+    assert.match(csp, /default-src 'self'/);
+    assert.match(csp, /connect-src 'self'/);
+    assert.match(csp, /frame-ancestors 'none'/);
+    assert.match(await res.text(), /^<!doctype html>/);
+  }
+});
+test("router: /api/* goes to the contest object, with nosniff", async () => {
+  const res = await route("/api/state");
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("Content-Type"), /json/);
+  assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
+  assert.equal((await res.json()).type, "state");
+  assert.equal((await route("/api/host/state")).status, 401);
+});
+test("router: unknown paths are 404, including prototype names and wrong methods", async () => {
+  assert.equal((await route("/nope")).status, 404);
+  assert.equal((await route("/constructor")).status, 404);
+  assert.equal((await route("/", { method: "POST", body: "x" })).status, 404);
+  assert.equal((await route("/nope")).headers.get("X-Content-Type-Options"), "nosniff");
+});
+test("router: /qr.svg is an svg of this origin", async () => {
+  const res = await route("/qr.svg");
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Content-Type"), "image/svg+xml");
+  const svg = await res.text();
+  assert.ok(svg.startsWith("<svg"));
+  assert.ok(svg.includes('fill="black"'));
+});
+test("page(): shell with tokens, both colour schemes, and the client helpers", () => {
+  const html = page({ title: "T", body: "<main></main>", script: "var x=1;" });
+  assert.match(html, /^<!doctype html>\n<html lang="en">/);
+  assert.match(html, /name="color-scheme" content="light dark"/);
+  assert.match(html, /theme-color" content="#F1F3F5"/);
+  assert.match(html, /theme-color" content="#111417"/);
+  assert.match(html, /prefers-color-scheme:dark/);
+  assert.match(html, /--accent:#0E7A55/);
+  assert.match(html, /<main><\/main>/);
+  const script = html.slice(html.indexOf("<script>") + 8, html.lastIndexOf("</script>"));
+  new Function(script); // parses
+  assert.ok(script.endsWith("var x=1;"));
+});
+test("CLIENT: store falls back to memory, peopleVoted words, api errors carry status and error", async () => {
+  const win = { get localStorage() { throw new Error("blocked"); } };
+  const fns = new Function("window", "document", "location", CLIENT + "; return { store, peopleVoted, api };")(win, {}, {});
+  fns.store.set("k", "v");
+  assert.equal(fns.store.get("k"), "v");
+  fns.store.remove("k");
+  assert.equal(fns.store.get("k"), null);
+  assert.equal(fns.peopleVoted(1), "1 person voted");
+  assert.equal(fns.peopleVoted(0), "0 people voted");
+  assert.equal(fns.peopleVoted(12), "12 people voted");
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: "closed" }), { status: 403 });
+  try {
+    await fns.api("/x");
+    assert.fail("should throw");
+  } catch (e) { assert.deepEqual(e, { status: 403, error: "closed" }); }
+  globalThis.fetch = async () => { throw new TypeError("offline"); };
+  try { await fns.api("/x"); assert.fail("should throw"); } catch (e) { assert.deepEqual(e, { status: 0, error: "network" }); }
+  globalThis.fetch = real;
 });
 
 if (failed) console.log(failed + " failed");
