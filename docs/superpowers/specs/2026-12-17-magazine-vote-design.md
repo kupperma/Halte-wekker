@@ -1,12 +1,13 @@
 # Magazine vote: live voting on its own Cloudflare Worker
 
-Date: 2026-12-17. Status: design, waiting for approval.
+Date: 2026-12-17. Status: design, waiting for approval. Event: in a few weeks (built in full, in this order).
 
 ## Intent
 
 A class event. 37 magazines lie on tables, each with a number (1 to 37). People vote on their phones for the best
 magazine in each of three categories (the criteria; their names come later). A projector shows the standings growing
-live. A host page lets the organiser type in the category and magazine names, open and close voting, hide the results
+live, and there is also one overall winner: the magazine with the most votes across all three categories together.
+A host page lets the organiser type in the category and magazine names, open and close voting, hide the results
 for a reveal, and download everything for the teacher.
 
 It is built here rather than with Mentimeter or Microsoft Forms so that it looks like the organiser's own design
@@ -16,8 +17,8 @@ It is built here rather than with Mentimeter or Microsoft Forms so that it looks
 
 - **Vote page (phone)**: scan the QR code, (optionally) say which magazine is yours, pick one magazine per category
   from a number grid, see the name of the number you tapped, send. Change your picks until voting closes.
-- **Screen page (projector)**: the top 5 of each category with bars, how many people voted, and a big QR code to the
-  vote page. Updates within about a second of a vote, without anyone touching it.
+- **Screen page (projector)**: the top 5 of each category with bars, an **Overall** column (the top 5 by votes in all
+  categories added up), how many people voted, and a big QR code to the vote page. Updates within about a second of a vote, without anyone touching it.
 - **Host page (private)**: edit the title, the category names, the number of magazines and their names (one paste,
   one per line); turn the "which magazine is yours?" question on or off; open/close voting; show/hide results;
   download the results as CSV; clear all votes (for after a test run).
@@ -96,6 +97,8 @@ One Durable Object, `Contest`, one instance (`idFromName("contest")`), SQLite-ba
   the phone (kept in `localStorage`). The voter's own magazine number is **not stored** on the server (my call): with
   one maker per magazine it would work as a name next to their picks. The phone keeps it and sends it with every vote;
   the server checks it and forgets it.
+- Overall score of a magazine = the sum of its votes in every category (the organiser's choice: both a winner per
+  category and one overall). It is computed from the category tallies, never stored.
 - Tallies are kept in memory and rebuilt from the `b:` keys when the object starts; each vote adjusts them by
   subtracting the phone's old ballot and adding the new one, so a re-send never counts twice.
 
@@ -150,15 +153,18 @@ Cover
 ```
 Best magazine                                     ┌──────────┐
                                                   │ QR code  │
-Cover            Layout           Story           │          │
-#12 Urban P ████ 9   #7 ...  ██ 6   #23 ... ██ 5   └──────────┘
+Overall       Cover        Layout       Story      │          │
+#12 Urb ██ 17 #12 ... ██ 9  #7 ...  ██ 6  #23 ... ██ 5 └──────────┘
 #4  ...     ██   5   ...            ...            Scan to vote
 ...                                                24 voted
 ```
 - Results area and QR panel split by the golden ratio (61.8% : 38.2% of the width), so the QR code is big enough to
   scan from the back of the room. QR code dark on a white card in both themes (rule 6).
-- Top 5 per category; equal votes share a rank ("=2"). Bars scale to the leader within each category.
-- Results hidden: each column shows "Results after voting closes" and the screen keeps the live count.
+- Top 5 per column; equal votes share a rank ("=2"). Bars scale to the leader within each column.
+- **Overall** is the first column and the focal point (rule 1, emphasis): its card sits on `accentSoft` with a heavier
+  title; the three categories follow in the organiser's order on plain `surface` cards. Long names are cut with an
+  ellipsis; the number is always shown in full.
+- Results hidden: each column, Overall included, shows "Results after voting closes" and the screen keeps the live count.
 - Voting closed: "Voting is closed" replaces "Scan to vote"; the QR code stays (it shows people their votes).
 - Type sized for distance: the numbers and names at least 32 px on a 1080p screen.
 
@@ -166,9 +172,10 @@ Cover            Layout           Story           │          │
 
 One column of cards: **Contest** (title, categories one per line, number of magazines, magazine names one per line,
 "Ask voters which magazine is theirs" switch, **Save changes**); **Voting** (**Close voting** / **Open voting**,
-**Hide results on screens** / **Show results on screens**, live count); **Results** (full list per category, all
-magazines, and **Download results (CSV)**); **Danger** (**Clear all votes**, asks to type CLEAR). Links to the vote and
-screen pages. The CSV has one row per category and magazine: category, rank, number, name, votes. Totals only, never single
+**Hide results on screens** / **Show results on screens**, live count); **Results** (full list per category and
+overall, all magazines, and **Download results (CSV)**); **Danger** (**Clear all votes**, asks to type CLEAR). Links to the vote and
+screen pages. The CSV has one row per category and magazine, then the Overall rows: category (or "Overall"), rank, number, name,
+votes. Totals only, never single
 ballots (my call: a ballot list could show how a classmate voted).
 
 ### Look
