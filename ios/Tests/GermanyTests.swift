@@ -280,6 +280,30 @@ final class GermanyTests: XCTestCase {
         XCTAssertNil(ring(sleeping: false, awake: false, quiet: true))
     }
 
+    /// (Android `GermanyTest.shortGermanLegKeepsItsTimeRing`) The whole way on a short U-Bahn hop: S+U Alexanderplatz to
+    /// Kottbusser Tor (public station positions, about 2.6 km) with the 5 km train wake distance is a short leg; its first
+    /// fix inside the wake distance makes it quiet; the ring by time, armed while it slept, is still armed 200 s before the
+    /// arrival. The same hop ending at a Dutch stop (Utrecht Centraal) has none once quiet, as before.
+    func test_shortGermanLegKeepsItsTimeRing() {
+        let from = GeoPoint(lat: 52.5219, lon: 13.4132), to = GeoPoint(lat: 52.4991, lon: 13.4180)
+        let span: Double = Geo.metres(from, to)
+        XCTAssertLessThan(span, 3000)
+        let short: Bool = ShortLeg.isShort(spanMetres: span, wakeMetres: 5000)
+        XCTAssertTrue(short)
+        XCTAssertEqual(ShortLeg.onFire(legAge: 30, short: short), .quiet)
+        let german: Bool = Country.german(id: "", lat: to.lat, lon: to.lon)
+        XCTAssertTrue(german)
+        // asleep before the first fix: armed, 200 s before the arrival (1500 s)
+        let armed: Date? = ring(german: german, now: 20)
+        XCTAssertEqual(armed, t0.addingTimeInterval(1300))
+        // quiet since the first fix (awake, a quiet leg): kept, at the same time
+        XCTAssertEqual(ring(german: german, sleeping: false, awake: true, quiet: true, now: 30, armed: 1300), t0.addingTimeInterval(1300))
+        // a Dutch stop: none on the quiet leg, as before
+        let dutch: Bool = Country.german(id: "", lat: 52.0894, lon: 5.1101)
+        XCTAssertFalse(dutch)
+        XCTAssertNil(ring(german: dutch, sleeping: false, awake: true, quiet: true, now: 30, armed: 1300))
+    }
+
     /// Once armed, its last 30 s don't drop it: the same arrival refreshed keeps it, one moved a little keeps it moved, one
     /// moved earlier past now rings at once. Only a gate going off, or no arrival at all, drops it.
     func test_beforeStopKeptOnceArmed() {

@@ -619,7 +619,9 @@ final class LiveStore: ObservableObject {
                 Task { await NSStore.shared.enrich(rows) }
             }
         }
-        nextError = next.isEmpty && !onTheMove && !inGermany ? "No trips found right now. It tries again in a minute." : nil
+        // (0.57.0) far away in Germany the card says why, with its Plan a trip (the same words as Android's home card)
+        nextError = inGermany ? Self.farNote
+            : (next.isEmpty && !onTheMove ? "No trips found right now. It tries again in a minute." : nil)
         if pick >= next.count { pick = 0 }
         updated = trips.isEmpty && !inGermany ? Date().addingTimeInterval(-40) : Date()
         // From anywhere: the stops around you instead of the lists for your two routes.
@@ -659,6 +661,9 @@ final class LiveStore: ObservableObject {
         let i: Int? = shownIndex(at: lastSeen, now: now)
         heldTrip = StickyTrips.held(shown: i.map { Self.stickyItem(next[$0]) }, now: now)
     }
+
+    /// (Berlin, 0.57.0) The home card's note far away in Germany (`Country.farInGermany`), above its Plan a trip.
+    static let farNote: String = "Too far away to look up this trip by itself."
 
     /// The trips after an answer (`StickyTrips.merge`), the ones that may not run (no live data close to leaving on a
     /// line that has it) after the others (`GhostDepartures`).
