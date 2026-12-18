@@ -287,6 +287,98 @@ section("screen", async (browser) => {
   await ctx.close();
 });
 
+section("host", async (browser) => {
+  await resetContest({ names: ["Alpha", XSS] });
+  const ctx = await browser.newContext({ acceptDownloads: true });
+  const pg = await ctx.newPage();
+  const errors = [];
+  pg.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  pg.on("pageerror", (e) => errors.push(String(e)));
+  pg.on("dialog", (d) => { pg.dialogSeen = true; d.dismiss(); });
+  await pg.goto(base + "/host");
+
+  // Wrong password, then the right one; reload keeps it.
+  await pg.getByLabel("Password").fill("nope");
+  await pg.getByRole("button", { name: "Open the host page" }).click();
+  await pg.getByText("That password is wrong.").waitFor();
+  await pg.getByLabel("Password").fill(hostKey);
+  await pg.getByRole("button", { name: "Open the host page" }).click();
+  await pg.getByRole("button", { name: "Save changes" }).waitFor();
+  await pg.reload();
+  await pg.getByRole("button", { name: "Save changes" }).waitFor();
+  assert.equal(await pg.getByLabel("Password").isVisible(), false);
+
+  // Settings: 31 name lines for 30 magazines.
+  await pg.getByLabel("Title").fill("Expo vote");
+  await pg.getByLabel("Categories (one per line)").fill("Cover\nLayout\nStory");
+  await pg.getByLabel("Number of magazines").fill("30");
+  await pg.getByLabel("Magazine names (one per line)").fill(Array.from({ length: 31 }, (_, i) => (i === 1 ? XSS : "Mag " + (i + 1))).join("\n"));
+  await pg.getByText("31 names for 30 magazines").waitFor();
+  await pg.getByText("the last 1 is ignored").waitFor();
+  await pg.getByRole("button", { name: "Save changes" }).click();
+  await pg.getByText("Saved").waitFor();
+  let st = await (await fetch(base + "/api/state")).json();
+  assert.equal(st.title, "Expo vote");
+  assert.deepEqual(st.categories, ["Cover", "Layout", "Story"]);
+  assert.equal(st.magazines, 30);
+  assert.equal(st.names.length, 30);
+  assert.equal(st.names[1], XSS);
+
+  // Voting and results toggles flip the flags and the labels.
+  await pg.getByRole("button", { name: "Close voting" }).click();
+  await pg.getByRole("button", { name: "Open voting" }).waitFor();
+  assert.equal((await hostState()).open, false);
+  await pg.getByRole("button", { name: "Open voting" }).click();
+  await pg.getByRole("button", { name: "Close voting" }).waitFor();
+  assert.equal((await hostState()).open, true);
+  await pg.getByRole("button", { name: "Hide results on screens" }).click();
+  await pg.getByRole("button", { name: "Show results on screens" }).waitFor();
+  assert.equal((await hostState()).showResults, false);
+  await pg.getByRole("button", { name: "Show results on screens" }).click();
+  await pg.getByRole("button", { name: "Hide results on screens" }).waitFor();
+  assert.equal((await hostState()).showResults, true);
+
+  // A vote from elsewhere shows in the results table within 2 s, names literally.
+  await castVote([2, 2, 2]);
+  await pg.getByText("1 person voted").first().waitFor({ timeout: 2000 });
+  const firstRow = pg.locator("table.res").first().locator("tbody tr").first();
+  await firstRow.getByText(XSS).waitFor({ timeout: 2000 });
+  assert.equal(await pg.locator("table.res img").count(), 0);
+  assert.ok(await pg.getByText("1 votes are in", { exact: false }).count() === 0);
+  await pg.getByText("1 vote is in", { exact: false }).waitFor();
+  assert.equal(await pg.locator("table.res").count(), 4);
+
+  // CSV download.
+  const [dl] = await Promise.all([pg.waitForEvent("download"), pg.getByRole("button", { name: "Download results (CSV)" }).click()]);
+  const path = await dl.path();
+  const csv = (await import("node:fs")).readFileSync(path, "utf8");
+  assert.ok(csv.startsWith("category,rank,number,name,votes"), csv.slice(0, 60));
+
+  // Links.
+  assert.ok(await pg.getByText(base + "/screen", { exact: true }).isVisible());
+
+  // Clear needs CLEAR.
+  const clear = pg.getByRole("button", { name: "Clear all votes" });
+  assert.equal(await clear.isDisabled(), true);
+  await pg.getByLabel("Type CLEAR to delete every vote").fill("clear");
+  assert.equal(await clear.isDisabled(), true);
+  await pg.getByLabel("Type CLEAR to delete every vote").fill("CLEAR");
+  assert.equal(await clear.isDisabled(), false);
+  await clear.click();
+  await pg.getByText("0 people voted").first().waitFor({ timeout: 3000 });
+  assert.equal((await hostState()).voters, 0);
+
+  // Sign out forgets the key.
+  await pg.getByRole("button", { name: "Sign out" }).click();
+  await pg.getByRole("button", { name: "Open the host page" }).waitFor();
+  await pg.reload();
+  await pg.getByRole("button", { name: "Open the host page" }).waitFor();
+
+  assert.ok(!pg.dialogSeen, "an alert fired");
+  assert.deepEqual(errors.filter((e) => !/401/.test(e)), []);
+  await ctx.close();
+});
+
 async function resetContestKeepVotes() {
   const res = await hostPost("settings", { title: "Best magazine", categories: ["Category 1", "Category 2", "Category 3"], magazines: 10, names: [], askOwn: true });
   assert.ok(res.ok);
