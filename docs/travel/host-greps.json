@@ -4,6 +4,29 @@
  "version": 1,
  "greps": [
   {
+   "method": "transitShortNamesThroughGermanShort",
+   "step": "imp1",
+   "file": "ios/App/Transit.swift",
+   "within": null,
+   "mustContain": [
+    "LineLabel\\.mapLine\\(",
+    "LineLabel\\.short\\("
+   ],
+   "mustNotContain": [
+    "\\[\"routeShortName\"\\]"
+   ]
+  },
+  {
+   "method": "boardTwinsNotInTheRide",
+   "step": "imp1",
+   "file": "ios/App/TripManager.swift",
+   "within": null,
+   "mustContain": [],
+   "mustNotContain": [
+    "BoardDedupe"
+   ]
+  },
+  {
    "method": "seatPickerNotOnGermanLeg",
    "step": "imp1",
    "file": "ios/App/FriendsRideCard.swift",

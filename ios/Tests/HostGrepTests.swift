@@ -146,6 +146,12 @@ final class HostGrepTests: XCTestCase {
     /// Improve B18: the change guide's platforms read a German bay's "Pos. 16" as "16".
     func test_changePlatformsStand() throws { try check("changePlatformsStand") }
 
+    /// Improve B13: Transit reads no route short name but through `LineLabel` (`germanShort`), so a German line has one name.
+    func test_transitShortNamesThroughGermanShort() throws { try check("transitShortNamesThroughGermanShort") }
+
+    /// Improve B16: the board's twins are dropped on the screens only, never in the ride.
+    func test_boardTwinsNotInTheRide() throws { try check("boardTwinsNotInTheRide") }
+
     /// Every ios entry has its method here and every method here its entry; methods are unique per platform.
     func test_entries() throws {
         let all = try greps()
