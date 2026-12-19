@@ -206,9 +206,11 @@ class RideService : Service() {
     private var foundTrip: String? = null
     private var foundAt = 0.0
     private var backupScheduledFor: Double? = null
-    /** (Improve wave 1, A2) The backup now scheduled is the one before the arrival (`RingRule.keepBefore` keeps it in its
-     *  last 30 s); cleared with it (`cancelBackup`), so it never crosses into the next leg. In memory only. */
-    private var backupBefore = false
+    /** (Improve wave 1, A2) The ride (`QuietRing.rideKey`: trip start, leg, planned ride) the backup now scheduled is the
+     *  one before the arrival for (`RingRule.keepBefore` keeps it in its last 30 s); cleared with it (`cancelBackup`), so
+     *  it never crosses into the next leg, and (review) another ride put on the leg at a change starts from nothing. In
+     *  memory only. */
+    private var backupBeforeFor: String? = null
     private var etaAt = 0.0
 
     private val listener = LocationListener { onLocation(it) }
@@ -384,6 +386,7 @@ class RideService : Service() {
         lookJob?.cancel(); lookJob = null
         if (watch.watching) stopWatch("the trip started")
         if (intent?.action == ACTION_START) logStart(if (RideStore.state.value?.auto == true) "auto (station left)" else "hand")
+        val nextLegTap = if (intent?.action == ACTION_NEXT_LEG) intent.getIntExtra(EXTRA_LEG, -1) to intent.getDoubleExtra(EXTRA_STARTED_AT, Double.NaN) else null
         when (intent?.action) {
             ACTION_STOP_ALARM -> stopAlarm()
             ACTION_END -> { end(byHand = intent.getBooleanExtra(EXTRA_BY_HAND, true)); return START_NOT_STICKY }
@@ -402,9 +405,11 @@ class RideService : Service() {
             ACTION_BETTER_KEEP -> keepPlan()
             ACTION_LOUD_RIDE -> loudThisRide()
             ACTION_TAKE_FASTER -> takeFaster()
-            ACTION_NEXT_LEG -> nextLegFromNotice(intent.getIntExtra(EXTRA_LEG, -1), intent.getDoubleExtra(EXTRA_STARTED_AT, Double.NaN))
         }
         begin()
+        // (Improve wave 1, A3 review) "Start next leg" once the service is up: `begin` has set the leg's backup time again
+        // (`scheduleBackup`), so a tap that starts the service still sees a by-time ring of the leg that is to come
+        nextLegTap?.let { (l, t) -> nextLegFromNotice(l, t) }
         return START_STICKY
     }
 
@@ -441,7 +446,7 @@ class RideService : Service() {
 
     private fun goForeground(looking: Boolean = false, watching: Boolean = false): Boolean {
         val n = if (watching) Notifications.watching(this, WaitStore.request.value?.destName)
-            else if (looking) Notifications.looking(this) else Notifications.ride(this, RideStore.state.value, travelFrame())
+            else if (looking) Notifications.looking(this) else RideStore.state.value.let { Notifications.ride(this, it, travelFrame(), nextLeg = nextLegOffered(it)) }
         return try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(Notifications.RIDE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
             else startForeground(Notifications.RIDE_ID, n)
@@ -1699,7 +1704,7 @@ class RideService : Service() {
         // changes when goes by them too
         val f = travelFrame()
         val n = f?.let { TravelHost.guard("notification") { nl.haltewekker.travelcore.Project.notification(it, now) } }
-        val say = "${s?.phase}|${s?.index}|${s?.changeMiss}|${s?.platformNote}"
+        val say = "${s?.phase}|${s?.index}|${s?.changeMiss}|${s?.platformNote}|${nextLegOffered(s)}"
         val key = "${ActivityCadence.minute(n?.chronometer?.toDouble())}|${f?.nextStop?.name}|${f?.let { nl.haltewekker.travelcore.Project.delayWords(it.arrival) }}|" +
             "${f?.arrival?.stale}|${n?.title}|${s?.vehicleLine}|${s?.changeLine}|${s?.offline}|${s?.reckoning}|${s?.changeSwitch != null}"
         val look = "${f?.distanceText}"
@@ -1721,7 +1726,7 @@ class RideService : Service() {
         }
         notifyLater?.cancel(); notifyLater = null
         lastNotify = now; lastPhase = s?.phase; shownSay = say; shownKey = key; shownLook = look
-        Notifications.post(this, Notifications.RIDE_ID, Notifications.ride(this, s, f, now))
+        Notifications.post(this, Notifications.RIDE_ID, Notifications.ride(this, s, f, now, nextLeg = nextLegOffered(s)))
         // (0.23.0, power P1 M6) counted with why it went: the status, the times and stops, the distance alone
         nl.haltewekker.logs.BatteryLogStore.update(change.name.lowercase().takeIf { change != ActivityCadence.Change.NONE })
     }
@@ -3325,6 +3330,13 @@ class RideService : Service() {
     /** A by-time ring of this leg is still to come (the backup armed for a later time; a fired one can leave its time set). */
     private fun ringPending(now: Double): Boolean = backupScheduledFor?.let { it > now } == true
 
+    /**
+     * (Improve wave 1, A3 review) The ride's own notification carries "Start next leg": the question was asked on this leg,
+     * it is still awake (never while it rings), a next leg is there and no by-time ring of the leg is to come.
+     */
+    private fun nextLegOffered(s: RideState?): Boolean = s != null && s.phase == Phase.AWAKE && nudgeToldFor == (s.startedAt to s.index) &&
+        s.index + 1 < s.trip.rides.size && !ringPending(Iso.now())
+
     /** "awake": the alarm rang and was stopped, or a quiet leg (never while it rings); else "other". */
     private fun nudgeState(s: RideState): String = if (s.phase == Phase.AWAKE) NextLegNudge.AWAKE else NextLegNudge.OTHER
 
@@ -3351,6 +3363,7 @@ class RideService : Service() {
         val w = NextLegNudge.words(next.line)
         FieldLog.ride("next leg · no GPS at the change ${Math.round(now - (since ?: now))} s after it should have left: asked to start leg ${s.index + 2} of ${s.trip.rides.size}")
         Notifications.nextLeg(this, w.title, w.body, w.action, s.index, s.startedAt)
+        notifyRide(force = true)                            // (review) its "Start next leg" on the ride's own notification too
     }
 
     /**
@@ -3391,12 +3404,15 @@ class RideService : Service() {
         // (Improve wave 1, A2, iOS `RingRule.beforeStop(armed:)`) a before-arrival time armed on this leg stays in its last
         // 30 s (a live-time refresh there moved it to 3 minutes after the arrival): `QuietRing.backupAt` in two parts, the
         // source kept with the time. A stop that comes sooner rings sooner, never later.
-        val before = QuietRing.before(arr, leg.isTrain, s.wakeMetres, now, on, armed = backupBefore)
-        val at = before ?: QuietRing.after(arr, s.legStart, now, on, s.quietLeg)
+        // (review) Kept only for the ride it was armed for (`QuietRing.rideKey`): a faster ride taken at a change that
+        // arrives soon gets its own time, never "now" on the platform from the last ride's arming
+        val p = QuietRing.pick(backupBeforeFor, QuietRing.rideKey(s.startedAt, s.index, leg.tripId), arr, leg.isTrain, s.wakeMetres,
+            s.legStart, now, on, s.quietLeg)
+        val at = p.at
         if (at == null) { cancelBackup(); return }
         if (backupScheduledFor?.let { abs(it - at) < 30 } == true) return
         backupScheduledFor = at
-        backupBefore = before != null
+        backupBeforeFor = p.armedFor
         val am = getSystemService(AlarmManager::class.java)
         val ms = (at * 1000).toLong()
         try {
@@ -3409,7 +3425,7 @@ class RideService : Service() {
 
     private fun cancelBackup() {
         backupScheduledFor = null
-        backupBefore = false
+        backupBeforeFor = null
         getSystemService(AlarmManager::class.java).cancel(backupIntent())
     }
 

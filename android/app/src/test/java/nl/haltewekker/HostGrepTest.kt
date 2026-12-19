@@ -400,4 +400,25 @@ class HostGrepTest {
 
     /** (Improve wave 1, B18) The ride's tabs read "stop 16" at a German bay. */
     @Test fun rideTabsStand() = check("rideTabsStand")
+
+    /** (Improve wave 1, A3 review) "Start next leg" goes to the ride's service with the leg and trip start it is for. */
+    @Test fun nextLegIntentToService() = check("nextLegIntentToService")
+
+    /** (Improve wave 1, A3 review) The next-leg notification stays: opening the app keeps it, no time-out, said once. */
+    @Test fun nextLegNoticeStays() = check("nextLegNoticeStays")
+
+    /** (Improve wave 1, A3 review) The ride's own notification carries "Start next leg" while the question is open. */
+    @Test fun rideNoticeOffersNextLeg() = check("rideNoticeOffersNextLeg")
+
+    /** (Improve wave 1, A3 review) Offered only awake (never ringing), asked on this leg, a next leg, no ring to come. */
+    @Test fun nextLegOfferedGated() = check("nextLegOfferedGated")
+
+    /** (Improve wave 1, A3 review) The ride's notification is built with the offer, and changes when it does. */
+    @Test fun rideNoticeGetsOffer() = check("rideNoticeGetsOffer")
+
+    /** (Improve wave 1, A3 review) "awake" is Phase.AWAKE only: a tap while the alarm rings never ends the leg. */
+    @Test fun nudgeStateAwakeOnly() = check("nudgeStateAwakeOnly")
+
+    /** (Improve wave 1, A3 review) The trip's end takes the next-leg notification off. */
+    @Test fun endClearsNextLeg() = check("endClearsNextLeg")
 }

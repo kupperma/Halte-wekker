@@ -1,6 +1,7 @@
 package nl.haltewekker
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -85,6 +86,39 @@ class Improve1Test {
         // far off: the same time armed or not
         assertEquals(QuietRing.backupAt(arrival, true, 2000.0, 0.0, 1000.0, on = true, quiet = false),
             QuietRing.backupAt(arrival, true, 2000.0, 0.0, 1000.0, on = true, quiet = false, armed = true))
+    }
+
+    /** (A2 review) The re-schedules of one change, as `RideService.scheduleBackup` runs them, through `QuietRing.pick`. */
+    @Test fun armedOnlyForTheRideItWasArmedFor() {
+        val a = QuietRing.rideKey(1000.0, 1, "20300107_10:00_de-VBB_100001")
+        val b = QuietRing.rideKey(1000.0, 1, "20300107_10:00_de-VBB_100009")
+        // leg 2's planned ride A, arriving at 3000 (a train, 2 km wake: 120 s lead), armed far off
+        val far = QuietRing.pick(null, a, 3000.0, true, 2000.0, 1500.0, 1600.0, on = true, quiet = false)
+        assertEquals(2880.0, far.at!!, 0.0); assertEquals(a, far.armedFor)
+        // the same ride in its last 30 s: kept before the arrival
+        val kept = QuietRing.pick(far.armedFor, a, 3000.0, true, 2000.0, 1500.0, 2860.0, on = true, quiet = false)
+        assertEquals(2880.0, kept.at!!, 0.0); assertEquals(a, kept.armedFor)
+        // at the change "Take the faster one": ride B on the same leg arrives at 1700, 100 s from now. Never "now + 1" from
+        // ride A's arming (a ring on the platform): B's own time, 3 minutes after its arrival, as before this wave
+        val swapped = QuietRing.pick(far.armedFor, b, 1700.0, true, 2000.0, 1500.0, 1600.0, on = true, quiet = false)
+        assertEquals(1880.0, swapped.at!!, 0.0); assertNull(swapped.armedFor)
+        // ride B far enough off: armed for B from then on, and kept in B's last 30 s
+        val bFar = QuietRing.pick(far.armedFor, b, 2000.0, true, 2000.0, 1500.0, 1600.0, on = true, quiet = false)
+        assertEquals(1880.0, bFar.at!!, 0.0); assertEquals(b, bFar.armedFor)
+        assertEquals(1880.0, QuietRing.pick(bFar.armedFor, b, 2000.0, true, 2000.0, 1500.0, 1860.0, on = true, quiet = false).at!!, 0.0)
+        // another trip (another start) on the same leg number and ride: from nothing
+        val other = QuietRing.rideKey(5000.0, 1, "20300107_10:00_de-VBB_100001")
+        assertEquals(3180.0, QuietRing.pick(a, other, 3000.0, true, 2000.0, 1500.0, 2860.0, on = true, quiet = false).at!!, 0.0)
+        // the next leg: from nothing too
+        val next = QuietRing.rideKey(1000.0, 2, "20300107_10:00_de-VBB_100001")
+        assertEquals(3180.0, QuietRing.pick(a, next, 3000.0, true, 2000.0, 1500.0, 2860.0, on = true, quiet = false).at!!, 0.0)
+        // never armed: as before this wave (QuietRing.backupAt unarmed)
+        for (now in listOf(1600.0, 2860.0, 2990.0))
+            assertEquals(QuietRing.backupAt(3000.0, true, 2000.0, 1500.0, now, on = true, quiet = false),
+                QuietRing.pick(null, a, 3000.0, true, 2000.0, 1500.0, now, on = true, quiet = false).at)
+        // a quiet German leg: armed for this ride keeps its time ring, another ride has none (no after-arrival backup)
+        assertEquals(2880.0, QuietRing.pick(a, a, 3000.0, true, 2000.0, 1500.0, 2860.0, on = true, quiet = true).at!!, 0.0)
+        assertNull(QuietRing.pick(a, b, 3000.0, true, 2000.0, 1500.0, 2860.0, on = true, quiet = true).at)
     }
 
     @Test fun keptBeforeIsNeverLaterThanTheOldBackup() {
@@ -201,12 +235,24 @@ class Improve1Test {
         for (c in cases("boardDedupe")) {
             val rows = c["rows"]!!.jsonArray.map { row(it.jsonObject) }
             val want = c["want"]!!.jsonArray.map { it.jsonPrimitive.content.toInt() }
-            assertEquals(c.name(), want, BoardDedupe.keep(rows))
+            // (review) `prefer`: your own trips' ids, none when missing
+            val prefer = (c["prefer"] as? JsonArray)?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet()
+            assertEquals(c.name(), want, BoardDedupe.keep(rows, prefer))
             // shown() keeps the same items, and never drops an item it has no row for
-            assertEquals(c.name(), want.map { rows[it] }, BoardDedupe.shown(rows) { it })
+            assertEquals(c.name(), want.map { rows[it] }, BoardDedupe.shown(rows, prefer) { it })
             val withNone: List<BoardDedupe.Row?> = rows + listOf(null)
-            assertEquals(c.name(), want.map { rows[it] } + listOf(null), BoardDedupe.shown(withNone) { it })
+            assertEquals(c.name(), want.map { rows[it] } + listOf(null), BoardDedupe.shown(withNone, prefer) { it })
+            // a preferred row is never the one dropped
+            for ((i, r) in rows.withIndex()) if (r.tripId in prefer) assertTrue(c.name(), i in want)
         }
+    }
+
+    @Test fun boardDedupeWithoutPreferIsAsBefore() {
+        for (c in cases("boardDedupe").filter { it["prefer"] == null }) {
+            val rows = c["rows"]!!.jsonArray.map { row(it.jsonObject) }
+            assertEquals(c.name(), BoardDedupe.keep(rows), BoardDedupe.keep(rows, emptySet()))
+        }
+        assertTrue(cases("boardDedupe").any { it["prefer"] != null })
     }
 
     // MARK: B17
