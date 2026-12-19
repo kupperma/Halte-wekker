@@ -105,7 +105,7 @@ object Notifications {
      * offline) and the titles while it rings, after and at the end. Without a frame (a ride just restored, or ended) the
      * leg's part is left out.
      */
-    fun ride(context: Context, s: RideState?, f: RideFrame?, now: Double = nl.haltewekker.core.Iso.now()): Notification {
+    fun ride(context: Context, s: RideState?, f: RideFrame?, now: Double = nl.haltewekker.core.Iso.now(), nextLeg: Boolean = false): Notification {
         val b = NotificationCompat.Builder(context, RIDE)
             .setSmallIcon(R.drawable.ic_stat_ride)
             .setOngoing(true)
@@ -161,6 +161,9 @@ object Notifications {
         n?.chronometer?.let { b.setWhen(it * 1000).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true) }
         // (A7) while it rings: Stop alarm, without unlocking (a broadcast, as the alarm's own notification)
         if (s.phase == Phase.ALARM) b.addAction(0, WristNotice.STOP_TITLE, StopReceiver.intent(context, WristNotice.ALARM_ID, 10))
+        // (Improve wave 1, A3 review) while the next-leg question is open (awake at an underground German change, asked
+        // already): its "Start next leg" here too, so swiping that notification away never loses the only way on
+        if (nextLeg && s.phase == Phase.AWAKE) b.addAction(0, NextLegNudge.ACTION, nextLegIntent(context, s.index, s.startedAt))
         b.setGroup(group(s))
         b.addAction(0, "End trip", action(context, RideService.ACTION_END, 11))
         return b.build()
@@ -421,6 +424,40 @@ object Notifications {
             .setAutoCancel(true)
         post(context, NEWS_ID + 4, b, tag)
     }
+
+    /** (Improve wave 1, A3) The next-leg notification at an underground German change: its own tag, one at a time. */
+    const val NEXT_LEG_TAG = "next-leg-nudge"
+    const val NEXT_LEG_ID = NEWS_ID + 7
+
+    /** (Improve wave 1, A3) "Start next leg" to the ride's service, with the leg and the trip's start it is for. */
+    fun nextLegIntent(context: Context, leg: Int, startedAt: Double): PendingIntent = PendingIntent.getService(context, 88,
+        Intent(context, RideService::class.java).setAction(RideService.ACTION_NEXT_LEG)
+            .putExtra(RideService.EXTRA_LEG, leg).putExtra(RideService.EXTRA_STARTED_AT, startedAt),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    /**
+     * (Improve wave 1, A3, `NextLegNudge.words`) "On your next ride?" with one action, "Start next leg", to the ride's
+     * service (`RideService.ACTION_NEXT_LEG`, with the leg and the trip's start it was posted for). The ride's news
+     * channel: the normal notification sound, never the alarm's. (review) It stays until the leg ends, the trip ends or
+     * its action is tapped: opening the app from it keeps it, and it has no time-out. The ride's own notification carries
+     * the same action meanwhile (`ride(..., nextLeg = true)`), so a swipe never loses it. Said once (`setOnlyAlertOnce`).
+     */
+    fun nextLeg(context: Context, title: String, body: String, action: String, leg: Int, startedAt: Double) {
+        val b = NotificationCompat.Builder(context, NEWS)
+            .setSmallIcon(R.drawable.ic_stat_ride)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openApp(context))
+            .setAutoCancel(false)
+            .addAction(0, action, nextLegIntent(context, leg, startedAt))
+        post(context, NEXT_LEG_ID, b.build(), NEXT_LEG_TAG)
+    }
+
+    fun cancelNextLeg(context: Context) = cancelTag(context, NEXT_LEG_TAG, NEXT_LEG_ID)
 
     fun cancelTag(context: Context, tag: String, id: Int) = try { context.getSystemService(NotificationManager::class.java).cancel(tag, id) } catch (_: Exception) {}
 

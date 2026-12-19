@@ -19,11 +19,40 @@ object QuietRing {
         phase == Phase.SLEEPING || (phase == Phase.AWAKE && quiet && german)
 
     /**
-     * When the backup rings (`RideService.scheduleBackup`, unchanged): before the arrival (`WakeRules.backupAt`); that time
-     * gone, 3 minutes after the arrival, but only with the wake-up armed, so never on a quiet leg (`RingRule.backupAt`).
-     * Null: none.
+     * When the backup rings (`RideService.scheduleBackup`): before the arrival (`WakeRules.backupAt`; improve wave 1 A2:
+     * once armed on this leg (`armed`), kept in its last 30 s, `RingRule.keepBefore`); that time gone, 3 minutes after the
+     * arrival, but only with the wake-up armed, so never on a quiet leg (`RingRule.backupAt`). Null: none.
      */
-    fun backupAt(arrival: Double?, isTrain: Boolean, wakeMetres: Double, legStart: Double, now: Double, on: Boolean, quiet: Boolean): Double? =
-        WakeRules.backupAt(arrival, isTrain, wakeMetres, now, on)
-            ?: RingRule.backupAt(if (on) RingRule.Backup.AtArrival else RingRule.Backup.Off, arrival, legStart, now, wakeUp = !quiet)
+    fun backupAt(arrival: Double?, isTrain: Boolean, wakeMetres: Double, legStart: Double, now: Double, on: Boolean, quiet: Boolean,
+                 armed: Boolean = false): Double? =
+        before(arrival, isTrain, wakeMetres, now, on, armed) ?: after(arrival, legStart, now, on, quiet)
+
+    /** The backup's time before the arrival (`RingRule.keepBefore`), null: none. */
+    fun before(arrival: Double?, isTrain: Boolean, wakeMetres: Double, now: Double, on: Boolean, armed: Boolean): Double? =
+        RingRule.keepBefore(arrival, isTrain, wakeMetres, now, on, armed)
+
+    /** The backup's time 3 minutes after the arrival, with the wake-up armed only (`RingRule.backupAt`), null: none. */
+    fun after(arrival: Double?, legStart: Double, now: Double, on: Boolean, quiet: Boolean): Double? =
+        RingRule.backupAt(if (on) RingRule.Backup.AtArrival else RingRule.Backup.Off, arrival, legStart, now, wakeUp = !quiet)
+
+    /**
+     * (Improve wave 1, A2 review) The ride a before-arrival backup is armed for: the trip's start, the leg and the leg's
+     * planned ride. A ride put on the same leg at a change ("Take the faster one", a switch) or a new trip is another
+     * ride: its backup starts from nothing, never from the last ride's "armed".
+     */
+    fun rideKey(startedAt: Double, leg: Int, tripId: String): String = "$startedAt|$leg|$tripId"
+
+    /** One re-schedule of the backup: when it rings (null: none), and the ride it is now armed before the arrival for. */
+    data class Pick(val at: Double?, val armedFor: String?)
+
+    /**
+     * (Improve wave 1, A2 review) The backup's time for `ride` (`rideKey`): before the arrival, kept in its last 30 s only
+     * when that time was armed for this same ride (`armedFor`); else 3 minutes after it ([after]). With the time, the ride
+     * it is armed before the arrival for (null: the after-arrival time, or none).
+     */
+    fun pick(armedFor: String?, ride: String, arrival: Double?, isTrain: Boolean, wakeMetres: Double, legStart: Double, now: Double,
+             on: Boolean, quiet: Boolean): Pick {
+        val b = before(arrival, isTrain, wakeMetres, now, on, armed = armedFor != null && armedFor == ride)
+        return Pick(b ?: after(arrival, legStart, now, on, quiet), if (b != null) ride else null)
+    }
 }

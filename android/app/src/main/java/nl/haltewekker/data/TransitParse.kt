@@ -32,8 +32,9 @@ object TransitParse {
     /** "IC", "ICD", "SPR", else the first four letters (iOS `Transit.trainLabel`); (0.19.3) `LineLabel.trainLabel`. */
     fun trainLabel(n: String): String = LineLabel.trainLabel(n)
 
-    /** (0.19.3) A leg's or a departure's chip label, never "?" (`LineLabel.label`). */
-    private fun lineOf(o: JsonObject, mode: String, train: Boolean): String =
+    /** (0.19.3) A leg's or a departure's chip label, never "?" (`LineLabel.label`; improve wave 1 B13: a German feed's
+     *  short name through `LineLabel.germanShort`). */
+    internal fun lineOf(o: JsonObject, mode: String, train: Boolean): String =
         LineLabel.label(mode, train, o.s("routeShortName"), o.s("displayName"), o.s("routeLongName"), o["tripShortName"].text,
             o.s("agencyName"), o.s("tripId"))
 
@@ -59,7 +60,7 @@ object TransitParse {
             // (0.19.3) a walk, a transfer or a leg from a stop to itself is no ride: not a chip
             if (!LineLabel.isRide(mode, dep, arr, from.s("stopId"), to.s("stopId"))) continue
             val label = lineOf(l, mode, train)
-            val short = LineLabel.clean(l.s("routeShortName")) ?: LineLabel.clean(l.s("displayName")) ?: label
+            val short = LineLabel.clean(LineLabel.germanShort(l.s("routeShortName"), mode, l.s("tripId"))) ?: LineLabel.clean(l.s("displayName")) ?: label
             nl.haltewekker.live.TripRoutes.note(l.s("tripId"), l.s("routeId"))     // (power P4) its line, learnt with it
             var walk = 0
             var walkM: Double? = null
@@ -93,7 +94,7 @@ object TransitParse {
         // (A8.1) the route as drawn on the home map (walks and rides), kept beside the trip
         val shapes = legs.mapNotNull { l ->
             val pts = l.o("legGeometry")?.let { g -> g.s("points")?.let { Polyline.decode(it, g.d("precision")?.toInt() ?: 5) } } ?: return@mapNotNull null
-            if (pts.size < 2) null else Shape(pts, l.s("mode") == "WALK", l.s("routeShortName") ?: "", l.s("mode") ?: "")
+            if (pts.size < 2) null else Shape(pts, l.s("mode") == "WALK", LineLabel.germanShort(l.s("routeShortName"), l.s("mode"), l.s("tripId")) ?: "", l.s("mode") ?: "")
         }
         if (shapes.isNotEmpty()) { if (routes.size > 300) routes.clear(); routes[trip.id] = shapes }
         return trip
@@ -234,10 +235,11 @@ object TransitParse {
             nl.haltewekker.live.TripRoutes.note(st.s("tripId"), st.s("routeId"))   // (power P4) its line, learnt with it
             BoardDeparture(
                 tripId = st.s("tripId") ?: "", stopId = stopId, stopName = p.s("name") ?: "",
-                line = LineLabel.clean(st.s("routeShortName")) ?: lineOf(st, mode, isTrainMode(mode)), headsign = st.s("headsign") ?: "",
+                line = LineLabel.clean(LineLabel.germanShort(st.s("routeShortName"), mode, st.s("tripId"))) ?: lineOf(st, mode, isTrainMode(mode)), headsign = st.s("headsign") ?: "",
                 time = t, scheduled = p.t("scheduledDeparture") ?: t, live = st.b("realTime") ?: false,
                 cancelled = (st.b("cancelled") ?: false) || (st.b("tripCancelled") ?: false) || (p.b("cancelled") ?: false),
                 platform = p.s("track") ?: p.s("scheduledTrack"), train = isTrainMode(mode), mode = mode,
+                num = LineLabel.clean(st["tripShortName"].text) ?: "",
             )
         }
     }
@@ -251,7 +253,7 @@ object TransitParse {
             val id = to.s("stopId") ?: return@mapNotNull null
             val lat = to.d("lat") ?: return@mapNotNull null
             val lon = to.d("lon") ?: return@mapNotNull null
-            nl.haltewekker.travel.TripVariety.Departure(LineLabel.clean(st.s("routeShortName")) ?: "", id, lat, lon)
+            nl.haltewekker.travel.TripVariety.Departure(LineLabel.clean(LineLabel.germanShort(st.s("routeShortName"), st.s("mode"), st.s("tripId"))) ?: "", id, lat, lon)
         }
     }
 
@@ -274,7 +276,7 @@ object TransitParse {
             val mode = st.s("mode") ?: "BUS"
             nl.haltewekker.live.TripRoutes.note(st.s("tripId"), st.s("routeId"))   // (power P4) its line, learnt with it
             nl.haltewekker.ride.ChangeChoices.Option(
-                tripId = st.s("tripId") ?: "", line = LineLabel.clean(st.s("routeShortName")) ?: lineOf(st, mode, isTrainMode(mode)), letter = p.s("track") ?: p.s("scheduledTrack") ?: "",
+                tripId = st.s("tripId") ?: "", line = LineLabel.clean(LineLabel.germanShort(st.s("routeShortName"), mode, st.s("tripId"))) ?: lineOf(st, mode, isTrainMode(mode)), letter = p.s("track") ?: p.s("scheduledTrack") ?: "",
                 stop = p.s("name") ?: "", departure = t, scheduled = p.t("scheduledDeparture") ?: t, live = st.b("realTime") ?: false,
                 cancelled = (st.b("cancelled") ?: false) || (st.b("tripCancelled") ?: false) || (p.b("cancelled") ?: false),
                 arrival = there, walk = 0.0, isTrain = isTrainMode(mode), stopId = p.s("stopId") ?: stopId,
@@ -285,6 +287,13 @@ object TransitParse {
     }
 
     // MARK: vehicles running (/v1/map/trips)
+
+    /** A live map trip's line, as boarding compares it with the planned ride's (`WaitStart.sameLine`): its short name
+     *  (improve wave 1 B13: a German feed's through `LineLabel.germanShort`), else its chip label; a train's `trainLabel`. */
+    internal fun mapLine(t: JsonObject, mode: String, train: Boolean): String {
+        val line = LineLabel.clean(LineLabel.germanShort(t.s("routeShortName"), mode, t.s("tripId"))) ?: lineOf(t, mode, train)
+        return if (train) trainLabel(line) else line
+    }
 
     /** Each piece's first trip (`allTrips`: every trip on it), as iOS `vehicleSegments` / `liveVehicles`. */
     fun parseMapTrips(body: String, allTrips: Boolean = false): List<VehicleSegment> {
@@ -302,9 +311,8 @@ object TransitParse {
             (if (allTrips) trips else trips.take(1)).mapNotNull { t ->
                 val id = t.s("tripId") ?: return@mapNotNull null
                 nl.haltewekker.live.TripRoutes.note(id, t.s("routeId"))               // (power P4) when it names one
-                val line = LineLabel.clean(t.s("routeShortName")) ?: lineOf(t, mode, train)
                 VehicleSegment(
-                    tripId = id, line = if (train) trainLabel(line) else line, isTrain = train,
+                    tripId = id, line = mapLine(t, mode, train), isTrain = train,
                     fromName = s.o("from")?.s("name") ?: "", toName = s.o("to")?.s("name") ?: "",
                     departure = dep, arrival = arr, path = path, realTime = s.b("realTime") ?: false,
                     scheduledDeparture = s.t("scheduledDeparture"), scheduledArrival = s.t("scheduledArrival"), mode = mode,
@@ -334,7 +342,7 @@ object TransitParse {
         var tripCancelled = false
         for (l in legs) {
             nl.haltewekker.live.TripRoutes.note(l.s("tripId"), l.s("routeId"))     // (power P4) its line, learnt with it
-            line = LineLabel.clean(l.s("routeShortName")) ?: line.ifEmpty { lineOf(l, l.s("mode") ?: "", isTrainMode(l.s("mode") ?: "")) }
+            line = LineLabel.clean(LineLabel.germanShort(l.s("routeShortName"), l.s("mode"), l.s("tripId"))) ?: line.ifEmpty { lineOf(l, l.s("mode") ?: "", isTrainMode(l.s("mode") ?: "")) }
             head = l.s("headsign") ?: head
             mode = l.s("mode") ?: mode
             if (num.isEmpty()) num = LineLabel.clean(l["tripShortName"].text) ?: ""

@@ -75,6 +75,9 @@ data class BoardDeparture(
     val platform: String?,
     val train: Boolean = false,
     val mode: String = "",
+    /** (Improve wave 1, B16) The trip's train number (`tripShortName`), only for the German board's twins
+     *  (`BoardDedupe`): in memory only, never saved or sent. */
+    @kotlinx.serialization.Transient val num: String = "",
 ) {
     val delay: Int get() = if (live) mins(time - scheduled) else 0
     val kind: VehicleKind get() = VehicleKind.of(mode, line, train)
@@ -119,7 +122,8 @@ data class VehicleSegment(
         val f = ((t - departure) / span).coerceIn(0.0, 1.0)
         return nl.haltewekker.core.Geo.pointAtMetres(f * nl.haltewekker.core.Geo.length(path), path)
     }
-    val kind: VehicleKind get() = VehicleKind.of(mode, line, isTrain)
+    /** Its kind and colour on the map (improve wave 1, B17: a German S-Bahn, METRO here, reads SUBURBAN, as on the plan). */
+    val kind: VehicleKind get() = VehicleKind.of(VehicleKind.shownMode(mode, tripId), line, isTrain)
 }
 
 /** One stop of a trip with its live times (iOS `TripStop` / `LiveTrip.Stop`). */
@@ -149,6 +153,15 @@ enum class VehicleKind {
             if (m.isEmpty() && !isTrain) return BUS
             return TRAIN
         }
+
+        /**
+         * (Improve wave 1, B17; iOS `VehicleKind.shownMode`) The mode a German S-Bahn is shown as: the live map
+         * (/v1/map/trips) names it METRO, the plan, the trip and the board SUBURBAN; on a German feed's trip METRO reads
+         * SUBURBAN, so an S-Bahn has one kind and colour on every screen. Display only (Berlin D7: parsed modes stay as they
+         * are). Dutch and Belgian trips: `mode` as it is. docs/improve1-vectors.json `kind`.
+         */
+        fun shownMode(mode: String, tripId: String?): String =
+            if (mode == "METRO" && nl.haltewekker.data.LineLabel.deFeed(tripId)) "SUBURBAN" else mode
 
         private val icWords = setOf("IC", "ICE", "ICD", "ICNG", "ICM", "ICR", "EC", "ECE", "EN", "EST", "NJ", "TGV", "THA", "RJ", "RJX")
 

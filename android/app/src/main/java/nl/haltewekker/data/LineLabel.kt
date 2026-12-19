@@ -64,9 +64,38 @@ object LineLabel {
         else -> "Bus"
     }
 
-    /** The chip's label for a ride (never empty, never "?"). */
+    /**
+     * (Improve wave 1, B13) The feed in a Transitous trip id ("20300107_10:00_de-VBB_100001" → "de-VBB"): the id's first
+     * part is eight digits (its day), the third the feed. Null: not that shape. Parsed like `Country.belgianTrip`.
+     */
+    fun feed(tripId: String?): String? {
+        val parts = (tripId ?: return null).split('_', limit = 4)
+        if (parts.size < 3 || parts[0].length != 8 || !parts[0].all { it in '0'..'9' }) return null
+        return parts[2]
+    }
+
+    /** A trip from a German feed ("de-VBB", "de-DELFI"…). A de-DELFI trip may run in the Netherlands (the NS ICE). */
+    fun deFeed(tripId: String?): Boolean = feed(tripId)?.startsWith("de-") == true
+
+    private val trainNumber = Regex("""\s*\([0-9]+\)$""")
+
+    /**
+     * (Improve wave 1, B13; iOS `LineLabel.germanShort`) A German feed's route short name as the app shows and compares it:
+     * the train number after the line goes ("RE2 (18534)" → "RE2", "DRF (452)" → "DRF"), and a high-speed train's line
+     * number reads "ICE" ("10" → "ICE"; the plan and the map both carry the mode, so they still label alike). Every other
+     * trip (Dutch, Belgian, no feed in its id): `short` exactly as it was. Used at every read of `routeShortName`, so no
+     * two sources of one German line disagree (boarding compares them). docs/improve1-vectors.json `germanShort`, `label`.
+     */
+    fun germanShort(short: String?, mode: String?, tripId: String?): String? {
+        if (short == null || !deFeed(tripId)) return short
+        val t = short.trim().replace(trainNumber, "")
+        if ((mode ?: "").uppercase().contains("HIGHSPEED") && t.isNotEmpty() && t.all { it in '0'..'9' }) return "ICE"
+        return t
+    }
+
+    /** The chip's label for a ride (never empty, never "?"). (Improve wave 1, B13) A German feed's short name: `germanShort`. */
     fun label(mode: String, train: Boolean, short: String?, display: String?, long: String?, tripShort: String?, agency: String?, tripId: String?): String {
-        clean(short)?.let { return if (train) trainLabel(it) else it }
+        clean(germanShort(short, mode, tripId))?.let { return if (train) trainLabel(it) else it }
         // (a bus: only "NS bus"; "St. Jacobsdijk" in a bus's long name is no stoptrein)
         for (x in listOf(display, long, tripShort)) category(x)?.takeIf { train || it == "NS bus" }?.let { return it }
         idCategory(tripId)?.let { return it }

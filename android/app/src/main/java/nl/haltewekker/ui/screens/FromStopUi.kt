@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,10 +58,13 @@ fun FromStopFold(trip: DoorTrip, others: List<DoorTrip>, destination: String, pl
         fontWeight = if (plain) FontWeight.SemiBold else null,
         modifier = (if (plain) Modifier.heightIn(min = DS.hit) else Modifier).clickable { open = !open }.padding(vertical = if (plain) 12.dp else 4.dp))
     if (!open) return
+    val mine by rememberUpdatedState((listOf(trip) + others).map { it.first.tripId }.filter { it.isNotEmpty() }.toSet())
     nl.haltewekker.ui.WhileShown(first.fromId) {      // (0.23.1, power P2) only on screen; at once when back
         while (true) {
             val b = try { Transit.board(listOf(first.fromId), n = 20) } catch (_: Exception) { emptyList() }
-            if (b.isNotEmpty()) deps = b.map { d ->
+            // (Improve wave 1, B16) a German board's VBB/DELFI twins listed once (display only); (review) never the row of
+            // your trip or of a way it offers (`mine`): "Your trip" stays marked, a tap finds its way
+            if (b.isNotEmpty()) deps = nl.haltewekker.travel.BoardDedupe.departures(b, mine).map { d ->
                 FromStop.Dep(d.tripId + "|" + d.time, d.tripId, d.line, d.headsign, d.time, d.scheduled, d.live, d.cancelled, d.platform, d.train, d.stopName.ifEmpty { first.fromStop })
             }
             now = Iso.now()

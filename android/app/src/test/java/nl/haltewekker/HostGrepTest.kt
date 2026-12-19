@@ -328,4 +328,97 @@ class HostGrepTest {
     /** (travel S8b review, live-4) The chosen page's Arrive step reads the fed door end (`DockLooks.end`), never the
      *  trip's planned end. */
     @Test fun stepsEndFromCore() = check("stepsEndFromCore")
+
+    /** (Improve wave 1, A1) Android has no re-plan onto another ride at a change; the change's own rewrites re-arm the backup. */
+    @Test fun takeFasterArmsBackup() = check("takeFasterArmsBackup")
+
+    /** (Improve wave 1, A1) A switched change re-arms the backup, as a leg start does. */
+    @Test fun switchChangeArmsBackup() = check("switchChangeArmsBackup")
+
+    /** (Improve wave 1, A2) The next leg's backup starts from nothing: "armed before the arrival" never crosses a leg. */
+    @Test fun legDoneClearsBackupFlag() = check("legDoneClearsBackupFlag")
+
+    /** (Improve wave 1, A2) The backup before the arrival is kept once armed (`RingRule.keepBefore`), its source kept with the time. */
+    @Test fun scheduleBackupKeepsBefore() = check("scheduleBackupKeepsBefore")
+
+    /** (Improve wave 1, A2) Cancelling the backup clears the flag with it (a ring, the leg's end, the trip's end). */
+    @Test fun cancelBackupClearsFlag() = check("cancelBackupClearsFlag")
+
+    /** (Improve wave 1, A3) The ride's tick (it runs with no fix) looks at the underground change. */
+    @Test fun nextLegNudgeInTick() = check("nextLegNudgeInTick")
+
+    /** (Improve wave 1, A3) The look only asks (German stop, the pure rule, no ring to come); it starts nothing itself. */
+    @Test fun nextLegNudgeGated() = check("nextLegNudgeGated")
+
+    /** (Improve wave 1, A3) "Start next leg" acts only for its leg and trip, then ends the leg as ending it does (`legDone`). */
+    @Test fun nextLegActionUsesLegDone() = check("nextLegActionUsesLegDone")
+
+    /** (Improve wave 1, A3) The action reaches the service. */
+    @Test fun nextLegActionRouted() = check("nextLegActionRouted")
+
+    /** (Improve wave 1, A3, A4) "A ring still to come" compares the backup's time with now (a fired one can leave it set). */
+    @Test fun ringPendingComparesNow() = check("ringPendingComparesNow")
+
+    /** (Improve wave 1, A3) The notification is the ride's news one: the normal sound, never the alarm's. */
+    @Test fun nextLegNoticeNotLoud() = check("nextLegNoticeNotLoud")
+
+    /** (Improve wave 1, A3) It goes when the leg it asked about is over. */
+    @Test fun nextLegNoticeCleared() = check("nextLegNoticeCleared")
+
+    /** (Improve wave 1, A4) The quiet short-leg notice says a by-time ring is still to come when one is. */
+    @Test fun shortWordsHonest() = check("shortWordsHonest")
+
+    /** (Improve wave 1, B13) Every read of a route's short name goes through `LineLabel.germanShort` (the map's too). */
+    @Test fun routeShortNameThroughGermanShort() = check("routeShortNameThroughGermanShort")
+
+    /** (Improve wave 1, B13) The chip label reads a German feed's short name through `germanShort`. */
+    @Test fun labelThroughGermanShort() = check("labelThroughGermanShort")
+
+    /** (Improve wave 1, B16) "From <stop>" lists a German board's twins once. */
+    @Test fun fromStopTwinsOnce() = check("fromStopTwinsOnce")
+
+    /** (Improve wave 1, B16) Home's departures list a German board's twins once. */
+    @Test fun homeBoardTwinsOnce() = check("homeBoardTwinsOnce")
+
+    /** (Improve wave 1, B16) A tapped stop's other departures list a German board's twins once. */
+    @Test fun stopAlsoTwinsOnce() = check("stopAlsoTwinsOnce")
+
+    /** (Improve wave 1, B16) Display only: the ride's boards (change list, looks) keep every row. */
+    @Test fun boardTwinsNotInTheRide() = check("boardTwinsNotInTheRide")
+
+    /** (Improve wave 1, B17) A live map vehicle's kind and colour: the S-Bahn's one mode. */
+    @Test fun mapKindShownMode() = check("mapKindShownMode")
+
+    /** (Improve wave 1, B18) No seat picker on a plainly German leg. */
+    @Test fun seatPickerNotGerman() = check("seatPickerNotGerman")
+
+    /** (Improve wave 1, B18) The change line at a German change reads "16", not "Pos. 16". */
+    @Test fun changeStandGerman() = check("changeStandGerman")
+
+    /** (Improve wave 1, B18) "From <stop>" reads "Stand 16" at a German bay. */
+    @Test fun fromStopStand() = check("fromStopStand")
+
+    /** (Improve wave 1, B18) The ride's tabs read "stop 16" at a German bay. */
+    @Test fun rideTabsStand() = check("rideTabsStand")
+
+    /** (Improve wave 1, A3 review) "Start next leg" goes to the ride's service with the leg and trip start it is for. */
+    @Test fun nextLegIntentToService() = check("nextLegIntentToService")
+
+    /** (Improve wave 1, A3 review) The next-leg notification stays: opening the app keeps it, no time-out, said once. */
+    @Test fun nextLegNoticeStays() = check("nextLegNoticeStays")
+
+    /** (Improve wave 1, A3 review) The ride's own notification carries "Start next leg" while the question is open. */
+    @Test fun rideNoticeOffersNextLeg() = check("rideNoticeOffersNextLeg")
+
+    /** (Improve wave 1, A3 review) Offered only awake (never ringing), asked on this leg, a next leg, no ring to come. */
+    @Test fun nextLegOfferedGated() = check("nextLegOfferedGated")
+
+    /** (Improve wave 1, A3 review) The ride's notification is built with the offer, and changes when it does. */
+    @Test fun rideNoticeGetsOffer() = check("rideNoticeGetsOffer")
+
+    /** (Improve wave 1, A3 review) "awake" is Phase.AWAKE only: a tap while the alarm rings never ends the leg. */
+    @Test fun nudgeStateAwakeOnly() = check("nudgeStateAwakeOnly")
+
+    /** (Improve wave 1, A3 review) The trip's end takes the next-leg notification off. */
+    @Test fun endClearsNextLeg() = check("endClearsNextLeg")
 }

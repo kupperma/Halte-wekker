@@ -91,6 +91,11 @@ class RideService : Service() {
         const val ACTION_LOUD_RIDE = "nl.haltewekker.ride.LOUD_RIDE"
         /** (0.13.1, iOS 0.46.1) "Take the 158": the next leg expects the faster one offered at the change. */
         const val ACTION_TAKE_FASTER = "nl.haltewekker.ride.TAKE_FASTER"
+        /** (Improve wave 1, A3) "Start next leg" on the notification at an underground German change (`NextLegNudge`):
+         *  the leg it was posted for (`EXTRA_LEG`) and its trip's start (`EXTRA_STARTED_AT`), so a stale tap does nothing. */
+        const val ACTION_NEXT_LEG = "nl.haltewekker.ride.NEXT_LEG"
+        const val EXTRA_LEG = "leg"
+        const val EXTRA_STARTED_AT = "startedAt"
         /** (travel S2a) A row of the start gate's loud "Which one?" picked (`EXTRA_TRIP`): the gate's `user pick`. */
         const val ACTION_GATE_PICK = "nl.haltewekker.ride.GATE_PICK"
         const val EXTRA_TRIP = "trip"
@@ -201,6 +206,11 @@ class RideService : Service() {
     private var foundTrip: String? = null
     private var foundAt = 0.0
     private var backupScheduledFor: Double? = null
+    /** (Improve wave 1, A2) The ride (`QuietRing.rideKey`: trip start, leg, planned ride) the backup now scheduled is the
+     *  one before the arrival for (`RingRule.keepBefore` keeps it in its last 30 s); cleared with it (`cancelBackup`), so
+     *  it never crosses into the next leg, and (review) another ride put on the leg at a change starts from nothing. In
+     *  memory only. */
+    private var backupBeforeFor: String? = null
     private var etaAt = 0.0
 
     private val listener = LocationListener { onLocation(it) }
@@ -376,6 +386,7 @@ class RideService : Service() {
         lookJob?.cancel(); lookJob = null
         if (watch.watching) stopWatch("the trip started")
         if (intent?.action == ACTION_START) logStart(if (RideStore.state.value?.auto == true) "auto (station left)" else "hand")
+        val nextLegTap = if (intent?.action == ACTION_NEXT_LEG) intent.getIntExtra(EXTRA_LEG, -1) to intent.getDoubleExtra(EXTRA_STARTED_AT, Double.NaN) else null
         when (intent?.action) {
             ACTION_STOP_ALARM -> stopAlarm()
             ACTION_END -> { end(byHand = intent.getBooleanExtra(EXTRA_BY_HAND, true)); return START_NOT_STICKY }
@@ -396,6 +407,9 @@ class RideService : Service() {
             ACTION_TAKE_FASTER -> takeFaster()
         }
         begin()
+        // (Improve wave 1, A3 review) "Start next leg" once the service is up: `begin` has set the leg's backup time again
+        // (`scheduleBackup`), so a tap that starts the service still sees a by-time ring of the leg that is to come
+        nextLegTap?.let { (l, t) -> nextLegFromNotice(l, t) }
         return START_STICKY
     }
 
@@ -432,7 +446,7 @@ class RideService : Service() {
 
     private fun goForeground(looking: Boolean = false, watching: Boolean = false): Boolean {
         val n = if (watching) Notifications.watching(this, WaitStore.request.value?.destName)
-            else if (looking) Notifications.looking(this) else Notifications.ride(this, RideStore.state.value, travelFrame())
+            else if (looking) Notifications.looking(this) else RideStore.state.value.let { Notifications.ride(this, it, travelFrame(), nextLeg = nextLegOffered(it)) }
         return try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(Notifications.RIDE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
             else startForeground(Notifications.RIDE_ID, n)
@@ -686,6 +700,8 @@ class RideService : Service() {
         RideStore.update(this) { it.copy(distance = d, accuracy = fix.accuracy, speed = fix.speed.takeIf { v -> v >= 0 }, lastFixAt = now,
             lastLat = Math.round(fix.p.lat * 100_000) / 100_000.0, lastLon = Math.round(fix.p.lon * 100_000) / 100_000.0) }
         // (A6) a good fix: where you are, and the end of any reckoning
+        // (Improve wave 1, A3) the last fix better than 100 m, for the next-leg notification at an underground change
+        if (fix.accuracy.isFinite() && fix.accuracy >= 0 && fix.accuracy < 100) nudgeFixAt = now
         if (DeadReckon.good(fix.accuracy)) {
             lastGood = fix
             if (reckonFrom != null || s.reckoning) {
@@ -964,6 +980,8 @@ class RideService : Service() {
                 wrongBusLook(now)
                 // (0.12.1, iOS 0.45.1) off the followed one's road a minute, nothing else fitting: a quiet word
                 offRouteLook(now)
+                // (Improve wave 1, A3) an underground German change: no GPS, so ask once to start the next leg
+                nextLegNudgeLook(now)
                 val v = RideStore.state.value?.vehicleTripId ?: leg.tripId
                 // (0.10.9, iOS 0.42.12 `RideNet`) its live times every 2 minutes far from the stop, every 45 s near it
                 val tripEvery = RideStore.state.value?.let { cur ->
@@ -1350,6 +1368,7 @@ class RideService : Service() {
         resetLegWake()
         // (0.10.20, iOS 0.42.25) the last leg's notices are old now (the arrival posted after this stays)
         Notifications.drop(this, if (s.index + 1 < s.trip.rides.size) NoticeExpiry.Moment.LEG_STARTED else NoticeExpiry.Moment.STOP_PASSED)
+        Notifications.cancelNextLeg(this)                   // (Improve wave 1, A3) the leg it asked about is over
         if (s.index + 1 < s.trip.rides.size) {
             RideStore.update(this) {
                 // (travel S1c) the leg's end clears the vehicle through its one write (`setVehicle`)
@@ -1360,7 +1379,8 @@ class RideService : Service() {
             }
             requestLocation(RideGPS.intervalMs(false))
             waitAnchor = null                   // (0.10.9) standing at the change counts from here
-            scheduleBackup()
+            // (Improve wave 1, A2) the next leg's backup from nothing: the last leg's "armed before the arrival" stays there
+            cancelBackup(); scheduleBackup()
             sendTravel()                                    // (travel S1b) the next leg, asleep, once its backup is set (S1b review)
         } else {
             RideStore.update(this) { it.copy(phase = Phase.FINISHED) }
@@ -1441,6 +1461,7 @@ class RideService : Service() {
         AlarmPlayer.stop(this)
         cancelBackup()
         Notifications.drop(this, NoticeExpiry.Moment.RIDE_ENDED)      // (0.10.20, iOS 0.42.25)
+        Notifications.cancelNextLeg(this)                             // (Improve wave 1, A3)
         Notifications.cancel(this, Notifications.ALARM_ID)
         Notifications.cancelTag(this, WristNotice.ALARM_ID, Notifications.ALARM_ID)
         Notifications.cancelTag(this, WristNotice.AGAIN_ID, Notifications.ALARM_ID)
@@ -1683,7 +1704,7 @@ class RideService : Service() {
         // changes when goes by them too
         val f = travelFrame()
         val n = f?.let { TravelHost.guard("notification") { nl.haltewekker.travelcore.Project.notification(it, now) } }
-        val say = "${s?.phase}|${s?.index}|${s?.changeMiss}|${s?.platformNote}"
+        val say = "${s?.phase}|${s?.index}|${s?.changeMiss}|${s?.platformNote}|${nextLegOffered(s)}"
         val key = "${ActivityCadence.minute(n?.chronometer?.toDouble())}|${f?.nextStop?.name}|${f?.let { nl.haltewekker.travelcore.Project.delayWords(it.arrival) }}|" +
             "${f?.arrival?.stale}|${n?.title}|${s?.vehicleLine}|${s?.changeLine}|${s?.offline}|${s?.reckoning}|${s?.changeSwitch != null}"
         val look = "${f?.distanceText}"
@@ -1705,7 +1726,7 @@ class RideService : Service() {
         }
         notifyLater?.cancel(); notifyLater = null
         lastNotify = now; lastPhase = s?.phase; shownSay = say; shownKey = key; shownLook = look
-        Notifications.post(this, Notifications.RIDE_ID, Notifications.ride(this, s, f, now))
+        Notifications.post(this, Notifications.RIDE_ID, Notifications.ride(this, s, f, now, nextLeg = nextLegOffered(s)))
         // (0.23.0, power P1 M6) counted with why it went: the status, the times and stops, the distance alone
         nl.haltewekker.logs.BatteryLogStore.update(change.name.lowercase().takeIf { change != ActivityCadence.Change.NONE })
     }
@@ -1855,7 +1876,9 @@ class RideService : Service() {
         val step = LegAlarm.notice(legOf(s), now - s.legStart, LegAlarm.beforeReached(wakeBeforeAt, now), s.legArrival?.let { it - now }, d)
         if (step.act != LegAlarm.Do.NOTICE) return
         RideStore.update(this) { it.copy(readyTold = true) }
-        val (t, b) = ShortLeg.words(WristNotice.stop(leg.toStop))
+        // (Improve wave 1, A4) honest words: a by-time ring of this leg still to come (a German stop keeps the backup on a
+        // quiet leg) says so, never "no alarm"
+        val (t, b) = ShortLeg.words(WristNotice.stop(leg.toStop), ringsByTime = ringPending(now))
         rideLogOnce("short-ready|${s.index}", 600.0, "get ready · short leg: get off at the next stop (${Math.round(d)} m, leg ${Math.round(now - s.legStart)} s old)")
         Notifications.quiet(this, GetReady.id(s.startedAt, s.index), t, b, s)
         notifyRide(force = true)
@@ -3297,6 +3320,70 @@ class RideService : Service() {
         Notifications.rideNote(this, OtherAtStop.id(pick.tripId), title, body)
     }
 
+    // MARK: (Improve wave 1, A3) "Start next leg" at an underground German change
+
+    /** The leg (trip start, leg) the next-leg notification was posted for: once per leg. */
+    private var nudgeToldFor: Pair<Double, Int>? = null
+    /** When the last fix better than 100 m came in (the phone's clock); null: none on this ride. */
+    private var nudgeFixAt: Double? = null
+
+    /** A by-time ring of this leg is still to come (the backup armed for a later time; a fired one can leave its time set). */
+    private fun ringPending(now: Double): Boolean = backupScheduledFor?.let { it > now } == true
+
+    /**
+     * (Improve wave 1, A3 review) The ride's own notification carries "Start next leg": the question was asked on this leg,
+     * it is still awake (never while it rings), a next leg is there and no by-time ring of the leg is to come.
+     */
+    private fun nextLegOffered(s: RideState?): Boolean = s != null && s.phase == Phase.AWAKE && nudgeToldFor == (s.startedAt to s.index) &&
+        s.index + 1 < s.trip.rides.size && !ringPending(Iso.now())
+
+    /** "awake": the alarm rang and was stopped, or a quiet leg (never while it rings); else "other". */
+    private fun nudgeState(s: RideState): String = if (s.phase == Phase.AWAKE) NextLegNudge.AWAKE else NextLegNudge.OTHER
+
+    /**
+     * (Improve wave 1, A3, iOS `nudgeStep`) At a plainly German change stop, awake after the alarm, with no fix better than
+     * 100 m for 2 minutes and 2 minutes past the later of the leg's arrival (the one its backup uses) and the next ride's
+     * departure, nothing has started the next leg (the U-Bahn to the U-Bahn): one notification with "Start next leg"
+     * (`ACTION_NEXT_LEG`), the normal sound on the ride's news channel, never while a by-time ring of the leg is to come.
+     * It reads only; the action does what ending the leg does. Dutch and Belgian changes: as before.
+     */
+    private fun nextLegNudgeLook(now: Double) {
+        val s = RideStore.state.value ?: return
+        val leg = s.leg ?: return
+        val next = s.trip.rides.getOrNull(s.index + 1) ?: return
+        val german = leg.to?.let { nl.haltewekker.core.Country.german("", it.lat, it.lon) } == true
+        if (!german) return
+        val state = nudgeState(s)
+        val nextDep = RideTick.liveDeparture(TravelHost.frame.value.change?.ride,
+            TravelSnapshot.rideKey(next.tripId, next.scheduledDeparture, next.fromId), next.departure)
+        val since = NextLegNudge.since(state, s.shownArrival, null, nextDep)
+        val told = nudgeToldFor == (s.startedAt to s.index)
+        if (!NextLegNudge.due(german, true, state, since, nudgeFixAt, now, told, ringPending(now))) return
+        nudgeToldFor = s.startedAt to s.index
+        val w = NextLegNudge.words(next.line)
+        FieldLog.ride("next leg · no GPS at the change ${Math.round(now - (since ?: now))} s after it should have left: asked to start leg ${s.index + 2} of ${s.trip.rides.size}")
+        Notifications.nextLeg(this, w.title, w.body, w.action, s.index, s.startedAt)
+        notifyRide(force = true)                            // (review) its "Start next leg" on the ride's own notification too
+    }
+
+    /**
+     * (Improve wave 1, A3) "Start next leg" on that notification: only for the leg and trip it was posted for, still
+     * awake, with a next leg and no by-time ring of the leg to come (`NextLegNudge.acts`); then exactly what ending the
+     * leg does (`legDone`, as Stop alarm does with "Ring at my stop" off). A stale tap does nothing.
+     */
+    private fun nextLegFromNotice(nudgeLeg: Int, nudgeTrip: Double) {
+        Notifications.cancelNextLeg(this)
+        val s = RideStore.state.value ?: return
+        val now = Iso.now()
+        val hasNext = s.index + 1 < s.trip.rides.size
+        if (!NextLegNudge.acts(nudgeLeg, nudgeTrip, s.index, s.startedAt, nudgeState(s), hasNext, ringPending(now))) {
+            FieldLog.ride("next leg · Start next leg from the notification: not now (another leg, not waiting, or a ring still to come)")
+            return
+        }
+        FieldLog.ride("next leg · started from the notification: leg ${s.index + 2} of ${s.trip.rides.size}")
+        legDone(NextLegNudge.WHY)
+    }
+
     // MARK: the backup alarm by time
 
     private fun backupIntent(): PendingIntent = PendingIntent.getBroadcast(this, 20,
@@ -3314,10 +3401,19 @@ class RideService : Service() {
         // (0.21.23, iOS 0.54.21) by the time reconciled with the distance left (`shownArrival`): never sooner than the
         // prediction (8 December iOS's rang by a stale 10:09 with the bus still 2.9 km out)
         val arr = s.shownArrival
-        val at = QuietRing.backupAt(arr, leg.isTrain, s.wakeMetres, s.legStart, now, on, s.quietLeg)
+        // (Improve wave 1, A2, iOS `RingRule.beforeStop(armed:)`) a before-arrival time armed on this leg stays in its last
+        // 30 s (a live-time refresh there moved it to 3 minutes after the arrival): `QuietRing.backupAt` in two parts, the
+        // source kept with the time. A stop that comes sooner rings sooner, never later.
+        // (review) Kept only for the ride it was armed for (`QuietRing.rideKey`): a faster ride taken at a change that
+        // arrives soon gets its own time, never "now" on the platform from the last ride's arming
+        val p = QuietRing.pick(backupBeforeFor, QuietRing.rideKey(s.startedAt, s.index, leg.tripId), arr, leg.isTrain, s.wakeMetres,
+            s.legStart, now, on, s.quietLeg)
+        val at = p.at
         if (at == null) { cancelBackup(); return }
-        if (backupScheduledFor?.let { abs(it - at) < 30 } == true) return
+        // (review) the same time (within 30 s) stays set; the ride it is armed for follows this pick all the same
+        if (backupScheduledFor?.let { abs(it - at) < 30 } == true) { backupBeforeFor = p.armedFor; return }
         backupScheduledFor = at
+        backupBeforeFor = p.armedFor
         val am = getSystemService(AlarmManager::class.java)
         val ms = (at * 1000).toLong()
         try {
@@ -3330,6 +3426,7 @@ class RideService : Service() {
 
     private fun cancelBackup() {
         backupScheduledFor = null
+        backupBeforeFor = null
         getSystemService(AlarmManager::class.java).cancel(backupIntent())
     }
 
