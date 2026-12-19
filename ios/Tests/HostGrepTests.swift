@@ -122,6 +122,21 @@ final class HostGrepTests: XCTestCase {
     /// S8b (known-K8): the Go map's live reason says "Starts here" for a run that begins at your stop.
     func test_goMapStartsHere() throws { try check("goMapStartsHere") }
 
+    /// Improve A1: a leg begun on another ride at a change is armed as `nextLeg` arms one: the trip's sound, then the
+    /// backup (and with it the time ring before a German stop), then `beginLeg`.
+    func test_replanArmsBackup() throws { try check("replanArmsBackup") }
+
+    /// Improve A3: Start next leg on the notification takes the in-app buttons' path (the leg ends with its own why, never
+    /// the "by hand" that teaches the wake learning; then the start gate's `nextLegByHand`), only through
+    /// `NextLegNudge.acts`, and writes no leg number itself.
+    func test_nextLegActionUsesButtonPath() throws { try check("nextLegActionUsesButtonPath") }
+
+    /// Improve A3: every leg begins with its own look for the underground change's notification (the last one's goes).
+    func test_nudgeTaskPerLeg() throws { try check("nudgeTaskPerLeg") }
+
+    /// Improve A3: the trip's end stops that look and takes its notification away.
+    func test_nudgeEndsWithTrip() throws { try check("nudgeEndsWithTrip") }
+
     /// Every ios entry has its method here and every method here its entry; methods are unique per platform.
     func test_entries() throws {
         let all = try greps()

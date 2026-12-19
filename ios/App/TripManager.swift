@@ -287,6 +287,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
     private var beforeStopAt: Date?
     private var beforeStopTask: Task<Void, Never>?
     private var beforeStopSoundSet: Bool?
+    // (improve A3) the underground change's "Start next leg" notification: its per-leg look, and whether it was posted
+    private var nudgeTask: Task<Void, Never>?
+    private var nudgeTold = false
     private var lastWatchCheck = Date.distantPast
     private var upcomingKey = ""
     private var upcomingBusy = false
@@ -694,6 +697,11 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             Self.whichTrainButtons(["The first one", "The other one"]),
             // (0.42.18) "Was it full?" after a bus ride: Full, Busy, Fine
             BusyStore.category,
+            // (improve A3) an underground change in Germany: Start next leg, in the background (the in-app button's path)
+            UNNotificationCategory(identifier: Self.nextLegCategory,
+                                   actions: [UNNotificationAction(identifier: Self.nextLegAction,
+                                                                  title: NextLegNudge.words(line: "", stop: "").action, options: [])],
+                                   intentIdentifiers: [], options: []),
         ])
         // (0.42.1) `AlarmResponder` is the notifications' delegate from launch on (so a button pressed while the app
         // wasn't running isn't lost); from here it hands them all to this, as before
@@ -812,6 +820,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         alertTask?.cancel(); alertTask = nil; alertLevel = .none; alertSince = nil      // (0.54.21: acknowledged stops kept)
         betterOffer = nil; betterTask?.cancel(); betterTask = nil; betterAt = .distantPast
         notStopping = nil; offLooking = false; offNone = false                                 // (0.54.28)
+        startNudge()                                      // (improve A3) the underground change's notification, per leg
         wrongBus = nil; otherAtStop = nil                 // (0.39.1; travel S7: the ride you meant is `meantRide`)
         if index > 0, !demo, let a = changeArrived, let l = leg { noteChangeWalk(arrived: a.at, at: l.from) }
         changeToRecord = index > 0 && changeArrived != nil
@@ -1152,6 +1161,112 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         pushActivity(force: true)
     }
 
+    // MARK: (improve A3) the underground change: "Start next leg" from a notification
+
+    /// Its notification, category and action.
+    nonisolated static let nextLegId = "next-leg-nudge"
+    nonisolated static let nextLegCategory = "NEXT_LEG"
+    nonisolated static let nextLegAction = "NEXT_LEG_GO"
+    /// How often the per-leg look runs.
+    private static let nudgeEvery: UInt64 = 30_000_000_000
+
+    /// A leg begins: the last leg's notification goes, and for a plainly German change stop with a next leg (not the
+    /// pretend ride) a look every 30 s whether it is due (`NextLegNudge.due`). No other ride loop runs underground in the
+    /// awake phase without fixes; the trip's silent sound keeps the app running, as for the alarm's own timers. Dutch and
+    /// Belgian change stops: none, as before.
+    private func startNudge() {
+        stopNudge()
+        guard !demo, let l = leg, l.to.inGermany, index + 1 < legs.count else { return }
+        nudgeTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: TripManager.nudgeEvery)
+                guard let self, !Task.isCancelled else { return }
+                if self.nudgeStep() { return }
+            }
+        }
+    }
+
+    /// No look, nothing posted for this leg, and its notification gone (a leg begins, the trip ends).
+    private func stopNudge() {
+        nudgeTask?.cancel(); nudgeTask = nil
+        nudgeTold = false
+        let c = UNUserNotificationCenter.current()
+        c.removePendingNotificationRequests(withIdentifiers: [Self.nextLegId])
+        c.removeDeliveredNotifications(withIdentifiers: [Self.nextLegId])
+    }
+
+    /// The state for `NextLegNudge`: awake (rang and stopped, or a quiet leg), at the change, or anything else.
+    private var nudgeState: String {
+        switch phase {
+        case .awake: return NextLegNudge.awake
+        case .transfer: return NextLegNudge.transfer
+        default: return NextLegNudge.other
+        }
+    }
+
+    /// A by-time ring of this leg is still to come (the time ring before a German stop, the backup): compared with now, as
+    /// a timer that fired without ringing can leave its time set.
+    private func ringByTimePending(_ now: Date) -> Bool {
+        (beforeStopAt.map { $0 > now } ?? false) || (backupAt.map { $0 > now } ?? false)
+    }
+
+    /// The arrival this leg's backup and time ring use: live or re-planned, else the planned ride's when it leaves within
+    /// 40 minutes of the leg's start (`RingRule.beforeStop`'s rule).
+    private var nudgeArrival: Date? {
+        if let a = rideEta ?? legTo ?? legArrival { return a }
+        guard let p = plannedRide(index), let a = p.arrival,
+              abs(p.departure.timeIntervalSince(legStart)) < RingRule.beforePlannedWindow else { return nil }
+        return a
+    }
+
+    /// One look: true once it is over for this leg (posted, or the trip is idle or finished).
+    private func nudgeStep() -> Bool {
+        switch phase {
+        case .idle, .finished: return true
+        default: break
+        }
+        guard !nudgeTold, !demo, let l = leg else { return true }
+        let now = Date()
+        let state: String = nudgeState
+        let next: Date? = phase == .transfer ? (changePlanned?.departure ?? plannedRide(index + 1)?.departure) : plannedRide(index + 1)?.departure
+        let since: Double? = NextLegNudge.since(state: state, arrival: nudgeArrival?.timeIntervalSince1970,
+                                                ended: changeSince?.timeIntervalSince1970, nextDeparture: next?.timeIntervalSince1970)
+        let good: CLLocation? = samples.last { $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy < 100 }
+        guard NextLegNudge.due(german: l.to.inGermany, hasNext: index + 1 < legs.count, state: state, since: since,
+                               lastFix: good?.timestamp.timeIntervalSince1970, now: now.timeIntervalSince1970, told: nudgeTold,
+                               ringPending: ringByTimePending(now)) else { return false }
+        nudgeTold = true
+        let w = NextLegNudge.words(line: plannedRide(index + 1)?.line ?? "", stop: l.to.short)
+        let c = UNMutableNotificationContent()
+        c.title = w.title
+        c.body = w.body
+        c.sound = .default                                // the usual sound, never the alarm's
+        c.interruptionLevel = .active
+        c.categoryIdentifier = Self.nextLegCategory
+        c.threadIdentifier = WristNotice.thread(tripStart: tripStart)
+        c.userInfo = ["kind": "info", "leg": legBase + index, "trip": tripStart?.timeIntervalSince1970 ?? 0]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Self.nextLegId, content: c, trigger: nil)) { _ in }
+        rideLog("next leg · asked by notification (\(state), no GPS), leg \(index + 1)/\(legs.count)")
+        return true
+    }
+
+    /// Start next leg on the notification: only for this leg of this trip, awake or at the change, with a next leg and no
+    /// by-time ring of this leg still to come (`NextLegNudge.acts`); then exactly the in-app buttons' path: the leg ends
+    /// ("I'm off", but with its own why: "by hand" would teach the wake learning a long spare time and ring later on
+    /// later rides), then "Start next leg" through the start gate. A stale tap does nothing.
+    func nextLegFromNotice(leg nudgeLeg: Int?, trip nudgeTrip: Double?) {
+        let now = Date()
+        guard let k = nudgeLeg, let t = nudgeTrip,
+              NextLegNudge.acts(nudgeLeg: k, nudgeTrip: t, currentLeg: legBase + index, currentTrip: tripStart?.timeIntervalSince1970 ?? -1,
+                                state: nudgeState, hasNext: index + 1 < legs.count, ringPending: ringByTimePending(now)) else {
+            rideLog("next leg · from the notification: not for now (\(nudgeState)), nothing done")
+            return
+        }
+        if phase == .awake { legDone(why: "next leg from the notification") }
+        if nextLegByHand() { nextLeg() } // TC: hand S2b
+        rideLog("next leg · from the notification: \(phase == .transfer ? "the gate did not start it, still at the change" : "started")")
+    }
+
     /// A trip you ended by hand before its last leg (0.26.2): the home offers to go on with it for a while, from that
     /// leg (`TripResume`). Kept while the app runs; a new trip forgets it.
     struct Resumable {
@@ -1238,6 +1353,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         changeGuide = nil; switchingChange = false; arrivePlatform = nil; legDelay = nil; nextOptions = []; readyTold = false; ringNote = nil
         missHold = MissCall.Hold(); quietLeg = false; ringInUse = false; headsign = ""; stayOnTo = nil
         alertTask?.cancel(); alertTask = nil; alertLevel = .none; alertSince = nil; ackedStops = []     // (0.54.21)
+        stopNudge()                                       // (improve A3)
         betterOffer = nil; betterTask?.cancel(); betterTask = nil; betterAt = .distantPast
         offline = false; usingSaved = false; plannedNextAt = .distantPast; plannedNextTrip = nil
         gpsRuns = [:]; wrongBus = nil; otherAtStop = nil; otherTold = []; otherClosed = []; otherBoard = nil
@@ -2217,6 +2333,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                                                      defaultAction: UNNotificationDefaultActionIdentifier, full: BusyStore.actionFull,
                                                      busy: BusyStore.actionBusy, fine: BusyStore.actionFine)
         let busyInfo = BusyStore.Prompt.from(response.notification.request.content.userInfo)
+        // (improve A3) the underground change's Start next leg: which leg of which trip it was for (read here: the info
+        // isn't Sendable)
+        let nudgeLeg: Int? = id == Self.nextLegId ? (response.notification.request.content.userInfo["leg"] as? NSNumber)?.intValue : nil
+        let nudgeTrip: Double? = id == Self.nextLegId ? (response.notification.request.content.userInfo["trip"] as? NSNumber)?.doubleValue : nil
         // (0.27) a friend's message: Friends opens at that chat
         if id.hasPrefix("friends-chat-"), action == UNNotificationDefaultActionIdentifier {
             FriendChats.tapped(response.notification.request.content.userInfo)
@@ -2240,6 +2360,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 let k = action == "TRAIN_A" ? 0 : 1
                 if let v = self.whichTrain[safe: k] { await self.answerWhichTrain(v.tripId, fromNotification: true) }
             }
+            if id == Self.nextLegId, action == Self.nextLegAction { self.nextLegFromNotice(leg: nudgeLeg, trip: nudgeTrip) }
             done()
         }
     }
@@ -4905,7 +5026,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         guard ShortLeg.noticeDue(legAge: age, told: readyTold, beforeReached: reached, secondsLeft: left, metres: d,
                                  startedMetres: legStartMetres) else { return }
         readyTold = true
-        let w = ShortLeg.words(stop: leg?.to.short ?? "")
+        // (improve A4) honest words where a ring by time is still to come (compared with now: a timer that fired without
+        // ringing can leave its time set)
+        let w = ShortLeg.words(stop: leg?.to.short ?? "", ringsByTime: ringByTimePending(now))
         rideLog("get ready · short leg: get off at the next stop (\(Int(d.rounded())) m, leg \(Int(age.rounded())) s old)",
                 once: "short-ready|\(index)", every: 600)
         let c = UNMutableNotificationContent()
@@ -5669,6 +5792,10 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             legBase += index + 1
             clearChoices()
             route = nr; legs = nr.legs(direction); index = 0
+            // (improve A1) armed as `nextLeg` arms a leg: the leg before ended in `legDone` (`setBackup(0)`), so without
+            // this the re-planned leg had no backup alarm and no ring by time before a German stop
+            sound.startTrip()
+            setBackup(backupMinutes)
             beginLeg(vehicle: v, stops: stops, how: "replan at a change")
         } else {
             setRoute(nr, edit: "replanOnto")

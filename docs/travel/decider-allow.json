@@ -142,10 +142,11 @@
   {
    "file": "ios/App/TripManager.swift",
    "pattern": "\\bnextLeg\\(",
-   "count": 5,
+   "count": 6,
    "tags": [
     "look S2b",
-    "effect S2b"
+    "effect S2b",
+    "hand S2b"
    ],
    "step": "s2b"
   },

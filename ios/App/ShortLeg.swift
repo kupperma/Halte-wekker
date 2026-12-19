@@ -73,9 +73,14 @@ enum ShortLeg {
     }
 
     /// "Get off at the next stop" / "Breda is next. A short ride: this is your reminder, no alarm."
-    static func words(stop: String) -> (title: String, body: String) {
+    /// (improve A4) `ringsByTime`: a ring by time is still armed on this leg (the time ring before a German stop, the
+    /// backup), so "no alarm" would be untrue: it says that one still comes. docs/improve1-vectors.json `shortWords`.
+    static func words(stop: String, ringsByTime: Bool = false) -> (title: String, body: String) {
         let s = stop.trimmingCharacters(in: .whitespaces)
         let name: String = s.isEmpty ? "Your stop" : s
+        if ringsByTime {
+            return ("Get off at the next stop", "\(name) is next. A short ride: this is your reminder. The backup alarm still rings by time.")
+        }
         return ("Get off at the next stop", "\(name) is next. A short ride: this is your reminder, no alarm.")
     }
 }

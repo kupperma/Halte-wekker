@@ -179,13 +179,24 @@ enum RingRule {
         var a: Date? = arrival
         if a == nil, let p = planned, let d = plannedDeparture, abs(d.timeIntervalSince(legStart)) < beforePlannedWindow { a = p }
         guard let arr = a?.timeIntervalSince1970, arr.isFinite else { return nil }
-        if let t = beforeArrival(arrival: arr, isTrain: isTrain, wakeMetres: wakeMetres, now: now.timeIntervalSince1970, enabled: true) {
-            return Date(timeIntervalSince1970: t)
-        }
         // within 30 s of now (or gone): only an armed one stays, never later than it is due, never in the past
-        guard armed != nil else { return nil }
+        // (improve A2: the shared `keepBefore`, which Android's backup now uses too)
+        guard let t = keepBefore(arrival: arr, isTrain: isTrain, wakeMetres: wakeMetres, now: now.timeIntervalSince1970,
+                                 enabled: true, armed: armed != nil) else { return nil }
+        return Date(timeIntervalSince1970: t)
+    }
+
+    /// (improve A2) The time ring before the arrival, kept once armed: `beforeArrival` when that gives a time; else, when
+    /// a before-arrival time was already armed on this leg (`armed`), `arrival − lead` but never in the past (`now` + 1 s),
+    /// so a re-schedule in its last 30 s (a live time refreshed) keeps it before the stop instead of dropping it; else
+    /// nil. `armed` is only "one was armed": the time always follows the current arrival, so a stop that comes sooner
+    /// rings sooner, never later. Off (`enabled` false) or no arrival: nil. The same rule as Android's
+    /// `RingRule.keepBefore`, docs/improve1-vectors.json `keepBefore`. Times in seconds.
+    static func keepBefore(arrival: Double?, isTrain: Bool, wakeMetres: Double, now: Double, enabled: Bool, armed: Bool) -> Double? {
+        if let t = beforeArrival(arrival: arrival, isTrain: isTrain, wakeMetres: wakeMetres, now: now, enabled: enabled) { return t }
+        guard enabled, armed, let a = arrival, a.isFinite else { return nil }
         let lead: Double = max(beforeLeadMin, wakeMetres / (isTrain ? beforeTrainSpeed : beforeBusSpeed))
-        return Date(timeIntervalSince1970: max(arr - lead, now.timeIntervalSince1970 + 1))
+        return max(a - lead, now + 1)
     }
 
     /// The backup's notification makes a sound (it's what rings if iOS stopped the app): unless it would only vibrate,

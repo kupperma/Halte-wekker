@@ -4,6 +4,51 @@
  "version": 1,
  "greps": [
   {
+   "method": "replanArmsBackup",
+   "step": "s8b",
+   "file": "ios/App/TripManager.swift",
+   "within": "private func replanOnto\\b",
+   "mustContain": [
+    "sound\\.startTrip\\(\\)\\s*setBackup\\(backupMinutes\\)\\s*beginLeg\\(vehicle: v, stops: stops, how: \"replan at a change\"\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "nextLegActionUsesButtonPath",
+   "step": "s8b",
+   "file": "ios/App/TripManager.swift",
+   "within": "func nextLegFromNotice\\b",
+   "mustContain": [
+    "NextLegNudge\\.acts\\(",
+    "legDone\\(why: \"next leg from the notification\"\\)",
+    "nextLegByHand\\(\\)\\s*\\{\\s*(self\\.)?nextLeg\\(\\)"
+   ],
+   "mustNotContain": [
+    "legDone\\(\\)",
+    "\\bindex\\s*[-+]?="
+   ]
+  },
+  {
+   "method": "nudgeTaskPerLeg",
+   "step": "s8b",
+   "file": "ios/App/TripManager.swift",
+   "within": "private func beginLeg\\b",
+   "mustContain": [
+    "startNudge\\(\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "nudgeEndsWithTrip",
+   "step": "s8b",
+   "file": "ios/App/TripManager.swift",
+   "within": "func endTrip\\b",
+   "mustContain": [
+    "stopNudge\\(\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
    "method": "dockDueFromService",
    "step": "s1a",
    "file": "android/app/src/main/java/nl/haltewekker/ui/TripDockUi.kt",
