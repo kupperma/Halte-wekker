@@ -172,8 +172,8 @@ final class Improve1Tests: XCTestCase {
         XCTAssertTrue(cases("boardDedupe").contains { $0["prefer"] != nil })
     }
 
-    /// (review) The home's cards list a German board's twins once (`DepartureGroups.cards` through `BoardDedupe`), a Dutch
-    /// pair with the same fields both, and the twin's cut does not cost a card a departure.
+    /// (review) The home's cards list a German board's twins once (`DepartureGroups.cards` through `BoardDedupe`), the
+    /// twin's cut does not cost a card a departure, and a pair without train numbers stays both.
     func test_b16_homeCardsTwinsOnce() {
         let t0 = Date(timeIntervalSince1970: 1_000_000)
         let stop = DepartureGroups.Stop(id: "de-VBB_de:11000:900100001::1", name: "Stop A", rail: true, metres: 100)
