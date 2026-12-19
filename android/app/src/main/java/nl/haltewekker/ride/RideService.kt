@@ -3410,7 +3410,8 @@ class RideService : Service() {
             s.legStart, now, on, s.quietLeg)
         val at = p.at
         if (at == null) { cancelBackup(); return }
-        if (backupScheduledFor?.let { abs(it - at) < 30 } == true) return
+        // (review) the same time (within 30 s) stays set; the ride it is armed for follows this pick all the same
+        if (backupScheduledFor?.let { abs(it - at) < 30 } == true) { backupBeforeFor = p.armedFor; return }
         backupScheduledFor = at
         backupBeforeFor = p.armedFor
         val am = getSystemService(AlarmManager::class.java)
