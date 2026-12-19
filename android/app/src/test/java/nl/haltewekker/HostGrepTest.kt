@@ -328,4 +328,43 @@ class HostGrepTest {
     /** (travel S8b review, live-4) The chosen page's Arrive step reads the fed door end (`DockLooks.end`), never the
      *  trip's planned end. */
     @Test fun stepsEndFromCore() = check("stepsEndFromCore")
+
+    /** (Improve wave 1, A1) Android has no re-plan onto another ride at a change; the change's own rewrites re-arm the backup. */
+    @Test fun takeFasterArmsBackup() = check("takeFasterArmsBackup")
+
+    /** (Improve wave 1, A1) A switched change re-arms the backup, as a leg start does. */
+    @Test fun switchChangeArmsBackup() = check("switchChangeArmsBackup")
+
+    /** (Improve wave 1, A2) The next leg's backup starts from nothing: "armed before the arrival" never crosses a leg. */
+    @Test fun legDoneClearsBackupFlag() = check("legDoneClearsBackupFlag")
+
+    /** (Improve wave 1, A2) The backup before the arrival is kept once armed (`RingRule.keepBefore`), its source kept with the time. */
+    @Test fun scheduleBackupKeepsBefore() = check("scheduleBackupKeepsBefore")
+
+    /** (Improve wave 1, A2) Cancelling the backup clears the flag with it (a ring, the leg's end, the trip's end). */
+    @Test fun cancelBackupClearsFlag() = check("cancelBackupClearsFlag")
+
+    /** (Improve wave 1, A3) The ride's tick (it runs with no fix) looks at the underground change. */
+    @Test fun nextLegNudgeInTick() = check("nextLegNudgeInTick")
+
+    /** (Improve wave 1, A3) The look only asks (German stop, the pure rule, no ring to come); it starts nothing itself. */
+    @Test fun nextLegNudgeGated() = check("nextLegNudgeGated")
+
+    /** (Improve wave 1, A3) "Start next leg" acts only for its leg and trip, then ends the leg as ending it does (`legDone`). */
+    @Test fun nextLegActionUsesLegDone() = check("nextLegActionUsesLegDone")
+
+    /** (Improve wave 1, A3) The action reaches the service. */
+    @Test fun nextLegActionRouted() = check("nextLegActionRouted")
+
+    /** (Improve wave 1, A3, A4) "A ring still to come" compares the backup's time with now (a fired one can leave it set). */
+    @Test fun ringPendingComparesNow() = check("ringPendingComparesNow")
+
+    /** (Improve wave 1, A3) The notification is the ride's news one: the normal sound, never the alarm's. */
+    @Test fun nextLegNoticeNotLoud() = check("nextLegNoticeNotLoud")
+
+    /** (Improve wave 1, A3) It goes when the leg it asked about is over. */
+    @Test fun nextLegNoticeCleared() = check("nextLegNoticeCleared")
+
+    /** (Improve wave 1, A4) The quiet short-leg notice says a by-time ring is still to come when one is. */
+    @Test fun shortWordsHonest() = check("shortWordsHonest")
 }

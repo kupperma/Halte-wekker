@@ -422,6 +422,35 @@ object Notifications {
         post(context, NEWS_ID + 4, b, tag)
     }
 
+    /** (Improve wave 1, A3) The next-leg notification at an underground German change: its own tag, one at a time. */
+    const val NEXT_LEG_TAG = "next-leg-nudge"
+    const val NEXT_LEG_ID = NEWS_ID + 7
+
+    /**
+     * (Improve wave 1, A3, `NextLegNudge.words`) "On your next ride?" with one action, "Start next leg", to the ride's
+     * service (`RideService.ACTION_NEXT_LEG`, with the leg and the trip's start it was posted for). The ride's news
+     * channel: the normal notification sound, never the alarm's; gone after 30 minutes, at the next leg or the trip's end.
+     */
+    fun nextLeg(context: Context, title: String, body: String, action: String, leg: Int, startedAt: Double) {
+        val pi = PendingIntent.getService(context, 88, Intent(context, RideService::class.java).setAction(RideService.ACTION_NEXT_LEG)
+            .putExtra(RideService.EXTRA_LEG, leg).putExtra(RideService.EXTRA_STARTED_AT, startedAt),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val b = NotificationCompat.Builder(context, NEWS)
+            .setSmallIcon(R.drawable.ic_stat_ride)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(openApp(context))
+            .setAutoCancel(true)
+            .setTimeoutAfter(30 * 60_000L)
+            .addAction(0, action, pi)
+        post(context, NEXT_LEG_ID, b.build(), NEXT_LEG_TAG)
+    }
+
+    fun cancelNextLeg(context: Context) = cancelTag(context, NEXT_LEG_TAG, NEXT_LEG_ID)
+
     fun cancelTag(context: Context, tag: String, id: Int) = try { context.getSystemService(NotificationManager::class.java).cancel(tag, id) } catch (_: Exception) {}
 
     fun post(context: Context, id: Int, n: Notification, tag: String? = null) {

@@ -1277,6 +1277,160 @@
    "mustNotContain": [
     "firstDeparture: t\\.departure\\(0\\), now: now\\)"
    ]
+  },
+  {
+   "method": "takeFasterArmsBackup",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun takeFaster\\b",
+   "mustContain": [
+    "scheduleBackup\\(\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "switchChangeArmsBackup",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun switchChange\\b",
+   "mustContain": [
+    "scheduleBackup\\(\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "legDoneClearsBackupFlag",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun legDone\\b",
+   "mustContain": [
+    "cancelBackup\\(\\);?\\s*scheduleBackup\\(\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "scheduleBackupKeepsBefore",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun scheduleBackup\\b",
+   "mustContain": [
+    "QuietRing\\.before\\(arr, leg\\.isTrain, s\\.wakeMetres, now, on, armed = backupBefore\\)",
+    "before \\?: QuietRing\\.after\\(",
+    "backupScheduledFor = at\\s*\\n\\s*backupBefore = before != null"
+   ],
+   "mustNotContain": [
+    "QuietRing\\.backupAt\\("
+   ]
+  },
+  {
+   "method": "cancelBackupClearsFlag",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun cancelBackup\\b",
+   "mustContain": [
+    "backupScheduledFor = null",
+    "backupBefore = false"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "nextLegNudgeInTick",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private suspend fun tickLoop\\b",
+   "mustContain": [
+    "nextLegNudgeLook\\(now\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "nextLegNudgeGated",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun nextLegNudgeLook\\b",
+   "mustContain": [
+    "Country\\.german\\(",
+    "NextLegNudge\\.since\\(state, s\\.shownArrival, null, nextDep\\)",
+    "NextLegNudge\\.due\\(german, true, state, since, nudgeFixAt, now, told, ringPending\\(now\\)\\)",
+    "Notifications\\.nextLeg\\("
+   ],
+   "mustNotContain": [
+    "legDone\\(",
+    "nextLeg\\(\\)",
+    "index\\s*[-+]?=[^=]",
+    "phase\\s*=[^=]"
+   ]
+  },
+  {
+   "method": "nextLegActionUsesLegDone",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun nextLegFromNotice\\b",
+   "mustContain": [
+    "NextLegNudge\\.acts\\(nudgeLeg, nudgeTrip, s\\.index, s\\.startedAt, nudgeState\\(s\\), hasNext, ringPending\\(now\\)\\)",
+    "legDone\\(NextLegNudge\\.WHY\\)"
+   ],
+   "mustNotContain": [
+    "index\\s*[-+]?=[^=]",
+    "phase\\s*=[^=]",
+    "legDone\\(\\)"
+   ]
+  },
+  {
+   "method": "nextLegActionRouted",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "override fun onStartCommand\\b",
+   "mustContain": [
+    "ACTION_NEXT_LEG -> nextLegFromNotice\\("
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "ringPendingComparesNow",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": null,
+   "mustContain": [
+    "private fun ringPending\\(now: Double\\): Boolean = backupScheduledFor\\?\\.let \\{ it > now \\} == true"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "nextLegNoticeNotLoud",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/Notifications.kt",
+   "within": "fun nextLeg\\(context",
+   "mustContain": [
+    "NotificationCompat\\.Builder\\(context, NEWS\\)",
+    "ACTION_NEXT_LEG"
+   ],
+   "mustNotContain": [
+    "ALARM",
+    "setFullScreenIntent",
+    "CATEGORY_ALARM",
+    "setSound\\("
+   ]
+  },
+  {
+   "method": "nextLegNoticeCleared",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun legDone\\b",
+   "mustContain": [
+    "Notifications\\.cancelNextLeg\\(this\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "shortWordsHonest",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": "private fun checkShortNotice\\b",
+   "mustContain": [
+    "ShortLeg\\.words\\(WristNotice\\.stop\\(leg\\.toStop\\), ringsByTime = ringPending\\(now\\)\\)"
+   ],
+   "mustNotContain": []
   }
  ]
 }
