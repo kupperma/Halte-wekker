@@ -123,4 +123,31 @@ final class Improve1Tests: XCTestCase {
         XCTAssertTrue(w.body.hasPrefix("Your stop is next."))
         XCTAssertFalse(w.body.contains("no alarm"))
     }
+
+    // MARK: C2 trip end, Android's composition mirrored (not wired)
+
+    private func look(legAt: Int = 0, firstLeg: Int = 0, vehicle: Bool = false, asleep: Bool = true, awake: Bool = false,
+                      standing: Double? = 0, toStart: Double? = 100, toFirstStop: Double? = 900, accuracy: Double = 20,
+                      toStop: Double? = 20_000, offRoad: Double? = nil, now: Double = 4000) -> TripEnd.Look {
+        TripEnd.Look(legAt: legAt, firstLeg: firstLeg, vehicleFound: vehicle, asleep: asleep, awake: awake, legStart: 0,
+                     departure: 0, standingSince: standing, listed: [], toStart: toStart, toFirstStop: toFirstStop,
+                     accuracy: accuracy, metresToStop: toStop, wakeMetres: 2000, offRoad: offRoad, now: now)
+    }
+
+    func test_c2_decideLocal() {
+        XCTAssertEqual(TripEnd.decide(look(legAt: 1)), TripEnd.whyChange, "a change leg asleep, an hour on")
+        XCTAssertEqual(TripEnd.decide(look()), TripEnd.whyFirst, "the first leg not boarded, far from its first stop")
+        XCTAssertNil(TripEnd.decide(look(toFirstStop: 150)), "standing at its first stop")
+        XCTAssertNil(TripEnd.decide(look(toFirstStop: 210, accuracy: 20)), "within 200 m once the accuracy is taken off")
+        XCTAssertNil(TripEnd.decide(look(asleep: false, awake: true, standing: 2000, toStart: 3000, toFirstStop: 50)),
+                     "after the alarm, near the leg's first stop but far from the trip's start")
+        XCTAssertEqual(TripEnd.decide(look(asleep: false, awake: true, standing: 2000, toStart: 400, toFirstStop: 50)),
+                       TripEnd.whyAlarm, "after the alarm, near the trip's start, 20 min still")
+        XCTAssertNil(TripEnd.decide(look(asleep: false, awake: true, standing: 2000, toStart: 3000, offRoad: 100)),
+                     "on the leg's road")
+        XCTAssertNil(TripEnd.decide(look(vehicle: true)), "a vehicle found")
+        XCTAssertEqual(TripEnd.where(legAt: 2, firstLeg: 1, vehicleFound: false, asleep: true, awake: false), .change)
+        XCTAssertEqual(TripEnd.where(legAt: 1, firstLeg: 1, vehicleFound: false, asleep: true, awake: false), .first)
+        XCTAssertNil(TripEnd.where(legAt: 1, firstLeg: 1, vehicleFound: false, asleep: false, awake: false))
+    }
 }

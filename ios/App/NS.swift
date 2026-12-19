@@ -167,6 +167,9 @@ final class NSStore: ObservableObject {
 
     /// The relay's answer, parsed off the main thread (/ns/trips alone is some 60 KB).
     private struct Parsed: @unchecked Sendable { let json: Any?; let status: Int }
+    /// (improve C3) The boards' requests on their way, one per station.
+    private let boardFlight = SingleFlight<Parsed>()
+
     private nonisolated static func fetchParsed(_ path: String) async -> Parsed {
         guard let url = URL(string: relay + path) else { return Parsed(json: nil, status: 0) }
         var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
@@ -201,9 +204,20 @@ final class NSStore: ObservableObject {
         if let b = boards[code], Date().timeIntervalSince(b.at) < 45 { return b.list }
         if let path = Country.liveboardPath(code) { return await beBoard(code, path: path) }
         if Date() < offUntil { return boards[code]?.list }
-        let (j, st) = await fetch("/ns/departures?station=\(code)")
+        // (improve C3) one request per station while one is on its way (`SingleFlight`): a caller that is cut off at its
+        // own bound, or cancelled, stops waiting at once and is told as a cancelled fetch is (-1: the 2-minute pause, as
+        // before); the request stops when nobody waits for it
+        let asked = Date()
+        let path = "/ns/departures?station=\(code)"
+        let a: Parsed
+        do { a = try await boardFlight.run("board|\(code)") { await NSStore.fetchParsed(path) } } catch { a = Parsed(json: nil, status: -1) }
+        // another caller of the same request already read this answer
+        if let b = boards[code], b.at >= asked, a.status != -1 { return b.list }
+        let (j, st) = (a.json, a.status)
         guard let d = j as? [String: Any] else {
-            if st == -1 { offUntil = Date().addingTimeInterval(120) } else { offUntil = Date().addingTimeInterval(600); available = false }
+            let p = NSBoardPause.after(status: st)
+            offUntil = Date().addingTimeInterval(p.pause)
+            if p.down { available = false }
             return boards[code]?.list
         }
         let deps = ((d["payload"] as? [String: Any])?["departures"] as? [[String: Any]]) ?? []

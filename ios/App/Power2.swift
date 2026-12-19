@@ -134,6 +134,68 @@ enum TripEnd {
         let home: Bool = fromStart.map { $0.isFinite && $0 <= nearStart } ?? false
         return off || home
     }
+
+    // MARK: (improve C2) Android's composition, mirrored (pure; not wired on the iPhone, which keeps its own trip ends:
+    // `TransferPolicy` at a change, 10 minutes after the last stop)
+
+    /// Which rule looks at the leg now (Android `TripEnd.Where`).
+    enum Where: Equatable, Sendable { case change, first, alarm }
+
+    /// A leg after the trip's first one (`firstLeg`: the leg the trip started on), asleep with no vehicle: at a change
+    /// (`giveUp`); the first leg asleep with no vehicle: `notBoarded`; awake (the alarm rang and you stopped it):
+    /// `afterAlarm`. A vehicle found for the leg: none. `legAt`: the leg's number (Android's `index`).
+    static func `where`(legAt: Int, firstLeg: Int, vehicleFound: Bool, asleep: Bool, awake: Bool) -> Where? {
+        if vehicleFound { return nil }
+        if asleep && legAt > firstLeg { return .change }
+        if asleep && legAt == firstLeg { return .first }
+        if awake { return .alarm }
+        return nil
+    }
+
+    /// What the host knows on a fresh good fix (Android `TripEnd.Look`; times in seconds): `legStart` when this leg began
+    /// (at a change, when you got there), `departure` the leg's, `standingSince` the change anchor, `listed` the departures
+    /// listed for the leg at its stop, `toStart` m to where the trip began, `toFirstStop` m to the leg's first stop,
+    /// `accuracy` the fix's, and for `afterAlarm` the leg's stop, the wake distance and the leg's road.
+    struct Look: Equatable, Sendable {
+        var legAt: Int
+        var firstLeg: Int
+        var vehicleFound: Bool
+        var asleep: Bool
+        var awake: Bool
+        var legStart: Double
+        var departure: Double
+        var standingSince: Double?
+        var listed: [Double]
+        var toStart: Double?
+        var toFirstStop: Double?
+        var accuracy: Double
+        var metresToStop: Double?
+        var wakeMetres: Double?
+        var offRoad: Double?
+        var now: Double
+    }
+
+    /// The trip ends now, and why (the field log's words); nil: it goes on. The first leg: the nearer of the trip's start
+    /// and the leg's first stop, and never within `atStop` of that stop (less the fix's accuracy). After the alarm: near
+    /// where the trip began only (the leg's first stop is on its road). docs/improve1-vectors.json `tripEndDecide`.
+    static func decide(_ l: Look) -> String? {
+        let d = { (t: Double) in Date(timeIntervalSince1970: t) }
+        switch `where`(legAt: l.legAt, firstLeg: l.firstLeg, vehicleFound: l.vehicleFound, asleep: l.asleep, awake: l.awake) {
+        case .change:
+            return giveUp(since: d(l.legStart), firstKnown: d(l.departure), standingSince: l.standingSince.map(d),
+                          listed: l.listed.map(d), now: d(l.now)) ? whyChange : nil
+        case .first:
+            let fromStart: Double? = [l.toStart, l.toFirstStop].compactMap { $0 }.min()
+            let fromStop: Double? = l.toFirstStop.map { max(0, $0 - max(0, l.accuracy)) }
+            return notBoarded(departure: d(l.departure), standingSince: l.standingSince.map(d), fromStart: fromStart,
+                              fromStop: fromStop, listed: l.listed.map(d), now: d(l.now)) ? whyFirst : nil
+        case .alarm:
+            return afterAlarm(awake: true, standingFor: l.standingSince.map { l.now - $0 }, metresToStop: l.metresToStop,
+                              wakeMetres: l.wakeMetres, offRoad: l.offRoad, fromStart: l.toStart) ? whyAlarm : nil
+        case nil:
+            return nil
+        }
+    }
 }
 
 /// (2.5: ios-net-L7, ios-ui-L11, measure-L13; Android and-net-L2) Background wakes only as often as something is due.
