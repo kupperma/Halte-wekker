@@ -60,10 +60,25 @@ enum ChangeGuide {
     /// core's `ChangeIn.walkS`, seconds: rides offered instead are only ones you make with it.
     static func needS(walk: Int, learned: Double?) -> Double { need(walk: walk, learned: learned) * 60 }
 
+    /// (improve B18) A stand's name as shown: a German bus or tram bay comes as "Pos. 16" in the VBB data, shown as "16";
+    /// a U-Bahn platform's "1 (U8)" and every Dutch or Belgian track stay as they are. Display only. The same rule as
+    /// Android's `ChangeGuide.stand`, docs/improve1-vectors.json `stand`.
+    static func stand(track: String?, german: Bool) -> String? {
+        guard let t = track else { return nil }
+        guard german else { return t }
+        let s: String = t.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rest: Substring
+        if s.hasPrefix("Pos. ") { rest = s.dropFirst(5) } else if s.hasPrefix("Pos ") { rest = s.dropFirst(4) } else { return t }
+        let r: String = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+        return r.isEmpty ? t : r
+    }
+
     /// "Platform 5 → 7"; across the same platform "Same platform (5)"; onto a bus "Platform 5 → bus 306"; from a bus
-    /// "To platform 7"; only where you get in "Arrive at platform 5"; nothing known: nil.
+    /// "To platform 7"; only where you get in "Arrive at platform 5"; nothing known: nil. (improve B18) At a German
+    /// ride's stop "Pos. 16" reads "16" (`stand`).
     static func platforms(arrive a: String?, next: Ride) -> String? {
-        let a = clean(a), d = clean(next.platform)
+        let german: Bool = LineLabel.deFeed(next.tripId)
+        let a = clean(stand(track: a, german: german)), d = clean(stand(track: next.platform, german: german))
         switch (a, d) {
         case (let a?, let d?) where next.isTrain:
             return a == d ? "Same platform (\(a))" : "Platform \(a) → \(d)"

@@ -20,7 +20,9 @@ struct RideFriendsCard: View {
                 SharedDelaysCard(trips: extras.myTrips(), panel: false)
                 MyWaitCard()
                 if let w = extras.rideWaitTarget() { RideWaitMenu(stop: w.stop, ride: w.ride) }
-                if let v = trip.vehicle, v.isTrain, !trip.waitingToBoard, trip.phase != .transfer {
+                // (improve B18) not on a plainly German leg (a U-Bahn, tram or S-Bahn has no coaches to pick)
+                if let v = trip.vehicle, SeatMap.offered(isTrain: v.isTrain, german: trip.leg.map { Country.onlyGermany([$0.from.liveStop, $0.to.liveStop]) } ?? false),
+                   !trip.waitingToBoard, trip.phase != .transfer {
                     // (0.31) the seat picker: your coach, and your window in it
                     RideSeatCard(tripId: v.tripId, station: trip.leg.flatMap { NSStore.code($0.from) }, line: Transit.trainLabel(v.line),
                                  towards: trip.leg?.to.short, friends: together.compactMap(mark))

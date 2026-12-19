@@ -29,7 +29,12 @@ final class FromStopModel: ObservableObject {
     func board(usefulLines: Set<String>, current: String?, atStop: Date, now: Date) -> FromStop.Board {
         let alsoLive: Set<String> = Set(LiveDelays.shared.seen.values.map(\.line))
         let positions = RealPositionsStore.shared
-        let list: [FromStop.Dep] = deps.map { d in
+        // (improve B16) a German board's VBB/DELFI twins once (display only)
+        let once: [BoardDeparture] = BoardDedupe.shown(deps) { d in
+            BoardDedupe.Row(tripId: d.tripId, stationId: d.stopId, line: d.line, scheduled: d.scheduled.timeIntervalSince1970,
+                            tripShort: d.tripShort, realTime: d.live)
+        }
+        let list: [FromStop.Dep] = once.map { d in
             let seen: Bool = positions.fix(for: d.tripId, now: now) != nil
             let stop: String = d.stopName.isEmpty ? d.stopId : d.stopName
             return FromStop.Dep(id: d.id, tripId: d.tripId, line: d.line, headsign: d.headsign, time: d.time, scheduled: d.scheduled,

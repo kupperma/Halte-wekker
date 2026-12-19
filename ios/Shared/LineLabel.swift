@@ -66,10 +66,47 @@ enum LineLabel {
         return train ? "Train" : "Bus"
     }
 
-    /// The chip's label for a ride (never empty, never "?").
+    /// (improve B13) The feed in a Transitous trip id ("20300107_10:00_de-VBB_100001" → "de-VBB"): the id's first part is
+    /// eight digits (its day), the third the feed. Nil: not that shape. Parsed like `Country.belgianTrip`.
+    static func feed(_ tripId: String?) -> String? {
+        guard let id = tripId else { return nil }
+        let parts = id.split(separator: "_", maxSplits: 3, omittingEmptySubsequences: false)
+        guard parts.count >= 3, parts[0].count == 8, parts[0].allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return String(parts[2])
+    }
+
+    /// (improve B13) A trip from a German feed ("de-VBB", "de-DELFI"…). A de-DELFI trip may run in the Netherlands (the NS
+    /// ICE from Amsterdam): its short name is "ICE", so the rules below leave it as it is.
+    static func deFeed(_ tripId: String?) -> Bool { feed(tripId)?.hasPrefix("de-") == true }
+
+    /// (improve B13) A German feed's route short name as the app shows and compares it: the train number after the line
+    /// goes ("RE2 (18534)" → "RE2", "DRF (452)" → "DRF"), and a high-speed train's line number reads "ICE" ("10" → "ICE";
+    /// the plan and the map both carry the mode, so they still label alike). Every other trip (Dutch, Belgian, no feed in
+    /// its id): `short` exactly as it was. Used at every read of `routeShortName`, so no two sources of one German line
+    /// disagree (boarding compares them). The same rule as Android's, docs/improve1-vectors.json `germanShort`, `label`.
+    static func germanShort(_ short: String?, mode: String?, tripId: String?) -> String? {
+        guard let raw = short, deFeed(tripId) else { return short }
+        var t: String = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let r = t.range(of: "\\s*\\([0-9]+\\)$", options: .regularExpression) { t.removeSubrange(r) }
+        if (mode ?? "").uppercased().contains("HIGHSPEED"), !t.isEmpty, t.allSatisfy({ $0.isASCII && $0.isNumber }) { return "ICE" }
+        return t
+    }
+
+    /// (improve B13) A live map trip's line (`Transit.vehicleSegments`, `liveVehicles`): its short name (a German feed's
+    /// through `germanShort`), else its chip label. As before for every other trip.
+    static func mapLine(_ t: [String: Any], mode: String, train: Bool) -> String {
+        clean(germanShort(t["routeShortName"] as? String, mode: mode, tripId: t["tripId"] as? String)) ?? label(t, mode: mode, train: train)
+    }
+
+    /// A departure's or a leg's short name for the screens (a German feed's through `germanShort`), nil when none.
+    static func short(_ o: [String: Any], mode: String?) -> String? {
+        clean(germanShort(o["routeShortName"] as? String, mode: mode ?? (o["mode"] as? String), tripId: o["tripId"] as? String))
+    }
+
+    /// The chip's label for a ride (never empty, never "?"). (improve B13) A German feed's short name: `germanShort`.
     static func label(mode: String, train: Bool, short: String?, display: String?, long: String?, tripShort: String?,
                       agency: String?, tripId: String?) -> String {
-        if let s = clean(short) { return train ? trainLabel(s) : s }
+        if let s = clean(germanShort(short, mode: mode, tripId: tripId)) { return train ? trainLabel(s) : s }
         // (a bus: only "NS bus"; "St. Jacobsdijk" in a bus's long name is no stoptrein)
         for x in [display, long, tripShort] {
             if let c = category(x), train || c == "NS bus" { return c }

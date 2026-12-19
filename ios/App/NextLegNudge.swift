@@ -47,7 +47,8 @@ enum NextLegNudge {
     /// awake or at the change, a next leg, and no by-time ring of this leg still to come. A stale tap does nothing.
     static func acts(nudgeLeg: Int, nudgeTrip: Double, currentLeg: Int, currentTrip: Double, state: String, hasNext: Bool,
                      ringPending: Bool) -> Bool {
-        nudgeLeg == currentLeg && nudgeTrip == currentTrip && (state == awake || state == transfer) && hasNext && !ringPending
+        nudgeLeg == currentLeg && nudgeTrip.isFinite && currentTrip.isFinite && abs(nudgeTrip - currentTrip) < 1
+            && (state == awake || state == transfer) && hasNext && !ringPending
     }
 
     struct Words: Equatable, Sendable {
@@ -57,10 +58,15 @@ enum NextLegNudge {
     }
 
     /// The notification's words: `line` the next ride's line ("U8"; empty: "the next ride").
-    static func words(line: String, stop: String) -> Words {
-        let l: String = line.trimmingCharacters(in: .whitespaces)
+    static func words(line: String) -> Words {
+        let l: String = line.trimmingCharacters(in: .whitespacesAndNewlines)
         let ride: String = l.isEmpty ? "the next ride" : "the \(l)"
-        return Words(title: "On your next ride?", body: "No GPS here. Once you’re on \(ride), tap Start next leg.",
-                     action: "Start next leg")
+        return Words(title: "On your next ride?", body: "No GPS here. Once you're on \(ride), tap Start next leg.",
+                     action: action)
     }
+
+    /// The action's title, the same words as the in-app button.
+    static let action = "Start next leg"
+    /// The reason the leg ends with (the field log; never the wake learning, which `legDone(why:)` keeps out).
+    static let why = "next leg from the notification"
 }

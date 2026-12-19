@@ -700,7 +700,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             // (improve A3) an underground change in Germany: Start next leg, in the background (the in-app button's path)
             UNNotificationCategory(identifier: Self.nextLegCategory,
                                    actions: [UNNotificationAction(identifier: Self.nextLegAction,
-                                                                  title: NextLegNudge.words(line: "", stop: "").action, options: [])],
+                                                                  title: NextLegNudge.action, options: [])],
                                    intentIdentifiers: [], options: []),
         ])
         // (0.42.1) `AlarmResponder` is the notifications' delegate from launch on (so a button pressed while the app
@@ -1236,7 +1236,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                                lastFix: good?.timestamp.timeIntervalSince1970, now: now.timeIntervalSince1970, told: nudgeTold,
                                ringPending: ringByTimePending(now)) else { return false }
         nudgeTold = true
-        let w = NextLegNudge.words(line: plannedRide(index + 1)?.line ?? "", stop: l.to.short)
+        let w = NextLegNudge.words(line: plannedRide(index + 1)?.line ?? "")
         let c = UNMutableNotificationContent()
         c.title = w.title
         c.body = w.body
@@ -7090,9 +7090,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
             if let known, known > Date().addingTimeInterval(-120) { t = known } else {
                 // Not recognised yet: the ride that left closest to when you started this leg.
                 let l = legs[i]
-                // (0.57.0) "RAIL" as before; a German train leg it finds no ride for (a Berlin tram) asks once more
-                // for a tram or ferry (`ReplanModes`): not after a failed ask, and only the planned line's tram, not
-                // arriving later than planned
+                // (0.57.0) "RAIL" as before; a train leg it finds no ride for (a Berlin tram; improve B19: a Dutch tram
+                // too) asks once more for a tram or ferry (`ReplanModes`): not after a failed ask, and only the planned
+                // line's tram, not arriving later than planned
                 var opts: [DoorTrip] = []
                 let p: PlannedRide? = plannedOf[safe: i] ?? nil
                 for (n, m) in ReplanModes.asks(isBus: l.mode == .bus, german: l.from.inGermany && l.to.inGermany).enumerated() {
@@ -7116,7 +7116,7 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                     continue
                 }
                 let l = legs[k]
-                // (0.57.0) as above: a later German tram leg no longer ends the whole update here
+                // (0.57.0) as above: a later tram leg (German; improve B19: Dutch too) no longer ends the whole update here
                 // (a tram's answer only for a leg planned with that tram line: never a tram as the next ride of a U-Bahn leg)
                 var opts: [DoorTrip] = []
                 let after: Date = t
@@ -7328,7 +7328,11 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let planned = handLock == nil ? plannedRide(index) : nil
         let line = vehicle?.line ?? planned?.line ?? ""
         let train = vehicle?.isTrain ?? planned?.isTrain ?? (leg?.mode == .train)
-        return (VehicleKind.of(mode: train ? "RAIL" : "BUS", line: line, isTrain: train), line)
+        // (improve B17) a German feed's trip by its own mode (a U-Bahn a metro, a MetroTram a tram, an S-Bahn a train);
+        // every other trip "RAIL"/"BUS" as before
+        let trip: String = vehicle?.tripId ?? planned?.tripId ?? ""
+        let mode: String = VehicleKind.rideMode(raw: RideModes.shared.of(trip), tripId: trip, train: train)
+        return (VehicleKind.of(mode: mode, line: line, isTrain: train), line)
     }
 
     /// (0.42.25) Why there was no Live Activity, once per ride and reason, in the ride log: from the field report of 30

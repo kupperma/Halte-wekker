@@ -31,7 +31,14 @@ enum DepartureGroups {
         /// (0.40) No live data close to leaving, on a line that has it: "may not run" (`GhostDepartures`); it sorts
         /// `GhostDepartures.unsurePenalty` later.
         var unsure = false
+        /// (improve B16) The trip's own number, for the German board's twins (`BoardDedupe`).
+        var tripShort: String? = nil
         var delay: Int { live ? Int((time.timeIntervalSince(scheduled) / 60).rounded()) : 0 }
+        /// (improve B16) As `BoardDedupe` reads it.
+        var dedupeRow: BoardDedupe.Row {
+            BoardDedupe.Row(tripId: tripId, stationId: stopId, line: line, scheduled: scheduled.timeIntervalSince1970, tripShort: tripShort,
+                            realTime: live)
+        }
         /// When it goes (a cancelled one: when it would have).
         var leaves: Date { cancelled ? scheduled : time }
     }
@@ -55,7 +62,9 @@ enum DepartureGroups {
                 .filter { $0.stopId == s.id && $0.leaves > now.addingTimeInterval(-60) }
                 .sorted { rank($0) < rank($1) }
                 .filter { seen.insert($0.tripId.isEmpty ? $0.id : $0.tripId).inserted }
-            out.append(Card(stop: s, departures: Array(next.prefix(perCard))))
+            // (improve B16) a German board's VBB/DELFI twins once (display only; nothing else changes)
+            let once: [Departure] = BoardDedupe.shown(next) { $0.dedupeRow }
+            out.append(Card(stop: s, departures: Array(once.prefix(perCard))))
         }
         return out
     }

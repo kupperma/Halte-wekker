@@ -214,7 +214,9 @@ struct FriendDetailView: View {
             details(s)
             // (listening now) their song, while it's fresh
             if let m = FriendListeningStrip.fresh(s.music, now: now) { FriendListeningStrip(friendId: f.id, name: f.name, music: m) }
-            if s.isTrain, let trip = s.trip, s.stage != .change {
+            // (improve B18) not on a plainly German ride (no coaches to pick there)
+            if SeatMap.offered(isTrain: s.isTrain, german: SeatMap.germanRide(from: (lat: s.from.lat, lon: s.from.lon), to: (lat: s.to.lat, lon: s.to.lon))),
+               let trip = s.trip, s.stage != .change {
                 TrainSeatPicker(tripId: trip, num: s.num, station: station(s), line: s.line, towards: s.dest?.name ?? s.to.name,
                                 friends: s.coach.map { [SeatMark(id: f.id, name: f.name, coach: $0)] } ?? [],
                                 editable: FriendTravelShare.shared.boarding(tripId: trip) != nil, coaches: s.coach?.of ?? 0)

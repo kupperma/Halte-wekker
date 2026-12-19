@@ -734,7 +734,7 @@ struct NewHome: View {
                 ForEach(moving) { v in
                     if let g = v.ghost {
                         Annotation("", coordinate: g, anchor: .center) {
-                            GhostDot(color: DS.mode(train: v.isTrain, mode: v.mode, line: v.line))
+                            GhostDot(color: DS.mode(train: v.isTrain, mode: v.shownMode, line: v.line))
                         }
                         .annotationTitles(.hidden)
                     }
@@ -1552,7 +1552,7 @@ struct NewHome: View {
         let train = rail || d.train
         return DepartureGroups.Departure(tripId: d.tripId, stopId: d.stopId, line: train ? Transit.trainLabel(d.line) : d.line, headsign: d.headsign,
                                          time: d.time, scheduled: d.scheduled, live: d.live, cancelled: d.cancelled, platform: d.platform,
-                                         train: train, stopName: d.stopName)
+                                         train: train, stopName: d.stopName, tripShort: d.tripShort)
     }
 
     /// (0.40) The ghost rules on the cards' departures (`DepartureGroups.cleaned`).

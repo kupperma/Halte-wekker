@@ -91,6 +91,9 @@ final class LiveVehiclesModel: ObservableObject {
         var tag: String = ""            // (0.40.3) the one you wait for: "GPS 40 s", "by times"
         var dim: Bool = false           // …by its times only: fainter
         var ghost: CLLocationCoordinate2D? = nil    // …its estimate, faintly, when well ahead of it
+        /// (improve B17) The mode its colour is drawn by: a German S-Bahn the map names METRO reads SUBURBAN (a train),
+        /// as on every other screen (`VehicleKind.shownMode`).
+        var shownMode: String { VehicleKind.shownMode(mode, tripId: id) }
     }
 
     static var lowPower: Bool { ProcessInfo.processInfo.isLowPowerModeEnabled }
@@ -180,9 +183,9 @@ struct VehiclePill: View {
                 Image(systemName: "location.north.fill").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(b))
             }
         }
-        .foregroundStyle(DS.onMode(train: v.isTrain, mode: v.mode, line: v.line))
+        .foregroundStyle(DS.onMode(train: v.isTrain, mode: v.shownMode, line: v.line))
         .padding(.leading, 6).padding(.trailing, 8).padding(.vertical, 4)
-        .background(DS.mode(train: v.isTrain, mode: v.mode, line: v.line), in: Capsule())
+        .background(DS.mode(train: v.isTrain, mode: v.shownMode, line: v.line), in: Capsule())
         .overlay(Capsule().stroke(Color.white.opacity(0.9), lineWidth: 1))      // (no shadow: up to 60 move every 2 s)
         .opacity(v.dim ? 0.6 : 1)
         .accessibilityElement(children: .ignore)

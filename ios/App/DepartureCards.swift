@@ -42,7 +42,7 @@ extension DepartureGroups.Departure {
         let train = rail || d.train
         self.init(tripId: d.tripId, stopId: d.stopId, line: train ? Transit.trainLabel(d.line) : d.line, headsign: d.headsign,
                   time: d.time, scheduled: d.scheduled, live: d.live, cancelled: d.cancelled, platform: d.platform,
-                  train: train, stopName: d.stopName)
+                  train: train, stopName: d.stopName, tripShort: d.tripShort)
     }
 }
 
@@ -285,7 +285,7 @@ struct DepartureRow: View {
                     Text(Fmt.place(d.headsign)).font(DS.calloutStrong).foregroundStyle(DS.text).lineLimit(2)
                         .strikethrough(d.cancelled)
                     Spacer(minLength: 4)
-                    if let p = d.platform, d.train { Text("Pl. \(p)").font(DS.footnote).foregroundStyle(DS.secondary).monospacedDigit() }
+                    if let p = ChangeGuide.stand(track: d.platform, german: LineLabel.deFeed(d.tripId)), d.train { Text("Pl. \(p)").font(DS.footnote).foregroundStyle(DS.secondary).monospacedDigit() }
                     if lines.isWatched(stopId: d.stopId, stopName: d.stopName, line: d.line, headsign: d.headsign) {
                         Image(systemName: "bell.fill").font(.caption2).foregroundStyle(DS.accentText).accessibilityLabel("Watched")
                     }

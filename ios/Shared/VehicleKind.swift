@@ -19,6 +19,22 @@ enum VehicleKind: String, CaseIterable {
         return .train
     }
 
+    /// (improve B17) The mode a German S-Bahn is shown as: the live map (/v1/map/trips) names it METRO, the plan, the trip
+    /// and the board SUBURBAN; on a German feed's trip METRO reads SUBURBAN, so an S-Bahn has one kind and colour on every
+    /// screen. Display only (Berlin D7: parsed modes stay as they are). Dutch and Belgian trips: `mode` as it is. The same
+    /// rule as Android's, docs/improve1-vectors.json `kind`.
+    static func shownMode(_ mode: String, tripId: String?) -> String {
+        mode == "METRO" && LineLabel.deFeed(tripId) ? "SUBURBAN" : mode
+    }
+
+    /// (improve B17) The mode a ride's kind is drawn from in the dock, the widgets and the Live Activity: a German feed's
+    /// trip with its own mode (`raw`) by `shownMode`, so a U-Bahn is a metro and a MetroTram a tram there too; else as
+    /// before, "RAIL" or "BUS" by `train`.
+    static func rideMode(raw: String?, tripId: String, train: Bool) -> String {
+        if let m = raw, !m.isEmpty, LineLabel.deFeed(tripId) { return shownMode(m, tripId: tripId) }
+        return train ? "RAIL" : "BUS"
+    }
+
     /// An intercity or a sprinter, by the line's name; nil when the name doesn't say.
     private static func railKind(_ l: String) -> VehicleKind? {
         guard !l.isEmpty else { return nil }

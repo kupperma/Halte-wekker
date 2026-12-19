@@ -389,9 +389,10 @@ final class GermanyTests: XCTestCase {
     func test_replanModes() {
         XCTAssertEqual(ReplanModes.asks(isBus: true, german: false), ["BUS"])
         XCTAssertEqual(ReplanModes.asks(isBus: true, german: true), ["BUS"])
-        XCTAssertEqual(ReplanModes.asks(isBus: false, german: false), ["RAIL"])
+        // (improve B19, D13) a Dutch non-bus leg (a Dutch tram is a train leg in the app) now gets the tram ask too
+        XCTAssertEqual(ReplanModes.asks(isBus: false, german: false), ["RAIL", "TRAM,FERRY"])
         XCTAssertEqual(ReplanModes.asks(isBus: false, german: true), ["RAIL", "TRAM,FERRY"])
-        // a Dutch leg asks exactly what it asked before (`Mode.transitModes`: "BUS" or "RAIL")
+        // a Dutch leg's first ask is exactly what it asked before (`Mode.transitModes`: "BUS" or "RAIL")
         XCTAssertEqual(ReplanModes.asks(isBus: false, german: false).first, "RAIL")
     }
 

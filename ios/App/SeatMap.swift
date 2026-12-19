@@ -9,6 +9,18 @@ import Foundation
 // window goes to friends with your coach, counted from the back of the coach (`TravelState.Seat`).
 
 enum SeatMap {
+    /// (improve B18) The seat picker (your coach, your window) is offered on a train leg, but not on a plainly German one
+    /// (`german`: every stop of the leg plainly German, `Country.onlyGermany`): a U-Bahn, tram or S-Bahn in Berlin has no
+    /// coaches to pick. Dutch and Belgian trains as before; not known: as before.
+    static func offered(isTrain: Bool, german: Bool) -> Bool { isTrain && !german }
+
+    /// (improve B18) A friend's ride is plainly German: both its ends where we know where they are (no ids in a shared
+    /// state; an end with no place: not German, as before).
+    static func germanRide(from: (lat: Double?, lon: Double?), to: (lat: Double?, lon: Double?)) -> Bool {
+        guard from.lat != nil, from.lon != nil, to.lat != nil, to.lon != nil else { return false }
+        return Country.onlyGermany([(id: "", lat: from.lat, lon: from.lon), (id: "", lat: to.lat, lon: to.lon)])
+    }
+
     /// Windows in a row: it's "where roughly", not a seat number.
     static let windows = 11
     /// Coaches drawn when nothing says how many.

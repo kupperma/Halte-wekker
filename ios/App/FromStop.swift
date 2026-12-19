@@ -92,9 +92,10 @@ enum FromStop {
         return m < 60 ? "in \(m) min" : nil
     }
 
-    /// "Stand B", "Platform 5", nil.
+    /// "Stand B", "Platform 5", nil. (improve B18) A German bay's "Pos. 16": "Stand 16" (`ChangeGuide.stand`).
     static func place(_ d: Dep) -> String? {
-        guard let p = d.platform?.trimmingCharacters(in: .whitespaces), !p.isEmpty else { return nil }
+        guard let p = ChangeGuide.stand(track: d.platform, german: LineLabel.deFeed(d.tripId))?.trimmingCharacters(in: .whitespaces),
+              !p.isEmpty else { return nil }
         return d.train ? "Platform \(p)" : "Stand \(p)"
     }
 }

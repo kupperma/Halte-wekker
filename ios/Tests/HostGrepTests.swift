@@ -137,6 +137,15 @@ final class HostGrepTests: XCTestCase {
     /// Improve A3: the trip's end stops that look and takes its notification away.
     func test_nudgeEndsWithTrip() throws { try check("nudgeEndsWithTrip") }
 
+    /// Improve B18: your seat picker is not offered on a plainly German leg (no coaches on a U-Bahn, tram or S-Bahn).
+    func test_seatPickerNotOnGermanLeg() throws { try check("seatPickerNotOnGermanLeg") }
+
+    /// Improve B18: nor a friend's, on a ride with both ends plainly German.
+    func test_friendSeatPickerNotOnGermanRide() throws { try check("friendSeatPickerNotOnGermanRide") }
+
+    /// Improve B18: the change guide's platforms read a German bay's "Pos. 16" as "16".
+    func test_changePlatformsStand() throws { try check("changePlatformsStand") }
+
     /// Every ios entry has its method here and every method here its entry; methods are unique per platform.
     func test_entries() throws {
         let all = try greps()

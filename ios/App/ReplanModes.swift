@@ -1,14 +1,15 @@
 import Foundation
 
 /// (0.57.0, Berlin) What the ride's re-plan (`TripManager.refreshEta`) asks Transitous for, in order. "RAIL" first, as
-/// before, for every train leg; only on a German train leg where that finds no ride (a Berlin tram: "RAIL" never answers
-/// with TRAM) is it asked once more with "TRAM,FERRY". Never both in one ask: a tram on the same stretch that left a
-/// little nearer the leg's start could be taken for a U-Bahn and arrive later (a later backup). A bus: "BUS". Dutch
-/// legs keep "RAIL" alone (Dutch trams have the same gap: later). Pure, tested.
+/// before, for every train leg; only where that finds no ride (a tram: "RAIL" never answers with TRAM) is it asked once
+/// more with "TRAM,FERRY". Never both in one ask: a tram on the same stretch that left a little nearer the leg's start
+/// could be taken for a U-Bahn and arrive later (a later backup). A bus: "BUS". (improve B19) Dutch tram legs (a train
+/// leg in the app) had the same gap and got no re-planned window; now every non-bus leg gets the tram ask, with the same
+/// guards (`askNext`, `takes`). `german` is kept for the callers and no longer changes the answer. Pure, tested.
 enum ReplanModes {
     static func asks(isBus: Bool, german: Bool) -> [String] {
         if isBus { return ["BUS"] }
-        return german ? ["RAIL", "TRAM,FERRY"] : ["RAIL"]
+        return ["RAIL", "TRAM,FERRY"]
     }
 
     /// The next ask goes out only when the last one found nothing and did not fail (`Transit.planChecked`): a failed ask

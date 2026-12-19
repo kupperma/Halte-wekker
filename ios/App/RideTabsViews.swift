@@ -353,8 +353,10 @@ struct RideTabsSection<Current: View>: View {
         let mids: [(name: String, at: Date?)] = middleStops(k)
         let open: Bool = openLeg == k
         let fold = RideStops.list(count: mids.count, open: open)
-        let firstSub: String? = l.depPlatform.map { l.train ? "platform \($0)" : "stop \($0)" }
-        let lastSub: String = ["get off", l.arrPlatform.map { l.train ? "platform \($0)" : "stop \($0)" }].compactMap { $0 }.joined(separator: " · ")
+        // (improve B18) a German bay's "Pos. 16" reads "stop 16" (`ChangeGuide.stand`)
+        let firstSub: String? = ChangeGuide.stand(track: l.depPlatform, german: l.german).map { l.train ? "platform \($0)" : "stop \($0)" }
+        let lastSub: String = ["get off", ChangeGuide.stand(track: l.arrPlatform, german: l.german).map { l.train ? "platform \($0)" : "stop \($0)" }]
+            .compactMap { $0 }.joined(separator: " · ")
         RideRailRow(name: l.from, sub: firstSub, time: l.dep.map(clock), tag: k < trip.index ? nil : st.text, tagColor: tagColor,
                     strong: true, first: true, struck: struck, color: color)
         ForEach(Array(mids.prefix(fold.rows).enumerated()), id: \.offset) { _, m in

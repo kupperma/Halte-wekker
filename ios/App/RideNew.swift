@@ -519,7 +519,9 @@ struct RideViewNew: View {
             .accessibilityLabel("\(l.more) more stops")
             .accessibilityHint("Shows every stop before yours")
         }
-        let off: String = ["get off", trip.arrivePlatform.map { train ? "platform \($0)" : "stop \($0)" }].compactMap { $0 }.joined(separator: " · ")
+        // (improve B18) a German bay's "Pos. 16" reads "stop 16"
+        let arrives: String? = ChangeGuide.stand(track: trip.arrivePlatform, german: trip.leg?.to.inGermany == true)
+        let off: String = ["get off", arrives.map { train ? "platform \($0)" : "stop \($0)" }].compactMap { $0 }.joined(separator: " · ")
         RideRailRow(name: trip.leg?.to.short ?? "Your stop", sub: off, time: trip.frameArrival.map { Fmt.hhmm($0) }, tag: "your stop", tagColor: DS.text,
                     strong: true, end: true, first: ahead.isEmpty, last: true, color: color)
         // (0.42.11) "Exit on the left · platform 4"
