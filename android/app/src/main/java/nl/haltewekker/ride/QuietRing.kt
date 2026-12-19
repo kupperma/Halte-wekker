@@ -19,11 +19,19 @@ object QuietRing {
         phase == Phase.SLEEPING || (phase == Phase.AWAKE && quiet && german)
 
     /**
-     * When the backup rings (`RideService.scheduleBackup`, unchanged): before the arrival (`WakeRules.backupAt`); that time
-     * gone, 3 minutes after the arrival, but only with the wake-up armed, so never on a quiet leg (`RingRule.backupAt`).
-     * Null: none.
+     * When the backup rings (`RideService.scheduleBackup`): before the arrival (`WakeRules.backupAt`; improve wave 1 A2:
+     * once armed on this leg (`armed`), kept in its last 30 s, `RingRule.keepBefore`); that time gone, 3 minutes after the
+     * arrival, but only with the wake-up armed, so never on a quiet leg (`RingRule.backupAt`). Null: none.
      */
-    fun backupAt(arrival: Double?, isTrain: Boolean, wakeMetres: Double, legStart: Double, now: Double, on: Boolean, quiet: Boolean): Double? =
-        WakeRules.backupAt(arrival, isTrain, wakeMetres, now, on)
-            ?: RingRule.backupAt(if (on) RingRule.Backup.AtArrival else RingRule.Backup.Off, arrival, legStart, now, wakeUp = !quiet)
+    fun backupAt(arrival: Double?, isTrain: Boolean, wakeMetres: Double, legStart: Double, now: Double, on: Boolean, quiet: Boolean,
+                 armed: Boolean = false): Double? =
+        before(arrival, isTrain, wakeMetres, now, on, armed) ?: after(arrival, legStart, now, on, quiet)
+
+    /** The backup's time before the arrival (`RingRule.keepBefore`), null: none. */
+    fun before(arrival: Double?, isTrain: Boolean, wakeMetres: Double, now: Double, on: Boolean, armed: Boolean): Double? =
+        RingRule.keepBefore(arrival, isTrain, wakeMetres, now, on, armed)
+
+    /** The backup's time 3 minutes after the arrival, with the wake-up armed only (`RingRule.backupAt`), null: none. */
+    fun after(arrival: Double?, legStart: Double, now: Double, on: Boolean, quiet: Boolean): Double? =
+        RingRule.backupAt(if (on) RingRule.Backup.AtArrival else RingRule.Backup.Off, arrival, legStart, now, wakeUp = !quiet)
 }

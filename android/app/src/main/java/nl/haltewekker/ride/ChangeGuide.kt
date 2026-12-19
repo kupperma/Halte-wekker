@@ -48,6 +48,23 @@ object ChangeGuide {
         return max(LEAST, max(w, mine))
     }
 
+    /**
+     * (Improve wave 1, B18; iOS `ChangeGuide.stand`) A stand's name as shown: a German bus or tram bay comes as "Pos. 16"
+     * in the VBB data, shown as "16"; a U-Bahn platform's "1 (U8)" and every Dutch or Belgian track stay as they are.
+     * Display only. docs/improve1-vectors.json `stand`.
+     */
+    fun stand(track: String?, german: Boolean): String? {
+        val t = track ?: return null
+        if (!german) return t
+        val s = t.trim()
+        val rest = when {
+            s.startsWith("Pos. ") -> s.removePrefix("Pos. ")
+            s.startsWith("Pos ") -> s.removePrefix("Pos ")
+            else -> return t
+        }.trim()
+        return rest.ifEmpty { t }
+    }
+
     fun platforms(arrive: String?, next: Ride): String? {
         val a = clean(arrive); val d = clean(next.platform)
         return when {
@@ -324,10 +341,19 @@ object ShortLeg {
 
     fun mayArrive(legAge: Double, metres: Double, startedMetres: Double?): Boolean = legAge >= NO_RING_FOR && metres <= arriveMetres(startedMetres)
 
-    fun words(stop: String): Pair<String, String> {
+    /**
+     * The quiet notice's title and words. (Improve wave 1, A4) `ringsByTime`: a by-time ring of this leg is still to come
+     * (Android: the backup is armed for a later time; a German stop keeps it on a quiet leg), so the words say so instead
+     * of "no alarm". docs/improve1-vectors.json `shortWords`, the same on both apps.
+     */
+    fun words(stop: String, ringsByTime: Boolean = false): Pair<String, String> {
         val name = stop.trim().ifEmpty { "Your stop" }
-        return "Get off at the next stop" to "$name is next. A short ride: this is your reminder, no alarm."
+        return "Get off at the next stop" to
+            if (ringsByTime) "$name is next. A short ride: this is your reminder. $RINGS_BY_TIME" else "$name is next. A short ride: this is your reminder, no alarm."
     }
+
+    const val RINGS_BY_TIME = "The backup alarm still rings by time."
+
 }
 
 /** (A9, iOS 0.42.3 `RideGuards.plannedNextAmong`) the next leg's planned vehicle among those on your road. */

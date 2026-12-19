@@ -150,6 +150,15 @@ enum class VehicleKind {
             return TRAIN
         }
 
+        /**
+         * (Improve wave 1, B17; iOS `VehicleKind.shownMode`) The mode a German S-Bahn is shown as: the live map
+         * (/v1/map/trips) names it METRO, the plan, the trip and the board SUBURBAN; on a German feed's trip METRO reads
+         * SUBURBAN, so an S-Bahn has one kind and colour on every screen. Display only (Berlin D7: parsed modes stay as they
+         * are). Dutch and Belgian trips: `mode` as it is. docs/improve1-vectors.json `kind`.
+         */
+        fun shownMode(mode: String, tripId: String?): String =
+            if (mode == "METRO" && nl.haltewekker.data.LineLabel.deFeed(tripId)) "SUBURBAN" else mode
+
         private val icWords = setOf("IC", "ICE", "ICD", "ICNG", "ICM", "ICR", "EC", "ECE", "EN", "EST", "NJ", "TGV", "THA", "RJ", "RJX")
 
         private fun railKind(l: String): VehicleKind? {

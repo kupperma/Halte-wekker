@@ -1,6 +1,7 @@
 package nl.haltewekker.ride
 
 import kotlin.math.abs
+import kotlin.math.max
 
 /**
  * (0.10.25, iOS 0.43.4 `RingRule`) How the trip's alarm rings, in one pure place, against docs/ring-vectors.json (iOS
@@ -96,6 +97,26 @@ object RingRule {
             is Backup.After -> legStart + b.minutes * 60.0
         }
         return if (at > now) at else null
+    }
+
+    /** The least the backup rings before the arrival, and the speeds its lead is worked out with (`WakeRules.backupAt`). */
+    const val BEFORE_LEAD_MIN = 120.0
+    const val BEFORE_TRAIN_SPEED = 25.0
+    const val BEFORE_BUS_SPEED = 10.0
+
+    /**
+     * (improve wave 1, A2; iOS `RingRule.keepBefore`) The backup before the arrival, kept once armed. `WakeRules.backupAt`
+     * gives none within 30 s of its time (it would ring at once on a time that is as good as here), so a re-schedule in
+     * those last 30 s (a live-time refresh) used to move an armed backup from before the stop to 3 minutes after it.
+     * Now, once a before-arrival time is armed on this leg (`armed`), it stays: worked out from the current arrival, so
+     * a stop that comes sooner rings sooner (at the latest `now` + 1 s), never later. Not armed: as before (null).
+     * docs/improve1-vectors.json `keepBefore`, the same on both apps.
+     */
+    fun keepBefore(arrival: Double?, isTrain: Boolean, wakeMetres: Double, now: Double, enabled: Boolean, armed: Boolean): Double? {
+        WakeRules.backupAt(arrival, isTrain, wakeMetres, now, enabled)?.let { return it }
+        if (!enabled || !armed || arrival == null || !arrival.isFinite()) return null
+        val lead = max(BEFORE_LEAD_MIN, wakeMetres / (if (isTrain) BEFORE_TRAIN_SPEED else BEFORE_BUS_SPEED))
+        return max(arrival - lead, now + 1)
     }
 
     fun backupMoves(was: Double?, to: Double?): Boolean = when {

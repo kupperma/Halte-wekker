@@ -1,0 +1,1703 @@
+{
+ "version": 1,
+ "about": "Improve wave 1 (Android 0.24.1, iOS 0.57.1), the rules both apps share. Synthetic values only (times are epoch-like seconds around 1000000, made-up stops, made-up trip ids). Checked by android Improve1Test.kt and ios Improve1Tests.swift. keepBefore (A2): the backup before the arrival, kept once armed in its last 30 s (RingRule.keepBefore). nextLegNudge / nextLegSince / nextLegAct / nextLegWords (A3): the 'Start next leg' notification at an underground German change (NextLegNudge.due, since, acts, words). shortWords (A4): the quiet short-leg notice's words, honest when a by-time ring is still to come (ShortLeg.words). tripEndDecide (C2): which trip-end rule looks at a leg and whether it ends (TripEnd.decide, the Look fields; 'leg' is the Look's leg number). germanShort / label / sameLine (B13): German rail line labels ('RE2 (18534)' -> 'RE2', a high-speed '10' -> 'ICE'), Dutch and Belgian labels unchanged; sameLine labels the plan ride with the platform's plan label path and the map trip with its map label path, then WaitStart.sameLine. boardDedupe (B16): the German board's VBB/DELFI twins shown once (indices kept). kind (B17): the shown mode and VehicleKind of a ride (S-Bahn METRO on the map reads SUBURBAN on a German trip). stand (B18): 'Pos. 16' shown as '16' at a German stop.",
+ "keepBefore": [
+  {
+   "name": "far off, a train, 2 km wake distance: 120 s before",
+   "arrival": 1002000,
+   "isTrain": true,
+   "wakeMetres": 2000,
+   "now": 1001000,
+   "enabled": true,
+   "armed": false,
+   "want": 1001880.0
+  },
+  {
+   "name": "far off and armed: the same time",
+   "arrival": 1002000,
+   "isTrain": true,
+   "wakeMetres": 2000,
+   "now": 1001000,
+   "enabled": true,
+   "armed": true,
+   "want": 1001880.0
+  },
+  {
+   "name": "a train, 5 km wake distance: 200 s before",
+   "arrival": 1002000,
+   "isTrain": true,
+   "wakeMetres": 5000,
+   "now": 1001000,
+   "enabled": true,
+   "armed": false,
+   "want": 1001800.0
+  },
+  {
+   "name": "inside its last 30 s, not armed: none (as before)",
+   "arrival": 1002000,
+   "isTrain": true,
+   "wakeMetres": 2000,
+   "now": 1001860,
+   "enabled": true,
+   "armed": false,
+   "want": null
+  },
+  {
+   "name": "inside its last 30 s, armed: kept",
+   "arrival": 1002000,
+   "isTrain": true,
+   "wakeMetres": 2000,
+   "now": 1001860,
+   "enabled": true,
+   "armed": true,
+   "want": 1001880.0
+  },
+  {
+   "name": "exactly 30 s before it, not armed: none",
+   "arrival": 1002000,
+   "isTrain": true,
+   "wakeMetres": 2000,
+   "now": 1001850,
+   "enabled": true,
+   "armed": false,
+   "want": null
+  },
+  {
+   "name": "exactly 30 s before it, armed: kept",
+   "arrival": 1002000,
+   "isTrain": true,
+   "wakeMetres": 2000,
+   "now": 1001850,
+   "enabled": true,
+   "armed": true,
+   "want": 1001880.0
+  },
+  {
+   "name": "armed, the arrival moved earlier and its time has gone: at once (now + 1 s)",
+   "arrival": 1001900,
+   "isTrain": true,
+   "wakeMetres": 2000,
+   "now": 1001860,
+   "enabled": true,
+   "armed": true,
+   "want": 1001861.0
+  },
+  {
+   "name": "armed, the arrival moved later: the later time before it, as usual",
+   "arrival": 1002300,
+   "isTrain": true,
+   "wakeMetres": 2000,
+   "now": 1001860,
+   "enabled": true,
+   "armed": true,
+   "want": 1002180.0
+  },
+  {
+   "name": "armed but the backup is off: none",
+   "arrival": 1002000,
+   "isTrain": true,
+   "wakeMetres": 2000,
+   "now": 1001860,
+   "enabled": false,
+   "armed": true,
+   "want": null
+  },
+  {
+   "name": "armed with no arrival: none",
+   "arrival": null,
+   "isTrain": true,
+   "wakeMetres": 2000,
+   "now": 1001860,
+   "enabled": true,
+   "armed": true,
+   "want": null
+  },
+  {
+   "name": "a bus, 3 km wake distance: 300 s before",
+   "arrival": 1005000,
+   "isTrain": false,
+   "wakeMetres": 3000,
+   "now": 1001000,
+   "enabled": true,
+   "armed": false,
+   "want": 1004700.0
+  },
+  {
+   "name": "a bus inside its last 30 s, armed: kept",
+   "arrival": 1005000,
+   "isTrain": false,
+   "wakeMetres": 3000,
+   "now": 1004680,
+   "enabled": true,
+   "armed": true,
+   "want": 1004700.0
+  },
+  {
+   "name": "a bus inside its last 30 s, not armed: none",
+   "arrival": 1005000,
+   "isTrain": false,
+   "wakeMetres": 3000,
+   "now": 1004680,
+   "enabled": true,
+   "armed": false,
+   "want": null
+  },
+  {
+   "name": "armed, the stop already passed: at once (now + 1 s), never later",
+   "arrival": 1001000,
+   "isTrain": true,
+   "wakeMetres": 2000,
+   "now": 1001500,
+   "enabled": true,
+   "armed": true,
+   "want": 1001501.0
+  }
+ ],
+ "nextLegNudge": [
+  {
+   "name": "German change, awake, 200 s past the wait start, no fix at all: ask",
+   "german": true,
+   "hasNext": true,
+   "state": "awake",
+   "since": 1000000,
+   "lastFix": null,
+   "now": 1000200,
+   "told": false,
+   "ringPending": false,
+   "want": true
+  },
+  {
+   "name": "a good fix 60 s ago: not yet",
+   "german": true,
+   "hasNext": true,
+   "state": "awake",
+   "since": 1000000,
+   "lastFix": 1000140,
+   "now": 1000200,
+   "told": false,
+   "ringPending": false,
+   "want": false
+  },
+  {
+   "name": "the last good fix 150 s ago: ask",
+   "german": true,
+   "hasNext": true,
+   "state": "awake",
+   "since": 1000000,
+   "lastFix": 1000050,
+   "now": 1000200,
+   "told": false,
+   "ringPending": false,
+   "want": true
+  },
+  {
+   "name": "the last good fix exactly 120 s ago: ask",
+   "german": true,
+   "hasNext": true,
+   "state": "awake",
+   "since": 1000000,
+   "lastFix": 1000080,
+   "now": 1000200,
+   "told": false,
+   "ringPending": false,
+   "want": true
+  },
+  {
+   "name": "a Dutch change: never (as before)",
+   "german": false,
+   "hasNext": true,
+   "state": "awake",
+   "since": 1000000,
+   "lastFix": null,
+   "now": 1000200,
+   "told": false,
+   "ringPending": false,
+   "want": false
+  },
+  {
+   "name": "already asked on this leg: not again",
+   "german": true,
+   "hasNext": true,
+   "state": "awake",
+   "since": 1000000,
+   "lastFix": null,
+   "now": 1000200,
+   "told": true,
+   "ringPending": false,
+   "want": false
+  },
+  {
+   "name": "the last leg: nothing to start",
+   "german": true,
+   "hasNext": false,
+   "state": "awake",
+   "since": 1000000,
+   "lastFix": null,
+   "now": 1000200,
+   "told": false,
+   "ringPending": false,
+   "want": false
+  },
+  {
+   "name": "asleep or ringing (state other): never",
+   "german": true,
+   "hasNext": true,
+   "state": "other",
+   "since": 1000000,
+   "lastFix": null,
+   "now": 1000200,
+   "told": false,
+   "ringPending": false,
+   "want": false
+  },
+  {
+   "name": "nothing to wait from: never",
+   "german": true,
+   "hasNext": true,
+   "state": "awake",
+   "since": null,
+   "lastFix": null,
+   "now": 1000200,
+   "told": false,
+   "ringPending": false,
+   "want": false
+  },
+  {
+   "name": "the leg ended, the next not started (transfer): ask",
+   "german": true,
+   "hasNext": true,
+   "state": "transfer",
+   "since": 1000000,
+   "lastFix": null,
+   "now": 1000200,
+   "told": false,
+   "ringPending": false,
+   "want": true
+  },
+  {
+   "name": "exactly 120 s past the wait start: ask",
+   "german": true,
+   "hasNext": true,
+   "state": "awake",
+   "since": 1000000,
+   "lastFix": null,
+   "now": 1000120,
+   "told": false,
+   "ringPending": false,
+   "want": true
+  },
+  {
+   "name": "119 s past the wait start: not yet",
+   "german": true,
+   "hasNext": true,
+   "state": "awake",
+   "since": 1000000,
+   "lastFix": null,
+   "now": 1000119,
+   "told": false,
+   "ringPending": false,
+   "want": false
+  },
+  {
+   "name": "a by-time ring of the leg still to come: never",
+   "german": true,
+   "hasNext": true,
+   "state": "awake",
+   "since": 1000000,
+   "lastFix": null,
+   "now": 1000200,
+   "told": false,
+   "ringPending": true,
+   "want": false
+  }
+ ],
+ "nextLegSince": [
+  {
+   "name": "awake, the next ride leaves after the arrival: its departure",
+   "state": "awake",
+   "arrival": 1000000,
+   "ended": null,
+   "nextDeparture": 1000300,
+   "want": 1000300.0
+  },
+  {
+   "name": "awake, the next ride's departure before the arrival: the arrival",
+   "state": "awake",
+   "arrival": 1000000,
+   "ended": null,
+   "nextDeparture": 999900,
+   "want": 1000000.0
+  },
+  {
+   "name": "awake, no departure known: the arrival",
+   "state": "awake",
+   "arrival": 1000000,
+   "ended": null,
+   "nextDeparture": null,
+   "want": 1000000.0
+  },
+  {
+   "name": "awake, an ended time is not used",
+   "state": "awake",
+   "arrival": 1000000,
+   "ended": 1000500,
+   "nextDeparture": null,
+   "want": 1000000.0
+  },
+  {
+   "name": "transfer, ended after the next departure: when it ended",
+   "state": "transfer",
+   "arrival": 1000000,
+   "ended": 1000100,
+   "nextDeparture": 1000050,
+   "want": 1000100.0
+  },
+  {
+   "name": "transfer, the next ride leaves later: its departure",
+   "state": "transfer",
+   "arrival": 1000000,
+   "ended": 1000100,
+   "nextDeparture": 1000400,
+   "want": 1000400.0
+  },
+  {
+   "name": "awake with no arrival: none",
+   "state": "awake",
+   "arrival": null,
+   "ended": null,
+   "nextDeparture": 1000300,
+   "want": null
+  },
+  {
+   "name": "transfer with no ended time: none",
+   "state": "transfer",
+   "arrival": 1000000,
+   "ended": null,
+   "nextDeparture": 1000300,
+   "want": null
+  },
+  {
+   "name": "any other state: none",
+   "state": "other",
+   "arrival": 1000000,
+   "ended": 1000100,
+   "nextDeparture": 1000300,
+   "want": null
+  }
+ ],
+ "nextLegAct": [
+  {
+   "name": "the same leg of the same trip, awake: start it",
+   "nudgeLeg": 1,
+   "nudgeTrip": 1000000,
+   "currentLeg": 1,
+   "currentTrip": 1000000,
+   "state": "awake",
+   "hasNext": true,
+   "ringPending": false,
+   "want": true
+  },
+  {
+   "name": "the same leg, in transfer: start it",
+   "nudgeLeg": 1,
+   "nudgeTrip": 1000000,
+   "currentLeg": 1,
+   "currentTrip": 1000000,
+   "state": "transfer",
+   "hasNext": true,
+   "ringPending": false,
+   "want": true
+  },
+  {
+   "name": "another leg now: nothing",
+   "nudgeLeg": 1,
+   "nudgeTrip": 1000000,
+   "currentLeg": 2,
+   "currentTrip": 1000000,
+   "state": "awake",
+   "hasNext": true,
+   "ringPending": false,
+   "want": false
+  },
+  {
+   "name": "another trip now: nothing",
+   "nudgeLeg": 1,
+   "nudgeTrip": 1000000,
+   "currentLeg": 1,
+   "currentTrip": 1000600,
+   "state": "awake",
+   "hasNext": true,
+   "ringPending": false,
+   "want": false
+  },
+  {
+   "name": "the trip start half a second off (rounded on the way): the same trip",
+   "nudgeLeg": 1,
+   "nudgeTrip": 1000000,
+   "currentLeg": 1,
+   "currentTrip": 1000000.5,
+   "state": "awake",
+   "hasNext": true,
+   "ringPending": false,
+   "want": true
+  },
+  {
+   "name": "no longer waiting (state other): nothing",
+   "nudgeLeg": 1,
+   "nudgeTrip": 1000000,
+   "currentLeg": 1,
+   "currentTrip": 1000000,
+   "state": "other",
+   "hasNext": true,
+   "ringPending": false,
+   "want": false
+  },
+  {
+   "name": "no next leg: nothing",
+   "nudgeLeg": 1,
+   "nudgeTrip": 1000000,
+   "currentLeg": 1,
+   "currentTrip": 1000000,
+   "state": "awake",
+   "hasNext": false,
+   "ringPending": false,
+   "want": false
+  },
+  {
+   "name": "a by-time ring of the leg still to come: nothing",
+   "nudgeLeg": 1,
+   "nudgeTrip": 1000000,
+   "currentLeg": 1,
+   "currentTrip": 1000000,
+   "state": "awake",
+   "hasNext": true,
+   "ringPending": true,
+   "want": false
+  }
+ ],
+ "nextLegWords": [
+  {
+   "name": "a U-Bahn line",
+   "line": "U8",
+   "title": "On your next ride?",
+   "body": "No GPS here. Once you're on the U8, tap Start next leg.",
+   "action": "Start next leg"
+  },
+  {
+   "name": "spaces around the line",
+   "line": " S7 ",
+   "title": "On your next ride?",
+   "body": "No GPS here. Once you're on the S7, tap Start next leg.",
+   "action": "Start next leg"
+  },
+  {
+   "name": "no line known",
+   "line": "",
+   "title": "On your next ride?",
+   "body": "No GPS here. Once you're on the next ride, tap Start next leg.",
+   "action": "Start next leg"
+  }
+ ],
+ "shortWords": [
+  {
+   "name": "nothing rings by time: as before",
+   "stop": "Stop A",
+   "ringsByTime": false,
+   "title": "Get off at the next stop",
+   "body": "Stop A is next. A short ride: this is your reminder, no alarm."
+  },
+  {
+   "name": "a by-time ring still to come: it says so",
+   "stop": "Stop A",
+   "ringsByTime": true,
+   "title": "Get off at the next stop",
+   "body": "Stop A is next. A short ride: this is your reminder. The backup alarm still rings by time."
+  },
+  {
+   "name": "no stop name, nothing by time",
+   "stop": "",
+   "ringsByTime": false,
+   "title": "Get off at the next stop",
+   "body": "Your stop is next. A short ride: this is your reminder, no alarm."
+  },
+  {
+   "name": "no stop name, a ring by time",
+   "stop": "  ",
+   "ringsByTime": true,
+   "title": "Get off at the next stop",
+   "body": "Your stop is next. A short ride: this is your reminder. The backup alarm still rings by time."
+  }
+ ],
+ "tripEndDecide": [
+  {
+   "name": "a change leg asleep, no vehicle, an hour after its first departure: ends",
+   "leg": 1,
+   "firstLeg": 0,
+   "vehicleFound": false,
+   "asleep": true,
+   "awake": false,
+   "legStart": 1000000,
+   "departure": 1000300,
+   "standingSince": 1000000,
+   "listed": [],
+   "toStart": 5000,
+   "toFirstStop": 50,
+   "accuracy": 20,
+   "metresToStop": 8000,
+   "wakeMetres": 2000,
+   "offRoad": null,
+   "now": 1003900,
+   "want": "no ride an hour after the change"
+  },
+  {
+   "name": "the same a minute sooner: goes on",
+   "leg": 1,
+   "firstLeg": 0,
+   "vehicleFound": false,
+   "asleep": true,
+   "awake": false,
+   "legStart": 1000000,
+   "departure": 1000300,
+   "standingSince": 1000000,
+   "listed": [],
+   "toStart": 5000,
+   "toFirstStop": 50,
+   "accuracy": 20,
+   "metresToStop": 8000,
+   "wakeMetres": 2000,
+   "offRoad": null,
+   "now": 1003800,
+   "want": null
+  },
+  {
+   "name": "the same with a departure listed a minute from now: goes on",
+   "leg": 1,
+   "firstLeg": 0,
+   "vehicleFound": false,
+   "asleep": true,
+   "awake": false,
+   "legStart": 1000000,
+   "departure": 1000300,
+   "standingSince": 1000000,
+   "listed": [
+    1003960
+   ],
+   "toStart": 5000,
+   "toFirstStop": 50,
+   "accuracy": 20,
+   "metresToStop": 8000,
+   "wakeMetres": 2000,
+   "offRoad": null,
+   "now": 1003900,
+   "want": null
+  },
+  {
+   "name": "a vehicle found for the leg: goes on",
+   "leg": 1,
+   "firstLeg": 0,
+   "vehicleFound": true,
+   "asleep": true,
+   "awake": false,
+   "legStart": 1000000,
+   "departure": 1000300,
+   "standingSince": 1000000,
+   "listed": [],
+   "toStart": 5000,
+   "toFirstStop": 50,
+   "accuracy": 20,
+   "metresToStop": 8000,
+   "wakeMetres": 2000,
+   "offRoad": null,
+   "now": 1003900,
+   "want": null
+  },
+  {
+   "name": "the first leg never boarded, 100 m from the trip's start, 900 m from its first stop: ends",
+   "leg": 0,
+   "firstLeg": 0,
+   "vehicleFound": false,
+   "asleep": true,
+   "awake": false,
+   "legStart": 1000000,
+   "departure": 1000000,
+   "standingSince": 1000100,
+   "listed": [],
+   "toStart": 100,
+   "toFirstStop": 900,
+   "accuracy": 20,
+   "metresToStop": 8000,
+   "wakeMetres": 2000,
+   "offRoad": null,
+   "now": 1003700,
+   "want": "not on board an hour after it left"
+  },
+  {
+   "name": "the first leg, standing at its first stop (150 m, fix 20 m): goes on",
+   "leg": 0,
+   "firstLeg": 0,
+   "vehicleFound": false,
+   "asleep": true,
+   "awake": false,
+   "legStart": 1000000,
+   "departure": 1000000,
+   "standingSince": 1000100,
+   "listed": [],
+   "toStart": 100,
+   "toFirstStop": 150,
+   "accuracy": 20,
+   "metresToStop": 8000,
+   "wakeMetres": 2000,
+   "offRoad": null,
+   "now": 1003700,
+   "want": null
+  },
+  {
+   "name": "the first leg, 2 km from where the trip began and its first stop: goes on",
+   "leg": 0,
+   "firstLeg": 0,
+   "vehicleFound": false,
+   "asleep": true,
+   "awake": false,
+   "legStart": 1000000,
+   "departure": 1000000,
+   "standingSince": 1000100,
+   "listed": [],
+   "toStart": 2000,
+   "toFirstStop": 2000,
+   "accuracy": 20,
+   "metresToStop": 8000,
+   "wakeMetres": 2000,
+   "offRoad": null,
+   "now": 1003700,
+   "want": null
+  },
+  {
+   "name": "after the alarm, by the leg's first stop but 3 km from the trip's start, on its road: goes on (the start only)",
+   "leg": 1,
+   "firstLeg": 0,
+   "vehicleFound": false,
+   "asleep": false,
+   "awake": true,
+   "legStart": 1000000,
+   "departure": 1000300,
+   "standingSince": 1002400,
+   "listed": [],
+   "toStart": 3000,
+   "toFirstStop": 100,
+   "accuracy": 20,
+   "metresToStop": 8000,
+   "wakeMetres": 2000,
+   "offRoad": 200,
+   "now": 1003900,
+   "want": null
+  },
+  {
+   "name": "after the alarm, 300 m from the trip's start, 20 minutes still, the stop far: ends",
+   "leg": 1,
+   "firstLeg": 0,
+   "vehicleFound": false,
+   "asleep": false,
+   "awake": true,
+   "legStart": 1000000,
+   "departure": 1000300,
+   "standingSince": 1002700,
+   "listed": [],
+   "toStart": 300,
+   "toFirstStop": 4000,
+   "accuracy": 20,
+   "metresToStop": 8000,
+   "wakeMetres": 2000,
+   "offRoad": null,
+   "now": 1003900,
+   "want": "the alarm rang, and you stood still 20 minutes away from the ride"
+  },
+  {
+   "name": "after the alarm, 1.5 km off the leg's road, 20 minutes still: ends",
+   "leg": 1,
+   "firstLeg": 0,
+   "vehicleFound": false,
+   "asleep": false,
+   "awake": true,
+   "legStart": 1000000,
+   "departure": 1000300,
+   "standingSince": 1002700,
+   "listed": [],
+   "toStart": 6000,
+   "toFirstStop": 50,
+   "accuracy": 20,
+   "metresToStop": 8000,
+   "wakeMetres": 2000,
+   "offRoad": 1500,
+   "now": 1003900,
+   "want": "the alarm rang, and you stood still 20 minutes away from the ride"
+  },
+  {
+   "name": "after the alarm, on the leg's road (a train held up): goes on",
+   "leg": 1,
+   "firstLeg": 0,
+   "vehicleFound": false,
+   "asleep": false,
+   "awake": true,
+   "legStart": 1000000,
+   "departure": 1000300,
+   "standingSince": 1002700,
+   "listed": [],
+   "toStart": 5000,
+   "toFirstStop": 50,
+   "accuracy": 20,
+   "metresToStop": 8000,
+   "wakeMetres": 2000,
+   "offRoad": 300,
+   "now": 1003900,
+   "want": null
+  },
+  {
+   "name": "after the alarm, 19 minutes still: goes on",
+   "leg": 1,
+   "firstLeg": 0,
+   "vehicleFound": false,
+   "asleep": false,
+   "awake": true,
+   "legStart": 1000000,
+   "departure": 1000300,
+   "standingSince": 1002760,
+   "listed": [],
+   "toStart": 300,
+   "toFirstStop": 50,
+   "accuracy": 20,
+   "metresToStop": 8000,
+   "wakeMetres": 2000,
+   "offRoad": null,
+   "now": 1003900,
+   "want": null
+  },
+  {
+   "name": "after the alarm, the stop within its wake distance and 2 km: goes on",
+   "leg": 1,
+   "firstLeg": 0,
+   "vehicleFound": false,
+   "asleep": false,
+   "awake": true,
+   "legStart": 1000000,
+   "departure": 1000300,
+   "standingSince": 1002700,
+   "listed": [],
+   "toStart": 300,
+   "toFirstStop": 50,
+   "accuracy": 20,
+   "metresToStop": 3500,
+   "wakeMetres": 2000,
+   "offRoad": null,
+   "now": 1003900,
+   "want": null
+  },
+  {
+   "name": "neither asleep nor awake (ringing): goes on",
+   "leg": 1,
+   "firstLeg": 0,
+   "vehicleFound": false,
+   "asleep": false,
+   "awake": false,
+   "legStart": 1000000,
+   "departure": 1000300,
+   "standingSince": 1000000,
+   "listed": [],
+   "toStart": 5000,
+   "toFirstStop": 50,
+   "accuracy": 20,
+   "metresToStop": 8000,
+   "wakeMetres": 2000,
+   "offRoad": null,
+   "now": 1003900,
+   "want": null
+  }
+ ],
+ "germanShort": [
+  {
+   "name": "a German RE with its train number",
+   "short": "RE2 (18534)",
+   "mode": "REGIONAL_RAIL",
+   "tripId": "20300107_10:00_de-VBB_100001",
+   "want": "RE2"
+  },
+  {
+   "name": "a German line with a short number",
+   "short": "DRF (452)",
+   "mode": "REGIONAL_RAIL",
+   "tripId": "20300107_10:00_de-DELFI_100002",
+   "want": "DRF"
+  },
+  {
+   "name": "a German high-speed line number",
+   "short": "10",
+   "mode": "HIGHSPEED_RAIL",
+   "tripId": "20300107_10:00_de-DELFI_100002",
+   "want": "ICE"
+  },
+  {
+   "name": "a German long-distance line number stays (no safe category)",
+   "short": "10",
+   "mode": "LONG_DISTANCE",
+   "tripId": "20300107_10:00_de-DELFI_100002",
+   "want": "10"
+  },
+  {
+   "name": "a German S-Bahn",
+   "short": "S7",
+   "mode": "SUBURBAN",
+   "tripId": "20300107_10:00_de-VBB_100001",
+   "want": "S7"
+  },
+  {
+   "name": "a German U-Bahn",
+   "short": "U8",
+   "mode": "SUBWAY",
+   "tripId": "20300107_10:00_de-VBB_100001",
+   "want": "U8"
+  },
+  {
+   "name": "a German bus",
+   "short": "200",
+   "mode": "BUS",
+   "tripId": "20300107_10:00_de-VBB_100001",
+   "want": "200"
+  },
+  {
+   "name": "the NS ICE in the DELFI feed",
+   "short": "ICE",
+   "mode": "HIGHSPEED_RAIL",
+   "tripId": "20300107_10:00_de-DELFI_100004",
+   "want": "ICE"
+  },
+  {
+   "name": "a German trip with no short name",
+   "short": null,
+   "mode": "REGIONAL_RAIL",
+   "tripId": "20300107_10:00_de-VBB_100001",
+   "want": null
+  },
+  {
+   "name": "a Dutch line with brackets: unchanged",
+   "short": "300 (12)",
+   "mode": "BUS",
+   "tripId": "20300107_10:00_nl-OpenOV_100005",
+   "want": "300 (12)"
+  },
+  {
+   "name": "a Dutch high-speed number: unchanged",
+   "short": "10",
+   "mode": "HIGHSPEED_RAIL",
+   "tripId": "20300107_10:00_nl-OpenOV_100005",
+   "want": "10"
+  },
+  {
+   "name": "a Belgian line with brackets: unchanged",
+   "short": "IC (1234)",
+   "mode": "RAIL",
+   "tripId": "20300107_10:00_be-sncb_100007",
+   "want": "IC (1234)"
+  },
+  {
+   "name": "a trip id of another shape: unchanged",
+   "short": "RE2 (18534)",
+   "mode": "REGIONAL_RAIL",
+   "tripId": "de-VBB_100001",
+   "want": "RE2 (18534)"
+  },
+  {
+   "name": "no trip id: unchanged",
+   "short": "RE2 (18534)",
+   "mode": "REGIONAL_RAIL",
+   "tripId": null,
+   "want": "RE2 (18534)"
+  }
+ ],
+ "label": [
+  {
+   "name": "a German RE with its train number",
+   "tripId": "20300107_10:00_de-VBB_100001",
+   "mode": "REGIONAL_RAIL",
+   "train": true,
+   "short": "RE2 (18534)",
+   "display": "RE2",
+   "long": null,
+   "tripShort": "18534",
+   "agency": "DB Regio AG",
+   "want": "RE2"
+  },
+  {
+   "name": "a DB ICE: its line number reads ICE",
+   "tripId": "20300107_10:00_de-DELFI_100002",
+   "mode": "HIGHSPEED_RAIL",
+   "train": true,
+   "short": "10",
+   "display": "ICE 857",
+   "long": null,
+   "tripShort": "857",
+   "agency": "DB Fernverkehr AG",
+   "want": "ICE"
+  },
+  {
+   "name": "a Berlin S-Bahn",
+   "tripId": "20300107_10:00_de-VBB_100001",
+   "mode": "SUBURBAN",
+   "train": true,
+   "short": "S7",
+   "display": "S7",
+   "long": null,
+   "tripShort": null,
+   "agency": "S-Bahn Berlin GmbH",
+   "want": "S7"
+  },
+  {
+   "name": "a Berlin U-Bahn",
+   "tripId": "20300107_10:00_de-VBB_100001",
+   "mode": "SUBWAY",
+   "train": true,
+   "short": "U8",
+   "display": "U8",
+   "long": null,
+   "tripShort": null,
+   "agency": "BVG",
+   "want": "U8"
+  },
+  {
+   "name": "a Berlin MetroTram",
+   "tripId": "20300107_10:00_de-VBB_100001",
+   "mode": "TRAM",
+   "train": true,
+   "short": "M10",
+   "display": "M10",
+   "long": null,
+   "tripShort": null,
+   "agency": "BVG",
+   "want": "M10"
+  },
+  {
+   "name": "a Berlin bus",
+   "tripId": "20300107_10:00_de-VBB_100001",
+   "mode": "BUS",
+   "train": false,
+   "short": "200",
+   "display": "200",
+   "long": null,
+   "tripShort": null,
+   "agency": "BVG",
+   "want": "200"
+  },
+  {
+   "name": "a German long-distance coach-like line: cut to four letters as today",
+   "tripId": "20300107_10:00_de-DELFI_100002",
+   "mode": "LONG_DISTANCE",
+   "train": true,
+   "short": "FLX10",
+   "display": "FLX10",
+   "long": null,
+   "tripShort": null,
+   "agency": "FlixTrain",
+   "want": "FLX1"
+  },
+  {
+   "name": "the NS ICE in the DELFI feed",
+   "tripId": "20300107_10:00_de-DELFI_100004",
+   "mode": "HIGHSPEED_RAIL",
+   "train": true,
+   "short": "ICE",
+   "display": "ICE 143",
+   "long": null,
+   "tripShort": "ICE 143",
+   "agency": "Nederlandse Spoorwegen",
+   "want": "ICE"
+  },
+  {
+   "name": "a Dutch intercity",
+   "tripId": "20300107_10:00_nl-OpenOV_100005",
+   "mode": "RAIL",
+   "train": true,
+   "short": "IC",
+   "display": "IC",
+   "long": null,
+   "tripShort": "3500",
+   "agency": "NS",
+   "want": "IC"
+  },
+  {
+   "name": "a Dutch sprinter",
+   "tripId": "20300107_10:00_nl-OpenOV_100005",
+   "mode": "RAIL",
+   "train": true,
+   "short": "SPR",
+   "display": "SPR",
+   "long": null,
+   "tripShort": "7900",
+   "agency": "NS",
+   "want": "SPR"
+  },
+  {
+   "name": "a Dutch bus",
+   "tripId": "20300107_10:00_nl-OpenOV_100005",
+   "mode": "BUS",
+   "train": false,
+   "short": "300",
+   "display": "300",
+   "long": null,
+   "tripShort": null,
+   "agency": "Arriva",
+   "want": "300"
+  },
+  {
+   "name": "a Dutch bus with brackets: unchanged",
+   "tripId": "20300107_10:00_nl-OpenOV_100005",
+   "mode": "BUS",
+   "train": false,
+   "short": "300 (12)",
+   "display": "300",
+   "long": null,
+   "tripShort": null,
+   "agency": "Arriva",
+   "want": "300 (12)"
+  },
+  {
+   "name": "an NS train added live, every name '?'",
+   "tripId": "20300107_10:00_nl-OpenOV_x:IFF:IC:100006",
+   "mode": "OTHER",
+   "train": true,
+   "short": "?",
+   "display": "?",
+   "long": "?",
+   "tripShort": "?",
+   "agency": "",
+   "want": "IC"
+  },
+  {
+   "name": "a Dutch high-speed number: as today (four letters)",
+   "tripId": "20300107_10:00_nl-OpenOV_100005",
+   "mode": "HIGHSPEED_RAIL",
+   "train": true,
+   "short": "10",
+   "display": null,
+   "long": null,
+   "tripShort": null,
+   "agency": "NS",
+   "want": "10"
+  },
+  {
+   "name": "a Belgian train with brackets: as today",
+   "tripId": "20300107_10:00_be-sncb_100007",
+   "mode": "RAIL",
+   "train": true,
+   "short": "IC (1234)",
+   "display": null,
+   "long": null,
+   "tripShort": null,
+   "agency": "NMBS",
+   "want": "IC"
+  }
+ ],
+ "sameLine": [
+  {
+   "name": "a German RE: the plan's 'RE2', the map's 'RE2 (18534)'",
+   "plan": {
+    "tripId": "20300107_10:00_de-VBB_100001",
+    "mode": "REGIONAL_RAIL",
+    "train": true,
+    "short": "RE2",
+    "display": "RE2",
+    "tripShort": "18534",
+    "agency": "DB Regio AG"
+   },
+   "map": {
+    "tripId": "20300107_10:00_de-DELFI_100002",
+    "mode": "REGIONAL_RAIL",
+    "train": true,
+    "short": "RE2 (18534)"
+   },
+   "want": true
+  },
+  {
+   "name": "a DB ICE: the plan's '10' (ICE 857), the map's '10'",
+   "plan": {
+    "tripId": "20300107_10:00_de-DELFI_100002",
+    "mode": "HIGHSPEED_RAIL",
+    "train": true,
+    "short": "10",
+    "display": "ICE 857",
+    "tripShort": "857",
+    "agency": "DB Fernverkehr AG"
+   },
+   "map": {
+    "tripId": "20300107_10:00_de-DELFI_100004",
+    "mode": "HIGHSPEED_RAIL",
+    "train": true,
+    "short": "10"
+   },
+   "want": true
+  },
+  {
+   "name": "a Berlin S-Bahn: SUBURBAN on the plan, METRO on the map",
+   "plan": {
+    "tripId": "20300107_10:00_de-VBB_100001",
+    "mode": "SUBURBAN",
+    "train": true,
+    "short": "S7",
+    "display": "S7",
+    "tripShort": null,
+    "agency": "S-Bahn Berlin GmbH"
+   },
+   "map": {
+    "tripId": "20300107_10:00_de-VBB_100003",
+    "mode": "METRO",
+    "train": true,
+    "short": "S7"
+   },
+   "want": true
+  },
+  {
+   "name": "a Berlin U-Bahn",
+   "plan": {
+    "tripId": "20300107_10:00_de-VBB_100001",
+    "mode": "SUBWAY",
+    "train": true,
+    "short": "U8",
+    "display": "U8",
+    "tripShort": null,
+    "agency": "BVG"
+   },
+   "map": {
+    "tripId": "20300107_10:00_de-VBB_100003",
+    "mode": "SUBWAY",
+    "train": true,
+    "short": "U8"
+   },
+   "want": true
+  },
+  {
+   "name": "a Berlin MetroTram",
+   "plan": {
+    "tripId": "20300107_10:00_de-VBB_100001",
+    "mode": "TRAM",
+    "train": true,
+    "short": "M10",
+    "display": "M10",
+    "tripShort": null,
+    "agency": "BVG"
+   },
+   "map": {
+    "tripId": "20300107_10:00_de-VBB_100003",
+    "mode": "TRAM",
+    "train": true,
+    "short": "M10"
+   },
+   "want": true
+  },
+  {
+   "name": "two German RE lines",
+   "plan": {
+    "tripId": "20300107_10:00_de-VBB_100001",
+    "mode": "REGIONAL_RAIL",
+    "train": true,
+    "short": "RE1",
+    "display": "RE1",
+    "tripShort": "18001",
+    "agency": "DB Regio AG"
+   },
+   "map": {
+    "tripId": "20300107_10:00_de-DELFI_100002",
+    "mode": "REGIONAL_RAIL",
+    "train": true,
+    "short": "RE2 (18534)"
+   },
+   "want": false
+  },
+  {
+   "name": "a Dutch intercity: as today",
+   "plan": {
+    "tripId": "20300107_10:00_nl-OpenOV_100005",
+    "mode": "RAIL",
+    "train": true,
+    "short": "IC",
+    "display": "IC",
+    "tripShort": "3500",
+    "agency": "NS"
+   },
+   "map": {
+    "tripId": "20300107_10:00_nl-OpenOV_100005",
+    "mode": "RAIL",
+    "train": true,
+    "short": "IC"
+   },
+   "want": true
+  },
+  {
+   "name": "a Dutch intercity and a sprinter: as today",
+   "plan": {
+    "tripId": "20300107_10:00_nl-OpenOV_100005",
+    "mode": "RAIL",
+    "train": true,
+    "short": "IC",
+    "display": "IC",
+    "tripShort": "3500",
+    "agency": "NS"
+   },
+   "map": {
+    "tripId": "20300107_10:00_nl-OpenOV_100005",
+    "mode": "RAIL",
+    "train": true,
+    "short": "SPR"
+   },
+   "want": false
+  },
+  {
+   "name": "a Dutch bus: as today",
+   "plan": {
+    "tripId": "20300107_10:00_nl-OpenOV_100005",
+    "mode": "BUS",
+    "train": false,
+    "short": "300",
+    "display": "300",
+    "tripShort": null,
+    "agency": "Arriva"
+   },
+   "map": {
+    "tripId": "20300107_10:00_nl-OpenOV_100005",
+    "mode": "BUS",
+    "train": false,
+    "short": "300"
+   },
+   "want": true
+  }
+ ],
+ "boardDedupe": [
+  {
+   "name": "the same RE from VBB (live) and DELFI: VBB's row",
+   "rows": [
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stationId": "de-VBB_de:11000:900100001::1",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "3739",
+     "realTime": true
+    },
+    {
+     "tripId": "20300107_10:00_de-DELFI_100002",
+     "stationId": "de-DELFI_de:11000:900100001:1:50",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "003739",
+     "realTime": false
+    }
+   ],
+   "want": [
+    0
+   ]
+  },
+  {
+   "name": "only DELFI's row is live: DELFI's row",
+   "rows": [
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stationId": "de-VBB_de:11000:900100001::1",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "3739",
+     "realTime": false
+    },
+    {
+     "tripId": "20300107_10:00_de-DELFI_100002",
+     "stationId": "de-DELFI_de:11000:900100001:1:50",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "003739",
+     "realTime": true
+    }
+   ],
+   "want": [
+    1
+   ]
+  },
+  {
+   "name": "both live: VBB's row",
+   "rows": [
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stationId": "de-VBB_de:11000:900100001::1",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "3739",
+     "realTime": true
+    },
+    {
+     "tripId": "20300107_10:00_de-DELFI_100002",
+     "stationId": "de-DELFI_de:11000:900100001:1:50",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "003739",
+     "realTime": true
+    }
+   ],
+   "want": [
+    0
+   ]
+  },
+  {
+   "name": "neither live, DELFI's listed first: VBB's row",
+   "rows": [
+    {
+     "tripId": "20300107_10:00_de-DELFI_100002",
+     "stationId": "de-DELFI_de:11000:900100001:1:50",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "003739",
+     "realTime": false
+    },
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stationId": "de-VBB_de:11000:900100001::1",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "3739",
+     "realTime": false
+    }
+   ],
+   "want": [
+    1
+   ]
+  },
+  {
+   "name": "other train numbers: both",
+   "rows": [
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stationId": "de-VBB_de:11000:900100001::1",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "3739",
+     "realTime": true
+    },
+    {
+     "tripId": "20300107_10:00_de-DELFI_100002",
+     "stationId": "de-DELFI_de:11000:900100001:1:50",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "3741",
+     "realTime": false
+    }
+   ],
+   "want": [
+    0,
+    1
+   ]
+  },
+  {
+   "name": "another planned time: both",
+   "rows": [
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stationId": "de-VBB_de:11000:900100001::1",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "3739",
+     "realTime": true
+    },
+    {
+     "tripId": "20300107_10:00_de-DELFI_100002",
+     "stationId": "de-DELFI_de:11000:900100001:1:50",
+     "line": "RE1",
+     "scheduled": 1000060,
+     "tripShort": "003739",
+     "realTime": false
+    }
+   ],
+   "want": [
+    0,
+    1
+   ]
+  },
+  {
+   "name": "another line: both",
+   "rows": [
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stationId": "de-VBB_de:11000:900100001::1",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "3739",
+     "realTime": true
+    },
+    {
+     "tripId": "20300107_10:00_de-DELFI_100002",
+     "stationId": "de-DELFI_de:11000:900100001:1:50",
+     "line": "RE2",
+     "scheduled": 1000000,
+     "tripShort": "003739",
+     "realTime": false
+    }
+   ],
+   "want": [
+    0,
+    1
+   ]
+  },
+  {
+   "name": "another station: both",
+   "rows": [
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stationId": "de-VBB_de:11000:900100009::1",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "3739",
+     "realTime": true
+    },
+    {
+     "tripId": "20300107_10:00_de-DELFI_100002",
+     "stationId": "de-DELFI_de:11000:900100001:1:50",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "003739",
+     "realTime": false
+    }
+   ],
+   "want": [
+    0,
+    1
+   ]
+  },
+  {
+   "name": "no train number on one: both",
+   "rows": [
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stationId": "de-VBB_de:11000:900100001::1",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": null,
+     "realTime": true
+    },
+    {
+     "tripId": "20300107_10:00_de-DELFI_100002",
+     "stationId": "de-DELFI_de:11000:900100001:1:50",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "003739",
+     "realTime": false
+    }
+   ],
+   "want": [
+    0,
+    1
+   ]
+  },
+  {
+   "name": "two DELFI rows alike: both (only another German feed's twin counts)",
+   "rows": [
+    {
+     "tripId": "20300107_10:00_de-DELFI_100002",
+     "stationId": "de-DELFI_de:11000:900100001:1:50",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "3739",
+     "realTime": true
+    },
+    {
+     "tripId": "20300107_10:00_de-DELFI_100004",
+     "stationId": "de-DELFI_de:11000:900100001:1:50",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "003739",
+     "realTime": false
+    }
+   ],
+   "want": [
+    0,
+    1
+   ]
+  },
+  {
+   "name": "a Dutch row and a DELFI row alike at a Dutch station: both",
+   "rows": [
+    {
+     "tripId": "20300107_10:00_nl-OpenOV_100005",
+     "stationId": "nl-OpenOV_100008",
+     "line": "IC",
+     "scheduled": 1000000,
+     "tripShort": "3500",
+     "realTime": true
+    },
+    {
+     "tripId": "20300107_10:00_de-DELFI_100002",
+     "stationId": "de-DELFI_000008400001",
+     "line": "IC",
+     "scheduled": 1000000,
+     "tripShort": "3500",
+     "realTime": false
+    }
+   ],
+   "want": [
+    0,
+    1
+   ]
+  },
+  {
+   "name": "a twin pair and a bus between: the bus and VBB's row",
+   "rows": [
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stationId": "de-VBB_de:11000:900100001::1",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "3739",
+     "realTime": true
+    },
+    {
+     "tripId": "20300107_10:00_de-VBB_100003",
+     "stationId": "de-VBB_de:11000:900100001::1",
+     "line": "200",
+     "scheduled": 1000030,
+     "tripShort": null,
+     "realTime": true
+    },
+    {
+     "tripId": "20300107_10:00_de-DELFI_100002",
+     "stationId": "de-DELFI_de:11000:900100001:1:50",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "003739",
+     "realTime": false
+    }
+   ],
+   "want": [
+    0,
+    1
+   ]
+  }
+ ],
+ "kind": [
+  {
+   "name": "a German S-Bahn on the live map (METRO): SUBURBAN, a train",
+   "mode": "METRO",
+   "tripId": "20300107_10:00_de-VBB_100001",
+   "line": "S7",
+   "isTrain": true,
+   "shownMode": "SUBURBAN",
+   "kind": "train"
+  },
+  {
+   "name": "a German S-Bahn on the plan (SUBURBAN): a train",
+   "mode": "SUBURBAN",
+   "tripId": "20300107_10:00_de-VBB_100001",
+   "line": "S7",
+   "isTrain": true,
+   "shownMode": "SUBURBAN",
+   "kind": "train"
+  },
+  {
+   "name": "a German U-Bahn: a metro",
+   "mode": "SUBWAY",
+   "tripId": "20300107_10:00_de-VBB_100001",
+   "line": "U8",
+   "isTrain": true,
+   "shownMode": "SUBWAY",
+   "kind": "metro"
+  },
+  {
+   "name": "a German MetroTram: a tram",
+   "mode": "TRAM",
+   "tripId": "20300107_10:00_de-VBB_100001",
+   "line": "M10",
+   "isTrain": true,
+   "shownMode": "TRAM",
+   "kind": "tram"
+  },
+  {
+   "name": "a German bus: a bus",
+   "mode": "BUS",
+   "tripId": "20300107_10:00_de-VBB_100001",
+   "line": "200",
+   "isTrain": false,
+   "shownMode": "BUS",
+   "kind": "bus"
+  },
+  {
+   "name": "a DB ICE: an intercity",
+   "mode": "HIGHSPEED_RAIL",
+   "tripId": "20300107_10:00_de-DELFI_100002",
+   "line": "ICE",
+   "isTrain": true,
+   "shownMode": "HIGHSPEED_RAIL",
+   "kind": "ic"
+  },
+  {
+   "name": "a Dutch metro (METRO): unchanged",
+   "mode": "METRO",
+   "tripId": "20300107_10:00_nl-OpenOV_100005",
+   "line": "E",
+   "isTrain": true,
+   "shownMode": "METRO",
+   "kind": "metro"
+  },
+  {
+   "name": "a Dutch SUBURBAN: unchanged",
+   "mode": "SUBURBAN",
+   "tripId": "20300107_10:00_nl-OpenOV_100005",
+   "line": "SPR",
+   "isTrain": true,
+   "shownMode": "SUBURBAN",
+   "kind": "sprinter"
+  },
+  {
+   "name": "no trip id: unchanged",
+   "mode": "METRO",
+   "tripId": null,
+   "line": "S7",
+   "isTrain": true,
+   "shownMode": "METRO",
+   "kind": "metro"
+  }
+ ],
+ "stand": [
+  {
+   "name": "a German bus bay",
+   "track": "Pos. 16",
+   "german": true,
+   "want": "16"
+  },
+  {
+   "name": "a German bay written without the dot",
+   "track": "Pos 3",
+   "german": true,
+   "want": "3"
+  },
+  {
+   "name": "a German U-Bahn platform: unchanged",
+   "track": "1 (U8)",
+   "german": true,
+   "want": "1 (U8)"
+  },
+  {
+   "name": "a German platform number: unchanged",
+   "track": "12",
+   "german": true,
+   "want": "12"
+  },
+  {
+   "name": "only the word: unchanged",
+   "track": "Pos.",
+   "german": true,
+   "want": "Pos."
+  },
+  {
+   "name": "not a German stop: unchanged",
+   "track": "Pos. 16",
+   "german": false,
+   "want": "Pos. 16"
+  },
+  {
+   "name": "no track",
+   "track": null,
+   "german": true,
+   "want": null
+  }
+ ]
+}
