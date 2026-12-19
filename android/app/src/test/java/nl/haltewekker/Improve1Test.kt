@@ -235,4 +235,35 @@ class Improve1Test {
         assertFalse(LineLabel.deFeed(null))
         assertEquals("de-VBB", LineLabel.feed("20300107_10:00_de-VBB_1_2"))
     }
+
+    // MARK: B13, B16, B17 through the parsers (made-up answers)
+
+    @Test fun germanBoardThroughTheParser() {
+        val vbb = "20300107_10:00_de-VBB_100001"; val delfi = "20300107_10:00_de-DELFI_100002"
+        fun row(trip: String, stop: String, num: String, live: Boolean) =
+            """{"place":{"name":"Stop A","stopId":"$stop","departure":"2030-01-07T10:00:00Z","scheduledDeparture":"2030-01-07T10:00:00Z"},
+                "mode":"REGIONAL_RAIL","realTime":$live,"routeShortName":"RE1 ($num)","tripShortName":"$num","headsign":"Stop B","tripId":"$trip"}"""
+        val a = TransitParse.parseStopTimes("""{"stopTimes":[${row(vbb, "de-VBB_de:11000:900100001::1", "3739", true)}]}""", "de-VBB_de:11000:900100001::1")!!
+        val b = TransitParse.parseStopTimes("""{"stopTimes":[${row(delfi, "de-DELFI_de:11000:900100001:1:50", "003739", false)}]}""", "de-DELFI_de:11000:900100001:1:50")!!
+        assertEquals("RE1", a[0].line)                  // " (3739)" gone (B13)
+        assertEquals("3739", a[0].num); assertEquals("003739", b[0].num)
+        val shown = BoardDedupe.departures(a + b)       // the live VBB row stays (B16)
+        assertEquals(listOf(vbb), shown.map { it.tripId })
+        // a Dutch board keeps its label and every row
+        val nl = TransitParse.parseStopTimes("""{"stopTimes":[${row("20300107_10:00_nl-OpenOV_100005", "nl-OpenOV_1", "3739", true)}]}""", "nl-OpenOV_1")!!
+        assertEquals("RE1 (3739)", nl[0].line)
+        assertEquals(nl, BoardDedupe.departures(nl))
+    }
+
+    @Test fun sBahnOnTheMapIsATrain() {
+        val body = """[{"mode":"METRO","departure":"2030-01-07T10:00:00Z","arrival":"2030-01-07T10:02:00Z","polyline":"_p~iF~ps|U_ulLnnqC",
+            "trips":[{"tripId":"20300107_10:00_de-VBB_100003","routeShortName":"S7"}]},
+            {"mode":"METRO","departure":"2030-01-07T10:00:00Z","arrival":"2030-01-07T10:02:00Z","polyline":"_p~iF~ps|U_ulLnnqC",
+            "trips":[{"tripId":"20300107_10:00_nl-OpenOV_100009","routeShortName":"E"}]}]"""
+        val segs = TransitParse.parseMapTrips(body)
+        assertEquals(2, segs.size)
+        assertEquals("METRO", segs[0].mode)             // parsed modes stay as they are (Berlin D7)
+        assertEquals(VehicleKind.TRAIN, segs[0].kind)   // shown as the S-Bahn it is (B17)
+        assertEquals(VehicleKind.METRO, segs[1].kind)   // a Dutch metro: as before
+    }
 }
