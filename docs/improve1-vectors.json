@@ -1,6 +1,6 @@
 {
  "version": 1,
- "about": "Improve wave 1 (Android 0.24.1, iOS 0.57.1), the rules both apps share. Synthetic values only (times are epoch-like seconds around 1000000, made-up stops, made-up trip ids). Checked by android Improve1Test.kt and ios Improve1Tests.swift. keepBefore (A2): the backup before the arrival, kept once armed in its last 30 s (RingRule.keepBefore). nextLegNudge / nextLegSince / nextLegAct / nextLegWords (A3): the 'Start next leg' notification at an underground German change (NextLegNudge.due, since, acts, words). shortWords (A4): the quiet short-leg notice's words, honest when a by-time ring is still to come (ShortLeg.words). tripEndDecide (C2): which trip-end rule looks at a leg and whether it ends (TripEnd.decide, the Look fields; 'leg' is the Look's leg number). germanShort / label / sameLine (B13): German rail line labels ('RE2 (18534)' -> 'RE2', a high-speed '10' -> 'ICE'), Dutch and Belgian labels unchanged; sameLine labels the plan ride with the platform's plan label path and the map trip with its map label path, then WaitStart.sameLine. boardDedupe (B16): the German board's VBB/DELFI twins shown once (indices kept). kind (B17): the shown mode and VehicleKind of a ride (S-Bahn METRO on the map reads SUBURBAN on a German trip). stand (B18): 'Pos. 16' shown as '16' at a German stop.",
+ "about": "Improve wave 1 (Android 0.24.1, iOS 0.57.1), the rules both apps share. Synthetic values only (times are epoch-like seconds around 1000000, made-up stops, made-up trip ids). Checked by android Improve1Test.kt and ios Improve1Tests.swift. keepBefore (A2): the backup before the arrival, kept once armed in its last 30 s (RingRule.keepBefore). nextLegNudge / nextLegSince / nextLegAct / nextLegWords (A3): the 'Start next leg' notification at an underground German change (NextLegNudge.due, since, acts, words). shortWords (A4): the quiet short-leg notice's words, honest when a by-time ring is still to come (ShortLeg.words). tripEndDecide (C2): which trip-end rule looks at a leg and whether it ends (TripEnd.decide, the Look fields; 'leg' is the Look's leg number). germanShort / label / sameLine (B13): German rail line labels ('RE2 (18534)' -> 'RE2', a high-speed '10' -> 'ICE'), Dutch and Belgian labels unchanged; sameLine labels the plan ride with the platform's plan label path and the map trip with its map label path, then WaitStart.sameLine. boardDedupe (B16): the German board's VBB/DELFI twins shown once (indices kept); 'prefer' (optional, none when missing) lists your own trips' ids: such a row is never the one dropped, its twin goes instead. kind (B17): the shown mode and VehicleKind of a ride (S-Bahn METRO on the map reads SUBURBAN on a German trip). stand (B18): 'Pos. 16' shown as '16' at a German stop.",
  "keepBefore": [
   {
    "name": "far off, a train, 2 km wake distance: 120 s before",
@@ -1566,6 +1566,171 @@
      "tripShort": "003739",
      "realTime": false
     }
+   ],
+   "want": [
+    0,
+    1
+   ]
+  },
+  {
+   "name": "your trip is VBB's row and only DELFI's is live: your row stays",
+   "rows": [
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stationId": "de-VBB_de:11000:900100001::1",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "3739",
+     "realTime": false
+    },
+    {
+     "tripId": "20300107_10:00_de-DELFI_100002",
+     "stationId": "de-DELFI_de:11000:900100001:1:50",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "003739",
+     "realTime": true
+    }
+   ],
+   "prefer": [
+    "20300107_10:00_de-VBB_100001"
+   ],
+   "want": [
+    0
+   ]
+  },
+  {
+   "name": "your trip is DELFI's row and VBB's is live: your row stays",
+   "rows": [
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stationId": "de-VBB_de:11000:900100001::1",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "3739",
+     "realTime": true
+    },
+    {
+     "tripId": "20300107_10:00_de-DELFI_100002",
+     "stationId": "de-DELFI_de:11000:900100001:1:50",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "003739",
+     "realTime": false
+    }
+   ],
+   "prefer": [
+    "20300107_10:00_de-DELFI_100002"
+   ],
+   "want": [
+    1
+   ]
+  },
+  {
+   "name": "your trip is VBB's row, listed after DELFI's live one: your row stays",
+   "rows": [
+    {
+     "tripId": "20300107_10:00_de-DELFI_100002",
+     "stationId": "de-DELFI_de:11000:900100001:1:50",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "003739",
+     "realTime": true
+    },
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stationId": "de-VBB_de:11000:900100001::1",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "3739",
+     "realTime": false
+    }
+   ],
+   "prefer": [
+    "20300107_10:00_de-VBB_100001"
+   ],
+   "want": [
+    1
+   ]
+  },
+  {
+   "name": "both twins are yours: both",
+   "rows": [
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stationId": "de-VBB_de:11000:900100001::1",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "3739",
+     "realTime": false
+    },
+    {
+     "tripId": "20300107_10:00_de-DELFI_100002",
+     "stationId": "de-DELFI_de:11000:900100001:1:50",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "003739",
+     "realTime": true
+    }
+   ],
+   "prefer": [
+    "20300107_10:00_de-VBB_100001",
+    "20300107_10:00_de-DELFI_100002"
+   ],
+   "want": [
+    0,
+    1
+   ]
+  },
+  {
+   "name": "another trip is yours: as without it (DELFI's live row)",
+   "rows": [
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stationId": "de-VBB_de:11000:900100001::1",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "3739",
+     "realTime": false
+    },
+    {
+     "tripId": "20300107_10:00_de-DELFI_100002",
+     "stationId": "de-DELFI_de:11000:900100001:1:50",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "003739",
+     "realTime": true
+    }
+   ],
+   "prefer": [
+    "20300107_10:00_de-VBB_100777"
+   ],
+   "want": [
+    1
+   ]
+  },
+  {
+   "name": "your trip with no twin (other numbers): both",
+   "rows": [
+    {
+     "tripId": "20300107_10:00_de-VBB_100001",
+     "stationId": "de-VBB_de:11000:900100001::1",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "3739",
+     "realTime": false
+    },
+    {
+     "tripId": "20300107_10:00_de-DELFI_100002",
+     "stationId": "de-DELFI_de:11000:900100001:1:50",
+     "line": "RE1",
+     "scheduled": 1000000,
+     "tripShort": "3741",
+     "realTime": true
+    }
+   ],
+   "prefer": [
+    "20300107_10:00_de-VBB_100001"
    ],
    "want": [
     0,

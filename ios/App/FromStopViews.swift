@@ -29,8 +29,10 @@ final class FromStopModel: ObservableObject {
     func board(usefulLines: Set<String>, current: String?, atStop: Date, now: Date) -> FromStop.Board {
         let alsoLive: Set<String> = Set(LiveDelays.shared.seen.values.map(\.line))
         let positions = RealPositionsStore.shared
-        // (improve B16) a German board's VBB/DELFI twins once (display only)
-        let once: [BoardDeparture] = BoardDedupe.shown(deps) { d in
+        // (improve B16) a German board's VBB/DELFI twins once (display only); (review) never your ride's own row (its twin
+        // goes instead), so it stays marked and is not offered as another ride to take
+        let mine: Set<String> = Set([current].compactMap { $0 })
+        let once: [BoardDeparture] = BoardDedupe.shown(deps, prefer: mine) { d in
             BoardDedupe.Row(tripId: d.tripId, stationId: d.stopId, line: d.line, scheduled: d.scheduled.timeIntervalSince1970,
                             tripShort: d.tripShort, realTime: d.live)
         }

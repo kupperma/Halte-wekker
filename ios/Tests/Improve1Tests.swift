@@ -156,12 +156,41 @@ final class Improve1Tests: XCTestCase {
         for c in cases("boardDedupe") {
             let rows: [BoardDedupe.Row] = ((c["rows"] as? [[String: Any]]) ?? []).map(row)
             let want: [Int] = ((c["want"] as? [Any]) ?? []).compactMap { ($0 as? NSNumber)?.intValue }
-            XCTAssertEqual(BoardDedupe.keep(rows), want, name(c))
+            // (review) `prefer`, optional: your own trips' ids, never the twin dropped
+            let prefer: Set<String> = Set((c["prefer"] as? [Any] ?? []).compactMap { $0 as? String })
+            XCTAssertEqual(BoardDedupe.keep(rows, prefer: prefer), want, name(c))
+            if prefer.isEmpty { XCTAssertEqual(BoardDedupe.keep(rows), want, name(c)) }
             // `shown` keeps the same items, and never drops an item it has no row for
-            XCTAssertEqual(BoardDedupe.shown(rows) { $0 }, want.map { rows[$0] }, name(c))
+            XCTAssertEqual(BoardDedupe.shown(rows, prefer: prefer) { $0 }, want.map { rows[$0] }, name(c))
             let withNone: [BoardDedupe.Row?] = rows + [nil]
-            XCTAssertEqual(BoardDedupe.shown(withNone) { $0 }, want.map { rows[$0] } + [nil], name(c))
+            XCTAssertEqual(BoardDedupe.shown(withNone, prefer: prefer) { $0 }, want.map { rows[$0] } + [nil], name(c))
         }
+    }
+
+    /// (review) The vectors have the `prefer` cases (your own trip's row stays).
+    func test_v_boardDedupeHasPreferCases() {
+        XCTAssertTrue(cases("boardDedupe").contains { $0["prefer"] != nil })
+    }
+
+    /// (review) The home's cards list a German board's twins once (`DepartureGroups.cards` through `BoardDedupe`), a Dutch
+    /// pair with the same fields both, and the twin's cut does not cost a card a departure.
+    func test_b16_homeCardsTwinsOnce() {
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        let stop = DepartureGroups.Stop(id: "de-VBB_de:11000:900100001::1", name: "Stop A", rail: true, metres: 100)
+        func dep(_ trip: String, _ num: String?, live: Bool, at: Double = 600) -> DepartureGroups.Departure {
+            DepartureGroups.Departure(tripId: trip, stopId: stop.id, line: "RE1", headsign: "Stop B", time: t0.addingTimeInterval(at),
+                                      scheduled: t0.addingTimeInterval(at), live: live, cancelled: false, platform: nil, train: true,
+                                      stopName: "Stop A", unsure: false, tripShort: num)
+        }
+        let vbb = dep("20300107_10:00_de-VBB_100001", "3739", live: false)
+        let delfi = dep("20300107_10:00_de-DELFI_100002", "003739", live: true)
+        let later = dep("20300107_10:00_de-VBB_100003", "3741", live: false, at: 1200)
+        let cards = DepartureGroups.cards(stops: [stop], departures: [vbb, delfi, later], now: t0, perCard: 2)
+        XCTAssertEqual(cards.first?.departures.map(\.tripId), [delfi.tripId, later.tripId], "one RE1 (the live one), then the next")
+        // without a train number: both, as before
+        let noNumA = dep("20300107_10:00_de-VBB_100001", nil, live: false)
+        let noNumB = dep("20300107_10:00_de-DELFI_100002", nil, live: true)
+        XCTAssertEqual(DepartureGroups.cards(stops: [stop], departures: [noNumA, noNumB], now: t0).first?.departures.count, 2)
     }
 
     func test_v_kind() {
@@ -206,6 +235,29 @@ final class Improve1Tests: XCTestCase {
         XCTAssertEqual(VehicleKind.of(mode: VehicleKind.rideMode(raw: "TRAM", tripId: nl, train: true), line: "5", isTrain: true), .train)
     }
 
+    /// (review) The side table of German trips' own modes (`RideModes`): only `de-` trips, the latest mode, and capped
+    /// (the oldest go first).
+    func test_b17_rideModesTable() {
+        let t = RideModes()
+        let de = "20300107_10:00_de-VBB_100001", nl = "20300107_10:00_nl-OpenOV_100005"
+        t.note(tripId: de, mode: "SUBWAY")
+        XCTAssertEqual(t.of(de), "SUBWAY")
+        t.note(tripId: nl, mode: "TRAM")
+        XCTAssertNil(t.of(nl), "a Dutch trip: not kept (its kind stays as before)")
+        t.note(tripId: de, mode: "")
+        XCTAssertEqual(t.of(de), "SUBWAY", "an empty mode changes nothing")
+        t.learn(["tripId": de, "mode": "METRO"])
+        XCTAssertEqual(t.of(de), "METRO", "the latest mode")
+        t.learn(["tripId": de, "mode": "RAIL"], mode: "SUBURBAN")
+        XCTAssertEqual(t.of(de), "SUBURBAN", "a live map piece's own mode first")
+        let capped = RideModes()
+        let ids: [String] = (0...RideModes.cap).map { String(format: "20300107_10:00_de-VBB_%06d", $0) }
+        for id in ids { capped.note(tripId: id, mode: "BUS") }
+        XCTAssertNil(capped.of(ids[0]), "past the cap the oldest go")
+        XCTAssertEqual(capped.of(ids[ids.count - 1]), "BUS", "the newest stays")
+        XCTAssertEqual(ids.filter { capped.of($0) != nil }.count, RideModes.cap * 3 / 4)
+    }
+
     /// The seat picker: a train leg, not a plainly German one; a friend's ride German only with both ends known German.
     func test_b18_seatPicker() {
         XCTAssertTrue(SeatMap.offered(isTrain: true, german: false))
@@ -224,6 +276,11 @@ final class Improve1Tests: XCTestCase {
     func test_b19_dutchTramReplan() {
         XCTAssertEqual(ReplanModes.asks(isBus: false, german: false), ["RAIL", "TRAM,FERRY"])
         XCTAssertEqual(ReplanModes.asks(isBus: true, german: false), ["BUS"])
+        // (review) a leg with an end in Belgium (a De Lijn or STIB tram, a train over the border): "RAIL" alone, as before
+        XCTAssertEqual(ReplanModes.asks(isBus: false, german: false, belgian: true), ["RAIL"])
+        XCTAssertEqual(ReplanModes.asks(isBus: true, german: false, belgian: true), ["BUS"])
+        XCTAssertEqual(ReplanModes.asks(isBus: false, german: false, belgian: false), ["RAIL", "TRAM,FERRY"])
+        XCTAssertEqual(ReplanModes.asks(isBus: false, german: true, belgian: false), ["RAIL", "TRAM,FERRY"])
         // a Dutch train leg "RAIL" answers: no tram ask (exactly as before)
         XCTAssertFalse(ReplanModes.askNext(found: 2, failed: false))
         // "RAIL" failed (no signal): no tram ask either
@@ -363,6 +420,23 @@ final class Improve1Tests: XCTestCase {
         XCTAssertTrue(w.body.contains("U8"))
         XCTAssertEqual(w.action, "Start next leg")
         XCTAssertTrue(NextLegNudge.words(line: "").body.contains("the next ride"))
+    }
+
+    /// (iOS, review) "No GPS" is not "standing still": a last good fix at the change stop says GPS works there, unless
+    /// Motion & Fitness says you're in a vehicle now.
+    func test_a3_noGPSNotStandingStill() {
+        XCTAssertTrue(NextLegNudge.noGPS(fixMetres: nil, inVehicle: false), "no good fix on this leg")
+        XCTAssertTrue(NextLegNudge.noGPS(fixMetres: 1200, inVehicle: false), "the signal lost before the change")
+        XCTAssertTrue(NextLegNudge.noGPS(fixMetres: 301, inVehicle: false))
+        XCTAssertFalse(NextLegNudge.noGPS(fixMetres: 300, inVehicle: false), "at the change: 300 m counts")
+        XCTAssertFalse(NextLegNudge.noGPS(fixMetres: 60, inVehicle: false), "standing at a change above ground, 60 m from the stop")
+        XCTAssertTrue(NextLegNudge.noGPS(fixMetres: 60, inVehicle: true), "gone underground from the change, in a vehicle")
+        XCTAssertTrue(NextLegNudge.noGPS(fixMetres: .nan, inVehicle: false), "no usable place: as no fix")
+        // the shared rule decides first: a fix 60 s ago is never "no GPS", wherever it was
+        XCTAssertFalse(due(lastFix: 1140) && NextLegNudge.noGPS(fixMetres: 1200, inVehicle: false))
+        // a last fix 5 minutes old at the change stop (60 m): due by the shared rule, held back here
+        XCTAssertTrue(due(lastFix: 900))
+        XCTAssertFalse(due(lastFix: 900) && NextLegNudge.noGPS(fixMetres: 60, inVehicle: false))
     }
 
     // MARK: A4 honest words on the quiet short-leg notice

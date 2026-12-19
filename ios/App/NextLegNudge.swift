@@ -65,6 +65,23 @@ enum NextLegNudge {
                      action: action)
     }
 
+    // MARK: iOS only (review): "no GPS" is not "standing still"
+
+    /// m: a good fix this close to the change stop was AT the change.
+    static let atChange: Double = 300
+
+    /// (iOS) There is no GPS where you are, as far as the phone can tell. iOS sends no fix while you stand still (the
+    /// distance filter), so at a change above ground the last good fix ages past `noFix` too, though GPS works there. Its
+    /// place tells them apart: a last good fix at the change stop (`fixMetres` within `atChange`) says GPS works here
+    /// (you stand there, waiting for a late one), unless Motion & Fitness says you're in a vehicle now (`inVehicle`: gone
+    /// underground from there, on the U-Bahn); then it's no GPS. No good fix on this leg (nil), or one further away (the
+    /// signal lost before the change, on the way underground): no GPS. Without Motion & Fitness an above-ground arrival
+    /// followed by an underground ride gets no nudge (as before this wave). On top of the shared `due`, never instead.
+    static func noGPS(fixMetres: Double?, inVehicle: Bool) -> Bool {
+        guard let m = fixMetres, m.isFinite, m >= 0 else { return true }
+        return m > atChange || inVehicle
+    }
+
     /// The action's title, the same words as the in-app button.
     static let action = "Start next leg"
     /// The reason the leg ends with (the field log; never the wake learning, which `legDone(why:)` keeps out).

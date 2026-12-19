@@ -1228,19 +1228,26 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         guard !nudgeTold, !demo, let l = leg else { return true }
         let now = Date()
         let state: String = nudgeState
-        let next: Date? = phase == .transfer ? (changePlanned?.departure ?? plannedRide(index + 1)?.departure) : plannedRide(index + 1)?.departure
+        // (review) the next ride's departure at its live time when known (as Android's), else as planned
+        let planned: Date? = plannedRide(index + 1).map { liveDeparture(of: $0, leg: index + 1).at }
+        let next: Date? = phase == .transfer ? (changePlanned?.departure ?? planned) : planned
         let since: Double? = NextLegNudge.since(state: state, arrival: nudgeArrival?.timeIntervalSince1970,
                                                 ended: changeSince?.timeIntervalSince1970, nextDeparture: next?.timeIntervalSince1970)
         let good: CLLocation? = samples.last { $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy < 100 }
         guard NextLegNudge.due(german: l.to.inGermany, hasNext: index + 1 < legs.count, state: state, since: since,
                                lastFix: good?.timestamp.timeIntervalSince1970, now: now.timeIntervalSince1970, told: nudgeTold,
                                ringPending: ringByTimePending(now)) else { return false }
+        // (review) standing at a change above ground sends no fixes either: a last good fix at the change stop says GPS
+        // works here, unless Motion & Fitness says you're in a vehicle now (gone underground from there)
+        let stop = CLLocation(latitude: l.to.coordinate.latitude, longitude: l.to.coordinate.longitude)
+        guard NextLegNudge.noGPS(fixMetres: good.map { $0.distance(from: stop) },
+                                 inVehicle: MotionRules.inVehicle(Motion.shared.now())) else { return false }
         nudgeTold = true
         let w = NextLegNudge.words(line: plannedRide(index + 1)?.line ?? "")
         let c = UNMutableNotificationContent()
         c.title = w.title
         c.body = w.body
-        c.sound = .default                                // the usual sound, never the alarm's
+        c.sound = sound.quietNow ? nil : .default         // the usual sound, never the alarm's; no headphones: no ding
         c.interruptionLevel = .active
         c.categoryIdentifier = Self.nextLegCategory
         c.threadIdentifier = WristNotice.thread(tripStart: tripStart)
@@ -2374,6 +2381,9 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
         let at = notification.date
         Task { @MainActor in NoticeLog.shared.add(key: id, title: title, body: body, kind: kind, at: at) }
         if id == WristNotice.alarmId || id == WristNotice.againId || id.hasPrefix("platform-") { done([]); return }
+        // (improve A3, review) the underground change's question as the system's own banner, kept in the list: its Start
+        // next leg action stays there (the ride screen shows "I'm off" until the leg ends)
+        if id == Self.nextLegId { done([.banner, .list, .sound]); return }
         // in the app as a banner, with its sound; kept in the app's list instead of the notification centre
         Task { @MainActor in Notices.shared.show(title: title, body: body, kind: kind) }
         done([.sound])
@@ -7095,7 +7105,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 // line's tram, not arriving later than planned
                 var opts: [DoorTrip] = []
                 let p: PlannedRide? = plannedOf[safe: i] ?? nil
-                for (n, m) in ReplanModes.asks(isBus: l.mode == .bus, german: l.from.inGermany && l.to.inGermany).enumerated() {
+                for (n, m) in ReplanModes.asks(isBus: l.mode == .bus, german: l.from.inGermany && l.to.inGermany,
+                                                    belgian: l.from.inBelgium || l.to.inBelgium).enumerated() {
                     let got = await Transit.planChecked(from: l.from, to: l.to, modes: m, at: start.addingTimeInterval(-40 * 60), count: 8, maxTransfers: l.mode == .train ? 1 : 0)
                     opts = got.trips.filter { abs($0.first.departure.timeIntervalSince(start)) < 40 * 60 }
                         .filter { ReplanModes.takes(ask: n, plannedLine: p?.line, lines: $0.rides.map(\.line), arrival: $0.rides.last!.arrival,
@@ -7121,7 +7132,8 @@ final class TripManager: NSObject, ObservableObject, CLLocationManagerDelegate, 
                 var opts: [DoorTrip] = []
                 let after: Date = t
                 let pk: PlannedRide? = plannedOf[safe: k] ?? nil
-                for (n, m) in ReplanModes.asks(isBus: l.mode == .bus, german: l.from.inGermany && l.to.inGermany).enumerated() {
+                for (n, m) in ReplanModes.asks(isBus: l.mode == .bus, german: l.from.inGermany && l.to.inGermany,
+                                                    belgian: l.from.inBelgium || l.to.inBelgium).enumerated() {
                     let got = await Transit.planChecked(from: l.from, to: l.to, modes: m, at: after.addingTimeInterval(120), count: ways, maxTransfers: l.mode == .train ? 1 : 0)
                     opts = got.trips.filter { $0.start >= after.addingTimeInterval(60) }
                         .filter { ReplanModes.takes(ask: n, plannedLine: pk?.line, lines: $0.rides.map(\.line), arrival: $0.rides.last!.arrival,

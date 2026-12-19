@@ -81,7 +81,8 @@
    "mustContain": [
     "NextLegNudge\\.acts\\(",
     "legDone\\(why: \"next leg from the notification\"\\)",
-    "nextLegByHand\\(\\)\\s*\\{\\s*(self\\.)?nextLeg\\(\\)"
+    "nextLegByHand\\(\\)\\s*\\{\\s*(self\\.)?nextLeg\\(\\)",
+    "ringPending: ringByTimePending\\(now\\)"
    ],
    "mustNotContain": [
     "legDone\\(\\)",
@@ -105,6 +106,136 @@
    "within": "func endTrip\\b",
    "mustContain": [
     "stopNudge\\(\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "nextLegNudgeGated",
+   "step": "imp1",
+   "file": "ios/App/TripManager.swift",
+   "within": "private func nudgeStep\\b",
+   "mustContain": [
+    "ringPending: ringByTimePending\\(now\\)",
+    "NextLegNudge\\.since\\(state: state, arrival: nudgeArrival\\?\\.timeIntervalSince1970,",
+    "plannedRide\\(index \\+ 1\\)\\.map \\{ liveDeparture\\(of: \\$0, leg: index \\+ 1\\)\\.at \\}",
+    "NextLegNudge\\.noGPS\\(fixMetres: good\\.map \\{ \\$0\\.distance\\(from: stop\\) \\},\\s*inVehicle: MotionRules\\.inVehicle\\(Motion\\.shared\\.now\\(\\)\\)\\) else \\{ return false \\}"
+   ],
+   "mustNotContain": [
+    "legDone\\(",
+    "nextLeg\\(\\)",
+    "\\bindex\\s*[-+]?=[^=]",
+    "phase\\s*=[^=]"
+   ]
+  },
+  {
+   "method": "nextLegNoticeNotLoud",
+   "step": "imp1",
+   "file": "ios/App/TripManager.swift",
+   "within": "private func nudgeStep\\b",
+   "mustContain": [
+    "c\\.sound = sound\\.quietNow \\? nil : \\.default",
+    "c\\.interruptionLevel = \\.active"
+   ],
+   "mustNotContain": [
+    "\\.critical",
+    "timeSensitive",
+    "defaultCritical",
+    "sound\\.ring\\("
+   ]
+  },
+  {
+   "method": "ringPendingComparesNow",
+   "step": "imp1",
+   "file": "ios/App/TripManager.swift",
+   "within": "private func ringByTimePending\\b",
+   "mustContain": [
+    "\\(beforeStopAt\\.map \\{ \\$0 > now \\} \\?\\? false\\) \\|\\| \\(backupAt\\.map \\{ \\$0 > now \\} \\?\\? false\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "shortWordsHonest",
+   "step": "imp1",
+   "file": "ios/App/TripManager.swift",
+   "within": "private func checkShortNotice\\b",
+   "mustContain": [
+    "ShortLeg\\.words\\(stop: leg\\?\\.to\\.short \\?\\? \"\", ringsByTime: ringByTimePending\\(now\\)\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "nextLegNoticeInFront",
+   "step": "imp1",
+   "file": "ios/App/TripManager.swift",
+   "within": "nonisolated func userNotificationCenter\\(_ center: UNUserNotificationCenter, willPresent\\b",
+   "mustContain": [
+    "if id == Self\\.nextLegId \\{ done\\(\\[\\.banner, \\.list, \\.sound\\]\\); return \\}"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "rideKindRideMode",
+   "step": "imp1",
+   "file": "ios/App/TripManager.swift",
+   "within": "private var rideKind\\b",
+   "mustContain": [
+    "let trip: String = vehicle\\?\\.tripId \\?\\? planned\\?\\.tripId \\?\\? \"\"",
+    "VehicleKind\\.rideMode\\(raw: RideModes\\.shared\\.of\\(trip\\), tripId: trip, train: train\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "replanBelgianAsBefore",
+   "step": "imp1",
+   "file": "ios/App/TripManager.swift",
+   "within": "private func refreshEta\\b",
+   "mustContain": [
+    "belgian: l\\.from\\.inBelgium \\|\\| l\\.to\\.inBelgium"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "fromStopTwinsOnce",
+   "step": "imp1",
+   "file": "ios/App/FromStopViews.swift",
+   "within": "func board\\(usefulLines\\b",
+   "mustContain": [
+    "let mine: Set<String> = Set\\(\\[current\\]\\.compactMap \\{ \\$0 \\}\\)",
+    "BoardDedupe\\.shown\\(deps, prefer: mine\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "homeBoardTwinsOnce",
+   "step": "imp1",
+   "file": "ios/App/DepartureGroups.swift",
+   "within": "static func cards\\b",
+   "mustContain": [
+    "BoardDedupe\\.shown\\(next\\) \\{ \\$0\\.dedupeRow \\}"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "mapKindShownMode",
+   "step": "imp1",
+   "file": "ios/App/LiveVehicles.swift",
+   "within": null,
+   "mustContain": [
+    "var shownMode: String \\{ VehicleKind\\.shownMode\\(mode, tripId: id\\) \\}",
+    "DS\\.onMode\\(train: v\\.isTrain, mode: v\\.shownMode, line: v\\.line\\)",
+    "DS\\.mode\\(train: v\\.isTrain, mode: v\\.shownMode, line: v\\.line\\)"
+   ],
+   "mustNotContain": [
+    "DS\\.(on)?[mM]ode\\(train: v\\.isTrain, mode: v\\.mode\\b"
+   ]
+  },
+  {
+   "method": "ghostDotShownMode",
+   "step": "imp1",
+   "file": "ios/App/HomeMap.swift",
+   "within": null,
+   "mustContain": [
+    "GhostDot\\(color: DS\\.mode\\(train: v\\.isTrain, mode: v\\.shownMode, line: v\\.line\\)\\)"
    ],
    "mustNotContain": []
   },

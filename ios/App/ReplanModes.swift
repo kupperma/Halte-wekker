@@ -5,10 +5,13 @@ import Foundation
 /// more with "TRAM,FERRY". Never both in one ask: a tram on the same stretch that left a little nearer the leg's start
 /// could be taken for a U-Bahn and arrive later (a later backup). A bus: "BUS". (improve B19) Dutch tram legs (a train
 /// leg in the app) had the same gap and got no re-planned window; now every non-bus leg gets the tram ask, with the same
-/// guards (`askNext`, `takes`). `german` is kept for the callers and no longer changes the answer. Pure, tested.
+/// guards (`askNext`, `takes`). (review) A leg with an end in Belgium (`belgian`) keeps "RAIL" alone, as before: the
+/// wave widens the re-plan for Dutch trams only (De Lijn and STIB trams stay as they were). `german` no longer changes
+/// the answer. Pure, tested.
 enum ReplanModes {
-    static func asks(isBus: Bool, german: Bool) -> [String] {
+    static func asks(isBus: Bool, german: Bool, belgian: Bool = false) -> [String] {
         if isBus { return ["BUS"] }
+        if belgian && !german { return ["RAIL"] }
         return ["RAIL", "TRAM,FERRY"]
     }
 

@@ -152,6 +152,41 @@ final class HostGrepTests: XCTestCase {
     /// Improve B16: the board's twins are dropped on the screens only, never in the ride.
     func test_boardTwinsNotInTheRide() throws { try check("boardTwinsNotInTheRide") }
 
+    /// Improve A3 (review): the nudge is held back while a by-time ring of the leg is still to come, waits for the next
+    /// ride's live departure, and never says "no GPS" while the last good fix is at the change (unless in a vehicle).
+    func test_nextLegNudgeGated() throws { try check("nextLegNudgeGated") }
+
+    /// Improve A3 (review): the nudge is the usual sound (none without headphones when only headphones may sound), never
+    /// critical or time-sensitive, never the alarm.
+    func test_nextLegNoticeNotLoud() throws { try check("nextLegNoticeNotLoud") }
+
+    /// Improve A3/A4 (review): "a ring by time still to come" is the time ring or the backup later than now.
+    func test_ringPendingComparesNow() throws { try check("ringPendingComparesNow") }
+
+    /// Improve A4 (review): the short-leg notice's words follow a by-time ring still to come.
+    func test_shortWordsHonest() throws { try check("shortWordsHonest") }
+
+    /// Improve A3 (review): with the app open the nudge is the system's banner (its action stays reachable).
+    func test_nextLegNoticeInFront() throws { try check("nextLegNoticeInFront") }
+
+    /// Improve B17 (review): the Live Activity's kind from the trip's own mode (`RideModes`, `VehicleKind.rideMode`).
+    func test_rideKindRideMode() throws { try check("rideKindRideMode") }
+
+    /// Improve B19 (review): a leg with an end in Belgium asks "RAIL" alone, as before.
+    func test_replanBelgianAsBefore() throws { try check("replanBelgianAsBefore") }
+
+    /// Improve B16 (review): From-stop lists the twins once, never dropping your ride's own row.
+    func test_fromStopTwinsOnce() throws { try check("fromStopTwinsOnce") }
+
+    /// Improve B16 (review): the home's cards list the twins once.
+    func test_homeBoardTwinsOnce() throws { try check("homeBoardTwinsOnce") }
+
+    /// Improve B17 (review): the live map's pills draw by the shown mode (a German S-Bahn as a train).
+    func test_mapKindShownMode() throws { try check("mapKindShownMode") }
+
+    /// Improve B17 (review): the home map's ghost dots too.
+    func test_ghostDotShownMode() throws { try check("ghostDotShownMode") }
+
     /// Every ios entry has its method here and every method here its entry; methods are unique per platform.
     func test_entries() throws {
         let all = try greps()
