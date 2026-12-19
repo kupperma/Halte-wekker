@@ -1431,6 +1431,125 @@
     "ShortLeg\\.words\\(WristNotice\\.stop\\(leg\\.toStop\\), ringsByTime = ringPending\\(now\\)\\)"
    ],
    "mustNotContain": []
+  },
+  {
+   "method": "routeShortNameThroughGermanShort",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/data/TransitParse.kt",
+   "within": null,
+   "mustContain": [
+    "internal fun mapLine\\(",
+    "LineLabel\\.germanShort\\(t\\.s\\(\"routeShortName\"\\), mode, t\\.s\\(\"tripId\"\\)\\)"
+   ],
+   "mustNotContain": [
+    "LineLabel\\.clean\\([a-z]+\\.s\\(\"routeShortName\"\\)\\)",
+    "[a-z]\\.s\\(\"routeShortName\"\\) \\?: \"\"",
+    "BoardDedupe"
+   ]
+  },
+  {
+   "method": "labelThroughGermanShort",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/data/LineLabel.kt",
+   "within": "fun label\\(mode: String",
+   "mustContain": [
+    "clean\\(germanShort\\(short, mode, tripId\\)\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "fromStopTwinsOnce",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/screens/FromStopUi.kt",
+   "within": "fun FromStopFold\\b",
+   "mustContain": [
+    "BoardDedupe\\.departures\\(b\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "homeBoardTwinsOnce",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/HomeModel.kt",
+   "within": "suspend fun refreshBoard\\b",
+   "mustContain": [
+    "BoardDedupe\\.departures\\(asked\\.filter"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "stopAlsoTwinsOnce",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/travel/NearbyStore.kt",
+   "within": "suspend fun stop\\(g: Nearby\\.Group",
+   "mustContain": [
+    "val also = BoardDedupe\\.departures\\(board\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "boardTwinsNotInTheRide",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/RideService.kt",
+   "within": null,
+   "mustContain": [
+    "Transit\\.board\\("
+   ],
+   "mustNotContain": [
+    "BoardDedupe"
+   ]
+  },
+  {
+   "method": "mapKindShownMode",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/data/Models.kt",
+   "within": null,
+   "mustContain": [
+    "val kind: VehicleKind get\\(\\) = VehicleKind\\.of\\(VehicleKind\\.shownMode\\(mode, tripId\\), line, isTrain\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "seatPickerNotGerman",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/friends/FriendRide.kt",
+   "within": null,
+   "mustContain": [
+    "LiveNeed\\.germanTrip\\(leg\\.tripId, nl\\.haltewekker\\.live\\.LiveNeed\\.stops\\(leg\\)\\)",
+    "if \\(leg\\.isTrain && !germanLeg && "
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "changeStandGerman",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ride/ChangeGuide.kt",
+   "within": "fun platforms\\(arrive: String\\?, next: Ride\\)",
+   "mustContain": [
+    "clean\\(stand\\(arrive, german\\)\\)",
+    "clean\\(stand\\(next\\.platform, german\\)\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "fromStopStand",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/travel/Departures.kt",
+   "within": "fun place\\(d: Dep\\)",
+   "mustContain": [
+    "ChangeGuide\\.stand\\(d\\.platform, nl\\.haltewekker\\.data\\.LineLabel\\.deFeed\\(d\\.tripId\\)\\)"
+   ],
+   "mustNotContain": []
+  },
+  {
+   "method": "rideTabsStand",
+   "step": "imp1",
+   "file": "android/app/src/main/java/nl/haltewekker/ui/screens/RideTabsUi.kt",
+   "within": "private fun legIn\\(",
+   "mustContain": [
+    "depPlatform = RideTabs\\.stand\\("
+   ],
+   "mustNotContain": []
   }
  ]
 }

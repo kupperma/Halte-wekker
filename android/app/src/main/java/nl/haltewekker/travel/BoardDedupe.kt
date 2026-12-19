@@ -44,6 +44,10 @@ object BoardDedupe {
         return rows.indices.filter { !gone[it] }
     }
 
+    /** A stop board's departures as listed on screen (its rows' own stop ids are the stops asked). */
+    fun departures(list: List<nl.haltewekker.data.BoardDeparture>): List<nl.haltewekker.data.BoardDeparture> =
+        shown(list) { Row(it.tripId, it.stopId, it.line, it.scheduled, it.num.ifEmpty { null }, it.live) }
+
     /** The items to show, deduplicated by [keep] through `row` (null: never dropped). */
     fun <T> shown(items: List<T>, row: (T) -> Row?): List<T> {
         val rows = items.map(row)

@@ -60,7 +60,8 @@ fun FromStopFold(trip: DoorTrip, others: List<DoorTrip>, destination: String, pl
     nl.haltewekker.ui.WhileShown(first.fromId) {      // (0.23.1, power P2) only on screen; at once when back
         while (true) {
             val b = try { Transit.board(listOf(first.fromId), n = 20) } catch (_: Exception) { emptyList() }
-            if (b.isNotEmpty()) deps = b.map { d ->
+            // (Improve wave 1, B16) a German board's VBB/DELFI twins listed once (display only)
+            if (b.isNotEmpty()) deps = nl.haltewekker.travel.BoardDedupe.departures(b).map { d ->
                 FromStop.Dep(d.tripId + "|" + d.time, d.tripId, d.line, d.headsign, d.time, d.scheduled, d.live, d.cancelled, d.platform, d.train, d.stopName.ifEmpty { first.fromStop })
             }
             now = Iso.now()

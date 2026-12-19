@@ -143,7 +143,8 @@ object FromStop {
     }
 
     fun place(d: Dep): String? {
-        val p = d.platform?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        // (Improve wave 1, B18) a German bay's "Pos. 16" reads "Stand 16"
+        val p = nl.haltewekker.ride.ChangeGuide.stand(d.platform, nl.haltewekker.data.LineLabel.deFeed(d.tripId))?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         return if (d.train) "Platform $p" else "Stand $p"
     }
 }

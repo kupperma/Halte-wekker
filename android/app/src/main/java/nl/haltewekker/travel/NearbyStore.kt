@@ -195,7 +195,8 @@ class NearbyStore(val destId: String, private val seed: List<DoorTrip>) {
         val asOf = Iso.now()
         freshen(board.map { NearbyLive.update(board = it.tripId, time = it.time, scheduled = it.scheduled, live = it.live, asOf = asOf) })
         trips = trips.map(::fresh)
-        val also = board.filter { (it.line to it.headsign) in lines || it.line in lines.map { l -> l.first } }.filter { it.time >= canBeThere - 30 && !it.cancelled }
+        // (Improve wave 1, B16) a German board's VBB/DELFI twins listed once (display only; the freshen above keeps both)
+        val also = BoardDedupe.departures(board).filter { (it.line to it.headsign) in lines || it.line in lines.map { l -> l.first } }.filter { it.time >= canBeThere - 30 && !it.cancelled }
         val info = StopInfo(trips, also, failed)
         if (!failed) stopKept[g.id] = now to info
         FieldLog.add(FieldEntry.Kind.NET, Nearby.stopLogLine(planned, failed, trips.size, board.size, Iso.now() - began, bytes))

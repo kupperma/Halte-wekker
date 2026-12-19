@@ -110,7 +110,8 @@ class HomeModel(app: Application) : AndroidViewModel(app) {
         val keep = if (atHome) near.map { it.id } else nl.haltewekker.core.NearCardPick.order(near.map { nl.haltewekker.core.NearCardPick.Stop(it.id, first[it.id]) }, 3)
         val stops = keep.mapNotNull { id -> near.firstOrNull { it.id == id } }
         _stops.value = stops
-        val list = asked.filter { d -> keep.contains(d.stopId) }
+        // (Improve wave 1, B16) a German board's VBB/DELFI twins listed once (display only)
+        val list = nl.haltewekker.travel.BoardDedupe.departures(asked.filter { d -> keep.contains(d.stopId) })
         // (A8, iOS 0.40 `GhostDepartures`) each journey once, no cancelled ones, "may not run" ranked lower, gone ones gone
         list.filter { it.live && !it.cancelled }.forEach { liveToday.add(nl.haltewekker.travel.GhostDepartures.normalized(it.line)) }
         val rows = nl.haltewekker.travel.GhostDepartures.clean(list.map { ghost(it) }, now, liveToday)

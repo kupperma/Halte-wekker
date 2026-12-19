@@ -367,4 +367,37 @@ class HostGrepTest {
 
     /** (Improve wave 1, A4) The quiet short-leg notice says a by-time ring is still to come when one is. */
     @Test fun shortWordsHonest() = check("shortWordsHonest")
+
+    /** (Improve wave 1, B13) Every read of a route's short name goes through `LineLabel.germanShort` (the map's too). */
+    @Test fun routeShortNameThroughGermanShort() = check("routeShortNameThroughGermanShort")
+
+    /** (Improve wave 1, B13) The chip label reads a German feed's short name through `germanShort`. */
+    @Test fun labelThroughGermanShort() = check("labelThroughGermanShort")
+
+    /** (Improve wave 1, B16) "From <stop>" lists a German board's twins once. */
+    @Test fun fromStopTwinsOnce() = check("fromStopTwinsOnce")
+
+    /** (Improve wave 1, B16) Home's departures list a German board's twins once. */
+    @Test fun homeBoardTwinsOnce() = check("homeBoardTwinsOnce")
+
+    /** (Improve wave 1, B16) A tapped stop's other departures list a German board's twins once. */
+    @Test fun stopAlsoTwinsOnce() = check("stopAlsoTwinsOnce")
+
+    /** (Improve wave 1, B16) Display only: the ride's boards (change list, looks) keep every row. */
+    @Test fun boardTwinsNotInTheRide() = check("boardTwinsNotInTheRide")
+
+    /** (Improve wave 1, B17) A live map vehicle's kind and colour: the S-Bahn's one mode. */
+    @Test fun mapKindShownMode() = check("mapKindShownMode")
+
+    /** (Improve wave 1, B18) No seat picker on a plainly German leg. */
+    @Test fun seatPickerNotGerman() = check("seatPickerNotGerman")
+
+    /** (Improve wave 1, B18) The change line at a German change reads "16", not "Pos. 16". */
+    @Test fun changeStandGerman() = check("changeStandGerman")
+
+    /** (Improve wave 1, B18) "From <stop>" reads "Stand 16" at a German bay. */
+    @Test fun fromStopStand() = check("fromStopStand")
+
+    /** (Improve wave 1, B18) The ride's tabs read "stop 16" at a German bay. */
+    @Test fun rideTabsStand() = check("rideTabsStand")
 }

@@ -175,6 +175,9 @@ object RideTabs {
         return Change(m, parts.joinToString(" · "), a.tightAfter || m < 0 || isCancelled(b))
     }
 
+    /** (Improve wave 1, B18) A stand's name as the tabs show it: a German bay's "Pos. 16" reads "16" (`ChangeGuide.stand`). */
+    fun stand(track: String?, german: Boolean): String? = ChangeGuide.stand(track, german)
+
     fun platforms(a: String?, b: String?): String? {
         val x = a?.trim()?.ifEmpty { null }
         val y = b?.trim()?.ifEmpty { null }

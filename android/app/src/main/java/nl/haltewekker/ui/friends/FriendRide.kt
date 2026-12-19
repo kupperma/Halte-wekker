@@ -56,7 +56,9 @@ fun RideFriendsCard(s: RideState) {
         }
         if (same.isEmpty() && !ask) Text(if (sharing > 0) "Friends you show your trips to see this one." else "Friends on their way show here.",
             color = DS.t.secondary, style = MaterialTheme.typography.bodySmall)
-        if (leg.isTrain && FriendTravelShare.stage(s, System.currentTimeMillis() / 1000.0) == TravelState.Stage.RIDING) {
+        // (Improve wave 1, B18) not on a plainly German leg: a U-Bahn, tram or S-Bahn has no coaches to pick
+        val germanLeg = nl.haltewekker.live.LiveNeed.germanTrip(leg.tripId, nl.haltewekker.live.LiveNeed.stops(leg))
+        if (leg.isTrain && !germanLeg && FriendTravelShare.stage(s, System.currentTimeMillis() / 1000.0) == TravelState.Stage.RIDING) {
             // (A5, iOS 0.31) the seat picker: your coach, and your window in it
             val code = NSCodes.get(context).code(leg.fromId, leg.fromStop)
             val mine = if (FriendTravelShare.coachTrip.collectAsState().value == tripId) coach else null

@@ -66,7 +66,9 @@ object ChangeGuide {
     }
 
     fun platforms(arrive: String?, next: Ride): String? {
-        val a = clean(arrive); val d = clean(next.platform)
+        // (Improve wave 1, B18) a German change: "Pos. 16" reads "16"
+        val german = nl.haltewekker.data.LineLabel.deFeed(next.tripId)
+        val a = clean(stand(arrive, german)); val d = clean(stand(next.platform, german))
         return when {
             a != null && d != null && next.isTrain -> if (a == d) "Same platform ($a)" else "Platform $a → $d"
             a != null && !next.isTrain -> "Platform $a → bus ${next.line}"

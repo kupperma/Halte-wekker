@@ -239,6 +239,7 @@ object TransitParse {
                 time = t, scheduled = p.t("scheduledDeparture") ?: t, live = st.b("realTime") ?: false,
                 cancelled = (st.b("cancelled") ?: false) || (st.b("tripCancelled") ?: false) || (p.b("cancelled") ?: false),
                 platform = p.s("track") ?: p.s("scheduledTrack"), train = isTrainMode(mode), mode = mode,
+                num = LineLabel.clean(st["tripShortName"].text) ?: "",
             )
         }
     }

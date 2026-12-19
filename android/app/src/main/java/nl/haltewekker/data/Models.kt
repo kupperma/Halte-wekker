@@ -75,6 +75,9 @@ data class BoardDeparture(
     val platform: String?,
     val train: Boolean = false,
     val mode: String = "",
+    /** (Improve wave 1, B16) The trip's train number (`tripShortName`), only for the German board's twins
+     *  (`BoardDedupe`): in memory only, never saved or sent. */
+    @kotlinx.serialization.Transient val num: String = "",
 ) {
     val delay: Int get() = if (live) mins(time - scheduled) else 0
     val kind: VehicleKind get() = VehicleKind.of(mode, line, train)
@@ -119,7 +122,8 @@ data class VehicleSegment(
         val f = ((t - departure) / span).coerceIn(0.0, 1.0)
         return nl.haltewekker.core.Geo.pointAtMetres(f * nl.haltewekker.core.Geo.length(path), path)
     }
-    val kind: VehicleKind get() = VehicleKind.of(mode, line, isTrain)
+    /** Its kind and colour on the map (improve wave 1, B17: a German S-Bahn, METRO here, reads SUBURBAN, as on the plan). */
+    val kind: VehicleKind get() = VehicleKind.of(VehicleKind.shownMode(mode, tripId), line, isTrain)
 }
 
 /** One stop of a trip with its live times (iOS `TripStop` / `LiveTrip.Stop`). */
